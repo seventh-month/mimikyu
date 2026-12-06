@@ -1,0 +1,11942 @@
+[
+ {
+  "file": "cyber_walls_placed_001.png",
+  "tile": [
+   8,
+   34
+  ],
+  "axis": null,
+  "conn": [],
+  "level": "cyber_walls_placed:gold",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.486133337020874,
+   -0.9915172373940451
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_002.png",
+  "tile": [
+   12,
+   31
+  ],
+  "axis": "y",
+  "conn": [
+   1
+  ],
+  "level": "cyber_walls_placed:gold",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.2589283287525177,
+   -1.0688271783291192
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_003.png",
+  "tile": [
+   12,
+   32
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.23601217567920685,
+   -1.0268642808034214
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_004.png",
+  "tile": [
+   12,
+   33
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber_walls_placed:gold",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.24291378259658813,
+   -1.0445423526141042
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_005.png",
+  "tile": [
+   12,
+   34
+  ],
+  "axis": "y",
+  "conn": [
+   -1
+  ],
+  "level": "cyber_walls_placed:gold",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.24981355667114258,
+   -1.0920418191141763
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_006.png",
+  "tile": [
+   16,
+   23
+  ],
+  "axis": "y",
+  "conn": [
+   1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.23561358451843262,
+   -1.0279635864117456
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_007.png",
+  "tile": [
+   16,
+   24
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.24253520369529724,
+   -0.9859915886740581
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_008.png",
+  "tile": [
+   16,
+   25
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.24945500493049622,
+   -1.0036605602727515
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_009.png",
+  "tile": [
+   16,
+   26
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.25637298822402954,
+   -0.9915099572244536
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_010.png",
+  "tile": [
+   16,
+   27
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.26329097151756287,
+   -0.9793611742185534
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_011.png",
+  "tile": [
+   16,
+   28
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.2403857409954071,
+   -0.9672142112550511
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_012.png",
+  "tile": [
+   16,
+   29
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.24730007350444794,
+   -0.9848868229385404
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_013.png",
+  "tile": [
+   16,
+   30
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.2542125880718231,
+   -1.0025612546644274
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_014.png",
+  "tile": [
+   16,
+   31
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.26112329959869385,
+   -0.9904161117433231
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_015.png",
+  "tile": [
+   16,
+   32
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.23821261525154114,
+   -0.9782727888646165
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_016.png",
+  "tile": [
+   16,
+   33
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.24512149393558502,
+   -0.9959508606752995
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_017.png",
+  "tile": [
+   16,
+   34
+  ],
+  "axis": "y",
+  "conn": [
+   -1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.2520267367362976,
+   -1.0434503271753715
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_018.png",
+  "tile": [
+   17,
+   13
+  ],
+  "axis": "x",
+  "conn": [
+   1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.24883437156677246,
+   -1.0181198871027701
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_019.png",
+  "tile": [
+   17,
+   18
+  ],
+  "axis": "x",
+  "conn": [
+   1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.25369206070899963,
+   -1.016952329904525
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_020.png",
+  "tile": [
+   18,
+   13
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.24189455807209015,
+   -1.3339836951501785
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_021.png",
+  "tile": [
+   18,
+   18
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.2467595338821411,
+   -1.362634802577726
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_022.png",
+  "tile": [
+   19,
+   13
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.2647743225097656,
+   -1.1429120041351364
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_023.png",
+  "tile": [
+   19,
+   18
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.2398269921541214,
+   -1.1417435369156925
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_024.png",
+  "tile": [
+   20,
+   13
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.2578308582305908,
+   -1.1307577610020425
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_025.png",
+  "tile": [
+   20,
+   18
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.2627122104167938,
+   -1.1295892937825986
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_026.png",
+  "tile": [
+   21,
+   13
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.25088921189308167,
+   -1.1186035178689488
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_027.png",
+  "tile": [
+   21,
+   18
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.2557760179042816,
+   -1.1472546252964964
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_028.png",
+  "tile": [
+   21,
+   31
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.25637662410736084,
+   -0.9892895054990306
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_029.png",
+  "tile": [
+   21,
+   32
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.26329460740089417,
+   -1.0069657572673156
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_030.png",
+  "tile": [
+   21,
+   33
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.2403893768787384,
+   -0.994824254431007
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_031.png",
+  "tile": [
+   21,
+   34
+  ],
+  "axis": "y",
+  "conn": [
+   -1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.24730372428894043,
+   -1.0423237209310792
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_032.png",
+  "tile": [
+   22,
+   13
+  ],
+  "axis": "x",
+  "conn": [
+   -1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.2439439296722412,
+   -1.1362652092980505
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_033.png",
+  "tile": [
+   22,
+   18
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.24883802235126495,
+   -1.1350985621210046
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_034.png",
+  "tile": [
+   23,
+   18
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.24189819395542145,
+   -1.122940678903115
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_035.png",
+  "tile": [
+   24,
+   18
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.2647779583930969,
+   -1.140600550289819
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_036.png",
+  "tile": [
+   24,
+   28
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.24466465413570404,
+   -1.13835097788603
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_037.png",
+  "tile": [
+   25,
+   18
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.2578344941139221,
+   -1.1582604216765229
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_038.png",
+  "tile": [
+   25,
+   28
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.23773758113384247,
+   -1.156010849272734
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_039.png",
+  "tile": [
+   26,
+   18
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.25088921189308167,
+   -1.1460988983738376
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_040.png",
+  "tile": [
+   26,
+   28
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.26062825322151184,
+   -1.1736689006170398
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_041.png",
+  "tile": [
+   27,
+   18
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.2439439296722412,
+   -1.1339373750711523
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_042.png",
+  "tile": [
+   27,
+   28
+  ],
+  "axis": "x",
+  "conn": [
+   -1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.25369754433631897,
+   -1.1615055572719566
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_043.png",
+  "tile": [
+   28,
+   18
+  ],
+  "axis": "x",
+  "conn": [
+   -1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.23699864745140076,
+   -1.1217740317260692
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_044.png",
+  "tile": [
+   32,
+   19
+  ],
+  "axis": "y",
+  "conn": [
+   1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.2459678053855896,
+   -1.03113046018407
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_045.png",
+  "tile": [
+   32,
+   20
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.25292035937309265,
+   -1.0189725769661804
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_046.png",
+  "tile": [
+   32,
+   21
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.2598693072795868,
+   -1.0366360884376802
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_047.png",
+  "tile": [
+   32,
+   22
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.23700228333473206,
+   -1.0244818453045863
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_048.png",
+  "tile": [
+   32,
+   23
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.2439475655555725,
+   -1.1017881461548646
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_049.png",
+  "tile": [
+   32,
+   24
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.25089284777641296,
+   -1.029996573770186
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_050.png",
+  "tile": [
+   32,
+   30
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.2627194821834564,
+   -1.016746665113564
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_051.png",
+  "tile": [
+   32,
+   31
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.23983608186244965,
+   -1.0046015221924596
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_052.png",
+  "tile": [
+   32,
+   32
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.24676862359046936,
+   -1.0222777739607445
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_053.png",
+  "tile": [
+   32,
+   33
+  ],
+  "axis": "y",
+  "conn": [
+   -1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.25370118021965027,
+   -1.0697754204184187
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_054.png",
+  "tile": [
+   35,
+   27
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.25089648365974426,
+   -1.1657717366526053
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_055.png",
+  "tile": [
+   36,
+   27
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.2439512014389038,
+   -1.1535992930955326
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_056.png",
+  "tile": [
+   37,
+   27
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.23700228333473206,
+   -1.1414250294960622
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_057.png",
+  "tile": [
+   38,
+   27
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.2598729431629181,
+   -1.159070340543583
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_058.png",
+  "tile": [
+   39,
+   27
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.25292402505874634,
+   -1.1468942569017144
+  ]
+ },
+ {
+  "file": "cyber_walls_placed_059.png",
+  "tile": [
+   40,
+   27
+  ],
+  "axis": "x",
+  "conn": [
+   -1
+  ],
+  "level": "cyber_walls_placed:plain",
+  "source": "cyber_walls_placed",
+  "tile_width": 33.53501892089844,
+  "offset": [
+   -0.2459714561700821,
+   -1.1645359278644396
+  ]
+ },
+ {
+  "file": "ruins_walls_placed_001.png",
+  "tile": [
+   5,
+   27
+  ],
+  "axis": "y",
+  "conn": [
+   1
+  ],
+  "level": "ruins_walls_placed:gold",
+  "source": "ruins_walls_placed",
+  "tile_width": 25.36209522594105,
+  "offset": [
+   -0.25478869676589966,
+   -1.0670403091148144
+  ]
+ },
+ {
+  "file": "ruins_walls_placed_002.png",
+  "tile": [
+   5,
+   28
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "ruins_walls_placed:gold",
+  "source": "ruins_walls_placed",
+  "tile_width": 25.36209522594105,
+  "offset": [
+   -0.26736292243003845,
+   -1.3637234320272347
+  ]
+ },
+ {
+  "file": "ruins_walls_placed_003.png",
+  "tile": [
+   10,
+   34
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "ruins_walls_placed:gold",
+  "source": "ruins_walls_placed",
+  "tile_width": 25.36209522594105,
+  "offset": [
+   -0.24050100147724152,
+   -1.236350744414356
+  ]
+ },
+ {
+  "file": "ruins_walls_placed_004.png",
+  "tile": [
+   11,
+   34
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "ruins_walls_placed:gold",
+  "source": "ruins_walls_placed",
+  "tile_width": 25.36209522594105,
+  "offset": [
+   -0.2673532962799072,
+   -1.1781747990106672
+  ]
+ },
+ {
+  "file": "ruins_walls_placed_005.png",
+  "tile": [
+   12,
+   22
+  ],
+  "axis": "x",
+  "conn": [
+   1
+  ],
+  "level": "ruins_walls_placed:gold",
+  "source": "ruins_walls_placed",
+  "tile_width": 25.36209522594105,
+  "offset": [
+   -0.26159200072288513,
+   -1.0689860049805746
+  ]
+ },
+ {
+  "file": "ruins_walls_placed_006.png",
+  "tile": [
+   12,
+   34
+  ],
+  "axis": "x",
+  "conn": [
+   -1
+  ],
+  "level": "ruins_walls_placed:gold",
+  "source": "ruins_walls_placed",
+  "tile_width": 25.36209522594105,
+  "offset": [
+   -0.25477665662765503,
+   -1.238285610804054
+  ]
+ },
+ {
+  "file": "ruins_walls_placed_007.png",
+  "tile": [
+   13,
+   22
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "ruins_walls_placed:gold",
+  "source": "ruins_walls_placed",
+  "tile_width": 25.36209522594105,
+  "offset": [
+   -0.24901537597179413,
+   -1.3656703311681127
+  ]
+ },
+ {
+  "file": "ruins_walls_placed_008.png",
+  "tile": [
+   14,
+   22
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "ruins_walls_placed:gold",
+  "source": "ruins_walls_placed",
+  "tile_width": 25.36209522594105,
+  "offset": [
+   -0.23643875122070312,
+   -1.1892088318424663
+  ]
+ },
+ {
+  "file": "ruins_walls_placed_009.png",
+  "tile": [
+   16,
+   28
+  ],
+  "axis": "x",
+  "conn": [
+   1
+  ],
+  "level": "ruins_walls_placed:gold",
+  "source": "ruins_walls_placed",
+  "tile_width": 25.36209522594105,
+  "offset": [
+   -0.2473067343235016,
+   -1.118077223243578
+  ]
+ },
+ {
+  "file": "ruins_walls_placed_010.png",
+  "tile": [
+   17,
+   17
+  ],
+  "axis": "y",
+  "conn": [
+   1
+  ],
+  "level": "ruins_walls_placed:gold",
+  "source": "ruins_walls_placed",
+  "tile_width": 25.36209522594105,
+  "offset": [
+   -0.25411728024482727,
+   -1.108425753522328
+  ]
+ },
+ {
+  "file": "ruins_walls_placed_011.png",
+  "tile": [
+   17,
+   18
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "ruins_walls_placed:gold",
+  "source": "ruins_walls_placed",
+  "tile_width": 25.36209522594105,
+  "offset": [
+   -0.2666938900947571,
+   -1.3656799573690566
+  ]
+ },
+ {
+  "file": "ruins_walls_placed_012.png",
+  "tile": [
+   17,
+   19
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "ruins_walls_placed:gold",
+  "source": "ruins_walls_placed",
+  "tile_width": 25.36209522594105,
+  "offset": [
+   -0.23984161019325256,
+   -1.1892148482180562
+  ]
+ },
+ {
+  "file": "ruins_walls_placed_013.png",
+  "tile": [
+   17,
+   28
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "ruins_walls_placed:gold",
+  "source": "ruins_walls_placed",
+  "tile_width": 25.36209522594105,
+  "offset": [
+   -0.2347300946712494,
+   -1.3753326303654243
+  ]
+ },
+ {
+  "file": "ruins_walls_placed_014.png",
+  "tile": [
+   18,
+   28
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "ruins_walls_placed:gold",
+  "source": "ruins_walls_placed",
+  "tile_width": 25.36209522594105,
+  "offset": [
+   -0.2615823745727539,
+   -1.19886992776466
+  ]
+ },
+ {
+  "file": "ruins_walls_placed_015.png",
+  "tile": [
+   19,
+   28
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "ruins_walls_placed:gold",
+  "source": "ruins_walls_placed",
+  "tile_width": 25.36209522594105,
+  "offset": [
+   -0.2490057498216629,
+   -1.1801241047017812
+  ]
+ },
+ {
+  "file": "ruins_walls_placed_016.png",
+  "tile": [
+   19,
+   33
+  ],
+  "axis": "y",
+  "conn": [
+   1
+  ],
+  "level": "ruins_walls_placed:gold",
+  "source": "ruins_walls_placed",
+  "tile_width": 25.36209522594105,
+  "offset": [
+   -0.23302385210990906,
+   -1.1258058593263092
+  ]
+ },
+ {
+  "file": "ruins_walls_placed_017.png",
+  "tile": [
+   19,
+   34
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "ruins_walls_placed:gold",
+  "source": "ruins_walls_placed",
+  "tile_width": 25.36209522594105,
+  "offset": [
+   -0.24559807777404785,
+   -1.4619166980293035
+  ]
+ },
+ {
+  "file": "ruins_walls_placed_018.png",
+  "tile": [
+   20,
+   28
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "ruins_walls_placed:gold",
+  "source": "ruins_walls_placed",
+  "tile_width": 25.36209522594105,
+  "offset": [
+   -0.2364291250705719,
+   -1.2008059974294762
+  ]
+ },
+ {
+  "file": "ruins_walls_placed_019.png",
+  "tile": [
+   21,
+   28
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "ruins_walls_placed:gold",
+  "source": "ruins_walls_placed",
+  "tile_width": 25.36209522594105,
+  "offset": [
+   -0.2632814049720764,
+   -1.1820589710914793
+  ]
+ },
+ {
+  "file": "ruins_walls_placed_020.png",
+  "tile": [
+   22,
+   28
+  ],
+  "axis": "x",
+  "conn": [
+   -1
+  ],
+  "level": "ruins_walls_placed:gold",
+  "source": "ruins_walls_placed",
+  "tile_width": 25.36209522594105,
+  "offset": [
+   -0.2507047951221466,
+   -1.2421697828848663
+  ]
+ },
+ {
+  "file": "ruins_walls_placed_021.png",
+  "tile": [
+   28,
+   30
+  ],
+  "axis": "y",
+  "conn": [
+   1
+  ],
+  "level": "ruins_walls_placed:gold",
+  "source": "ruins_walls_placed",
+  "tile_width": 25.36209522594105,
+  "offset": [
+   -0.2398223578929901,
+   -1.1316176781461118
+  ]
+ },
+ {
+  "file": "ruins_walls_placed_022.png",
+  "tile": [
+   28,
+   31
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "ruins_walls_placed:gold",
+  "source": "ruins_walls_placed",
+  "tile_width": 25.36209522594105,
+  "offset": [
+   -0.2523989975452423,
+   -1.428299597783414
+  ]
+ },
+ {
+  "file": "ruins_walls_placed_023.png",
+  "tile": [
+   28,
+   32
+  ],
+  "axis": "y",
+  "conn": [
+   -1
+  ],
+  "level": "ruins_walls_placed:gold",
+  "source": "ruins_walls_placed",
+  "tile_width": 25.36209522594105,
+  "offset": [
+   -0.2649756371974945,
+   -1.2518344886324138
+  ]
+ },
+ {
+  "file": "ruins_walls_placed_024.png",
+  "tile": [
+   28,
+   34
+  ],
+  "axis": "y",
+  "conn": [
+   1
+  ],
+  "level": "ruins_walls_placed:gold",
+  "source": "ruins_walls_placed",
+  "tile_width": 25.36209522594105,
+  "offset": [
+   -0.2506951689720154,
+   -1.2537645419216403
+  ]
+ },
+ {
+  "file": "ruins_walls_placed_025.png",
+  "tile": [
+   28,
+   35
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "ruins_walls_placed:gold",
+  "source": "ruins_walls_placed",
+  "tile_width": 25.36209522594105,
+  "offset": [
+   -0.2632693946361542,
+   -1.2350175155836434
+  ]
+ },
+ {
+  "file": "ruins_walls_placed_026.png",
+  "tile": [
+   28,
+   36
+  ],
+  "axis": "y",
+  "conn": [
+   -1
+  ],
+  "level": "ruins_walls_placed:gold",
+  "source": "ruins_walls_placed",
+  "tile_width": 25.36209522594105,
+  "offset": [
+   -0.23641708493232727,
+   -1.2556970017611024
+  ]
+ },
+ {
+  "file": "ruins_walls_placed_027.png",
+  "tile": [
+   30,
+   24
+  ],
+  "axis": "x",
+  "conn": [
+   1
+  ],
+  "level": "ruins_walls_placed:gold",
+  "source": "ruins_walls_placed",
+  "tile_width": 25.36209522594105,
+  "offset": [
+   -0.2575056850910187,
+   -1.127759978117895
+  ]
+ },
+ {
+  "file": "ruins_walls_placed_028.png",
+  "tile": [
+   31,
+   24
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "ruins_walls_placed:gold",
+  "source": "ruins_walls_placed",
+  "tile_width": 25.36209522594105,
+  "offset": [
+   -0.24492906033992767,
+   -1.187870789911282
+  ]
+ },
+ {
+  "file": "ruins_walls_placed_029.png",
+  "tile": [
+   32,
+   24
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "ruins_walls_placed:gold",
+  "source": "ruins_walls_placed",
+  "tile_width": 25.36209522594105,
+  "offset": [
+   -0.23235243558883667,
+   -1.1691237635732852
+  ]
+ },
+ {
+  "file": "ruins_walls_placed_030.png",
+  "tile": [
+   35,
+   15
+  ],
+  "axis": "y",
+  "conn": [
+   1
+  ],
+  "level": "ruins_walls_placed:gold",
+  "source": "ruins_walls_placed",
+  "tile_width": 25.36209522594105,
+  "offset": [
+   -0.23916296660900116,
+   -1.123909497740386
+  ]
+ },
+ {
+  "file": "ruins_walls_placed_031.png",
+  "tile": [
+   35,
+   16
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "ruins_walls_placed:gold",
+  "source": "ruins_walls_placed",
+  "tile_width": 25.36209522594105,
+  "offset": [
+   -0.25173479318618774,
+   -1.4205914173776883
+  ]
+ },
+ {
+  "file": "ruins_walls_placed_032.png",
+  "tile": [
+   35,
+   17
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "ruins_walls_placed:gold",
+  "source": "ruins_walls_placed",
+  "tile_width": 25.36209522594105,
+  "offset": [
+   -0.26431140303611755,
+   -1.244126308226688
+  ]
+ },
+ {
+  "file": "ruins_walls_placed_033.png",
+  "tile": [
+   35,
+   18
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "ruins_walls_placed:gold",
+  "source": "ruins_walls_placed",
+  "tile_width": 25.36209522594105,
+  "offset": [
+   -0.23745912313461304,
+   -1.2253792818886913
+  ]
+ },
+ {
+  "file": "ruins_walls_placed_034.png",
+  "tile": [
+   35,
+   19
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "ruins_walls_placed:gold",
+  "source": "ruins_walls_placed",
+  "tile_width": 25.36209522594105,
+  "offset": [
+   -0.2500309348106384,
+   -1.2460587680661503
+  ]
+ },
+ {
+  "file": "ruins_walls_placed_035.png",
+  "tile": [
+   35,
+   20
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "ruins_walls_placed:gold",
+  "source": "ruins_walls_placed",
+  "tile_width": 25.36209522594105,
+  "offset": [
+   -0.2626075744628906,
+   -1.3061671733093014
+  ]
+ },
+ {
+  "file": "ruins_walls_placed_036.png",
+  "tile": [
+   35,
+   21
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "ruins_walls_placed:gold",
+  "source": "ruins_walls_placed",
+  "tile_width": 25.36209522594105,
+  "offset": [
+   -0.2357552945613861,
+   -1.2874177404210687
+  ]
+ },
+ {
+  "file": "ruins_walls_placed_037.png",
+  "tile": [
+   38,
+   24
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "ruins_walls_placed:gold",
+  "source": "ruins_walls_placed",
+  "tile_width": 25.36209522594105,
+  "offset": [
+   -0.2357504814863205,
+   -1.2537862008737637
+  ]
+ },
+ {
+  "file": "ruins_walls_placed_038.png",
+  "tile": [
+   39,
+   24
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "ruins_walls_placed:gold",
+  "source": "ruins_walls_placed",
+  "tile_width": 25.36209522594105,
+  "offset": [
+   -0.2626027762889862,
+   -1.235039174535767
+  ]
+ },
+ {
+  "file": "ruins_walls_placed_039.png",
+  "tile": [
+   40,
+   24
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "ruins_walls_placed:gold",
+  "source": "ruins_walls_placed",
+  "tile_width": 25.36209522594105,
+  "offset": [
+   -0.250026136636734,
+   -1.1768632291320782
+  ]
+ },
+ {
+  "file": "ruins_walls_placed_040.png",
+  "tile": [
+   41,
+   24
+  ],
+  "axis": "x",
+  "conn": [
+   -1
+  ],
+  "level": "ruins_walls_placed:gold",
+  "source": "ruins_walls_placed",
+  "tile_width": 25.36209522594105,
+  "offset": [
+   -0.2374494969844818,
+   -1.1975451218597732
+  ]
+ },
+ {
+  "file": "cyber2_walls_001.png",
+  "tile": [
+   0,
+   40
+  ],
+  "axis": null,
+  "conn": [],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.5005550980567932,
+   -0.9770866078259526
+  ]
+ },
+ {
+  "file": "cyber2_walls_002.png",
+  "tile": [
+   4,
+   11
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.2350073903799057,
+   -0.8783332161338105
+  ]
+ },
+ {
+  "file": "cyber2_walls_003.png",
+  "tile": [
+   5,
+   21
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.2581954002380371,
+   -0.8771800732253696
+  ]
+ },
+ {
+  "file": "cyber2_walls_004.png",
+  "tile": [
+   5,
+   22
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.24066174030303955,
+   -0.8907840305059552
+  ]
+ },
+ {
+  "file": "cyber2_walls_005.png",
+  "tile": [
+   5,
+   23
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.25328466296195984,
+   -0.8742323344099375
+  ]
+ },
+ {
+  "file": "cyber2_walls_006.png",
+  "tile": [
+   8,
+   21
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.25039491057395935,
+   -0.8879844608910491
+  ]
+ },
+ {
+  "file": "cyber2_walls_007.png",
+  "tile": [
+   8,
+   22
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.263023316860199,
+   -0.8714318444894381
+  ]
+ },
+ {
+  "file": "cyber2_walls_008.png",
+  "tile": [
+   8,
+   23
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.2454933524131775,
+   -0.8850358017700238
+  ]
+ },
+ {
+  "file": "cyber2_walls_009.png",
+  "tile": [
+   8,
+   29
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:gold",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.260910302400589,
+   -0.9968455689147209
+  ]
+ },
+ {
+  "file": "cyber2_walls_010.png",
+  "tile": [
+   8,
+   30
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.24336928129196167,
+   -1.01045872925124
+  ]
+ },
+ {
+  "file": "cyber2_walls_011.png",
+  "tile": [
+   8,
+   31
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.25598299503326416,
+   -0.8732908617879622
+  ]
+ },
+ {
+  "file": "cyber2_walls_012.png",
+  "tile": [
+   8,
+   32
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.2384401261806488,
+   -0.8567492890534713
+  ]
+ },
+ {
+  "file": "cyber2_walls_013.png",
+  "tile": [
+   8,
+   33
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.25105199217796326,
+   -0.8703661306123635
+  ]
+ },
+ {
+  "file": "cyber2_walls_014.png",
+  "tile": [
+   8,
+   34
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.26366111636161804,
+   -0.8839829721712558
+  ]
+ },
+ {
+  "file": "cyber2_walls_015.png",
+  "tile": [
+   10,
+   4
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.25136858224868774,
+   -1.0159216632532393
+  ]
+ },
+ {
+  "file": "cyber2_walls_016.png",
+  "tile": [
+   11,
+   4
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.2386830896139145,
+   -0.9994141418257014
+  ]
+ },
+ {
+  "file": "cyber2_walls_017.png",
+  "tile": [
+   11,
+   18
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.2649872601032257,
+   -1.069069311267975
+  ]
+ },
+ {
+  "file": "cyber2_walls_018.png",
+  "tile": [
+   11,
+   26
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.24541787803173065,
+   -1.0874349296884436
+  ]
+ },
+ {
+  "file": "cyber2_walls_019.png",
+  "tile": [
+   12,
+   18
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.2523220181465149,
+   -1.0827174432170403
+  ]
+ },
+ {
+  "file": "cyber2_walls_020.png",
+  "tile": [
+   12,
+   26
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.26292210817337036,
+   -1.1010830616375091
+  ]
+ },
+ {
+  "file": "cyber2_walls_021.png",
+  "tile": [
+   13,
+   18
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.23965677618980408,
+   -1.0662090014839092
+  ]
+ },
+ {
+  "file": "cyber2_walls_022.png",
+  "tile": [
+   13,
+   26
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.25026974081993103,
+   -1.0845727792931912
+  ]
+ },
+ {
+  "file": "cyber2_walls_023.png",
+  "tile": [
+   14,
+   18
+  ],
+  "axis": "x",
+  "conn": [
+   -1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.25714626908302307,
+   -1.0798534522106014
+  ]
+ },
+ {
+  "file": "cyber2_walls_024.png",
+  "tile": [
+   16,
+   20
+  ],
+  "axis": "y",
+  "conn": [
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.25709471106529236,
+   -0.8629337426406405
+  ]
+ },
+ {
+  "file": "cyber2_walls_025.png",
+  "tile": [
+   16,
+   21
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.23958130180835724,
+   -0.8765358593100394
+  ]
+ },
+ {
+  "file": "cyber2_walls_026.png",
+  "tile": [
+   16,
+   22
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.2522207796573639,
+   -0.8901398165906251
+  ]
+ },
+ {
+  "file": "cyber2_walls_027.png",
+  "tile": [
+   16,
+   23
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.26486027240753174,
+   -0.9037456144823974
+  ]
+ },
+ {
+  "file": "cyber2_walls_028.png",
+  "tile": [
+   18,
+   10
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.2559995651245117,
+   -0.8447245761710377
+  ]
+ },
+ {
+  "file": "cyber2_walls_029.png",
+  "tile": [
+   18,
+   11
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.23850639164447784,
+   -0.8583156491733167
+  ]
+ },
+ {
+  "file": "cyber2_walls_030.png",
+  "tile": [
+   18,
+   12
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.25116610527038574,
+   -0.8417501484933991
+  ]
+ },
+ {
+  "file": "cyber2_walls_031.png",
+  "tile": [
+   18,
+   13
+  ],
+  "axis": "y",
+  "conn": [
+   -1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.26382216811180115,
+   -0.8855014764002481
+  ]
+ },
+ {
+  "file": "cyber2_walls_032.png",
+  "tile": [
+   19,
+   37
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.2529294192790985,
+   -1.1050992752467956
+  ]
+ },
+ {
+  "file": "cyber2_walls_033.png",
+  "tile": [
+   20,
+   16
+  ],
+  "axis": "x",
+  "conn": [
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.246270090341568,
+   -1.0440351585182461
+  ]
+ },
+ {
+  "file": "cyber2_walls_034.png",
+  "tile": [
+   20,
+   37
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.2402825802564621,
+   -1.1187382041399279
+  ]
+ },
+ {
+  "file": "cyber2_walls_035.png",
+  "tile": [
+   21,
+   5
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.24505528807640076,
+   -1.058955152797292
+  ]
+ },
+ {
+  "file": "cyber2_walls_036.png",
+  "tile": [
+   21,
+   8
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.2529110014438629,
+   -1.0394004995502426
+  ]
+ },
+ {
+  "file": "cyber2_walls_037.png",
+  "tile": [
+   21,
+   16
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.26374486088752747,
+   -1.087830661093575
+  ]
+ },
+ {
+  "file": "cyber2_walls_038.png",
+  "tile": [
+   21,
+   23
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.26183614134788513,
+   -0.8513176454416449
+  ]
+ },
+ {
+  "file": "cyber2_walls_039.png",
+  "tile": [
+   21,
+   24
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.24432456493377686,
+   -0.8950800170156138
+  ]
+ },
+ {
+  "file": "cyber2_walls_040.png",
+  "tile": [
+   22,
+   5
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.26251164078712463,
+   -1.0424347470914475
+  ]
+ },
+ {
+  "file": "cyber2_walls_041.png",
+  "tile": [
+   22,
+   8
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.2402181625366211,
+   -0.9022547194212048
+  ]
+ },
+ {
+  "file": "cyber2_walls_042.png",
+  "tile": [
+   22,
+   16
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.2510630488395691,
+   -1.0713093350821372
+  ]
+ },
+ {
+  "file": "cyber2_walls_043.png",
+  "tile": [
+   22,
+   33
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.25493568181991577,
+   -0.88043979563694
+  ]
+ },
+ {
+  "file": "cyber2_walls_044.png",
+  "tile": [
+   22,
+   34
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.237411230802536,
+   -0.9242132108780289
+  ]
+ },
+ {
+  "file": "cyber2_walls_045.png",
+  "tile": [
+   22,
+   35
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.25004151463508606,
+   -0.8775187456837146
+  ]
+ },
+ {
+  "file": "cyber2_walls_046.png",
+  "tile": [
+   23,
+   5
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.24981142580509186,
+   -1.0259134210800096
+  ]
+ },
+ {
+  "file": "cyber2_walls_047.png",
+  "tile": [
+   23,
+   8
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.25767818093299866,
+   -1.0063596881385537
+  ]
+ },
+ {
+  "file": "cyber2_walls_048.png",
+  "tile": [
+   23,
+   16
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.23837754130363464,
+   -1.084944582752896
+  ]
+ },
+ {
+  "file": "cyber2_walls_049.png",
+  "tile": [
+   23,
+   21
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.24134461581707,
+   -0.8815367999041879
+  ]
+ },
+ {
+  "file": "cyber2_walls_050.png",
+  "tile": [
+   24,
+   5
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.2371075302362442,
+   -1.0093911747629785
+  ]
+ },
+ {
+  "file": "cyber2_walls_051.png",
+  "tile": [
+   24,
+   8
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.24497798085212708,
+   -1.0501496688803225
+  ]
+ },
+ {
+  "file": "cyber2_walls_052.png",
+  "tile": [
+   24,
+   21
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.25882306694984436,
+   -0.8650136332815634
+  ]
+ },
+ {
+  "file": "cyber2_walls_053.png",
+  "tile": [
+   24,
+   37
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.24998995661735535,
+   -1.9875085248534592
+  ]
+ },
+ {
+  "file": "cyber2_walls_054.png",
+  "tile": [
+   25,
+   37
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.23733392357826233,
+   -1.096444721447132
+  ]
+ },
+ {
+  "file": "cyber2_walls_055.png",
+  "tile": [
+   26,
+   10
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.24492643773555756,
+   -0.8633405177128918
+  ]
+ },
+ {
+  "file": "cyber2_walls_056.png",
+  "tile": [
+   26,
+   11
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.25760090351104736,
+   -0.8769315907151708
+  ]
+ },
+ {
+  "file": "cyber2_walls_057.png",
+  "tile": [
+   26,
+   12
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.24011509120464325,
+   -0.8603679306464399
+  ]
+ },
+ {
+  "file": "cyber2_walls_058.png",
+  "tile": [
+   26,
+   13
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.252785861492157,
+   -0.8739608442599056
+  ]
+ },
+ {
+  "file": "cyber2_walls_059.png",
+  "tile": [
+   26,
+   26
+  ],
+  "axis": null,
+  "conn": [],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.5078227519989014,
+   -1.0507791579061594
+  ]
+ },
+ {
+  "file": "cyber2_walls_060.png",
+  "tile": [
+   26,
+   37
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.25483444333076477,
+   -1.079919714213321
+  ]
+ },
+ {
+  "file": "cyber2_walls_061.png",
+  "tile": [
+   27,
+   37
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.24217656254768372,
+   -0.8522986912041334
+  ]
+ },
+ {
+  "file": "cyber2_walls_062.png",
+  "tile": [
+   28,
+   8
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.2544828951358795,
+   -0.923734651969498
+  ]
+ },
+ {
+  "file": "cyber2_walls_063.png",
+  "tile": [
+   28,
+   37
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.25967341661453247,
+   -1.077022592205522
+  ]
+ },
+ {
+  "file": "cyber2_walls_064.png",
+  "tile": [
+   29,
+   8
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.24177899956703186,
+   -1.0579888319242967
+  ]
+ },
+ {
+  "file": "cyber2_walls_065.png",
+  "tile": [
+   29,
+   37
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.24701185524463654,
+   -0.9097128759495411
+  ]
+ },
+ {
+  "file": "cyber2_walls_066.png",
+  "tile": [
+   30,
+   8
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.259227991104126,
+   -1.0414601434681123
+  ]
+ },
+ {
+  "file": "cyber2_walls_067.png",
+  "tile": [
+   30,
+   24
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.2508605718612671,
+   -0.8971396609334836
+  ]
+ },
+ {
+  "file": "cyber2_walls_068.png",
+  "tile": [
+   30,
+   25
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.26351845264434814,
+   -0.8805888851430592
+  ]
+ },
+ {
+  "file": "cyber2_walls_069.png",
+  "tile": [
+   30,
+   37
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.2645050287246704,
+   -1.0741217889753498
+  ]
+ },
+ {
+  "file": "cyber2_walls_070.png",
+  "tile": [
+   31,
+   8
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.24651673436164856,
+   -0.874146745989758
+  ]
+ },
+ {
+  "file": "cyber2_walls_071.png",
+  "tile": [
+   32,
+   8
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.2639657258987427,
+   -0.9782406710399868
+  ]
+ },
+ {
+  "file": "cyber2_walls_072.png",
+  "tile": [
+   32,
+   22
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.26047593355178833,
+   -1.10827432954378
+  ]
+ },
+ {
+  "file": "cyber2_walls_073.png",
+  "tile": [
+   33,
+   8
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.2512507736682892,
+   -0.961708301361429
+  ]
+ },
+ {
+  "file": "cyber2_walls_074.png",
+  "tile": [
+   33,
+   22
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.247786745429039,
+   -1.1218985335474188
+  ]
+ },
+ {
+  "file": "cyber2_walls_075.png",
+  "tile": [
+   34,
+   8
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.23853951692581177,
+   -1.0356438121182745
+  ]
+ },
+ {
+  "file": "cyber2_walls_076.png",
+  "tile": [
+   34,
+   22
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.235093891620636,
+   -1.1053643232576744
+  ]
+ },
+ {
+  "file": "cyber2_walls_077.png",
+  "tile": [
+   35,
+   22
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.2525576055049896,
+   -1.11898484603894
+  ]
+ },
+ {
+  "file": "cyber2_walls_078.png",
+  "tile": [
+   37,
+   19
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.2494543492794037,
+   -0.894321685206711
+  ]
+ },
+ {
+  "file": "cyber2_walls_079.png",
+  "tile": [
+   37,
+   20
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.262132465839386,
+   -0.9079219612649233
+  ]
+ },
+ {
+  "file": "cyber2_walls_080.png",
+  "tile": [
+   37,
+   24
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.2525060772895813,
+   -0.9020264836340592
+  ]
+ },
+ {
+  "file": "cyber2_walls_081.png",
+  "tile": [
+   37,
+   25
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.2350165843963623,
+   -0.8854775484548216
+  ]
+ },
+ {
+  "file": "cyber2_walls_082.png",
+  "tile": [
+   37,
+   26
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.24768367409706116,
+   -0.9292417606399772
+  ]
+ },
+ {
+  "file": "cyber2_walls_083.png",
+  "tile": [
+   37,
+   27
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.26035076379776,
+   -0.8825380923897296
+  ]
+ },
+ {
+  "file": "cyber2_walls_084.png",
+  "tile": [
+   37,
+   28
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.24285759031772614,
+   -0.8659928384328652
+  ]
+ },
+ {
+  "file": "cyber2_walls_085.png",
+  "tile": [
+   37,
+   40
+  ],
+  "axis": null,
+  "conn": [],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.48517221212387085,
+   -1.0294096620290656
+  ]
+ },
+ {
+  "file": "cyber2_walls_086.png",
+  "tile": [
+   37,
+   43
+  ],
+  "axis": null,
+  "conn": [],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.4929414391517639,
+   -1.0099764891203356
+  ]
+ },
+ {
+  "file": "cyber2_walls_087.png",
+  "tile": [
+   40,
+   3
+  ],
+  "axis": null,
+  "conn": [],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.49075108766555786,
+   -0.9891150019307594
+  ]
+ },
+ {
+  "file": "cyber2_walls_088.png",
+  "tile": [
+   40,
+   37
+  ],
+  "axis": null,
+  "conn": [],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.49967071413993835,
+   -1.0595478295993956
+  ]
+ },
+ {
+  "file": "cyber2_walls_089.png",
+  "tile": [
+   40,
+   40
+  ],
+  "axis": null,
+  "conn": [],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.50746750831604,
+   -1.0702601867057424
+  ]
+ },
+ {
+  "file": "cyber2_walls_090.png",
+  "tile": [
+   40,
+   43
+  ],
+  "axis": null,
+  "conn": [],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.48509490489959717,
+   -1.080983587479209
+  ]
+ },
+ {
+  "file": "cyber2_walls_091.png",
+  "tile": [
+   43,
+   37
+  ],
+  "axis": null,
+  "conn": [],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.4917818307876587,
+   -1.0099175895623627
+  ]
+ },
+ {
+  "file": "cyber2_walls_092.png",
+  "tile": [
+   43,
+   40
+  ],
+  "axis": null,
+  "conn": [],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.4995952248573303,
+   -1.0809430940331026
+  ]
+ },
+ {
+  "file": "cyber2_walls_093.png",
+  "tile": [
+   43,
+   43
+  ],
+  "axis": null,
+  "conn": [],
+  "level": "cyber2_walls:plain",
+  "source": "cyber2_walls",
+  "tile_width": 33.16026583584872,
+  "offset": [
+   -0.5073920488357544,
+   -1.0313533474421759
+  ]
+ },
+ {
+  "file": "blossom_walls_001.png",
+  "tile": [
+   3,
+   11
+  ],
+  "axis": "x",
+  "conn": [
+   1
+  ],
+  "level": "blossom_walls:plain",
+  "source": "blossom_walls",
+  "tile_width": 24.425579017686108,
+  "offset": [
+   -0.24596147239208221,
+   -1.0609282925507388
+  ]
+ },
+ {
+  "file": "blossom_walls_002.png",
+  "tile": [
+   4,
+   11
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "blossom_walls:plain",
+  "source": "blossom_walls",
+  "tile_width": 24.425579017686108,
+  "offset": [
+   -0.25467485189437866,
+   -1.3954867257960097
+  ]
+ },
+ {
+  "file": "blossom_walls_003.png",
+  "tile": [
+   5,
+   11
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "blossom_walls:plain",
+  "source": "blossom_walls",
+  "tile_width": 24.425579017686108,
+  "offset": [
+   -0.26338574290275574,
+   -1.1568767820589065
+  ]
+ },
+ {
+  "file": "blossom_walls_004.png",
+  "tile": [
+   6,
+   11
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "blossom_walls:plain",
+  "source": "blossom_walls",
+  "tile_width": 24.425579017686108,
+  "offset": [
+   -0.23115596175193787,
+   -1.1639109639188059
+  ]
+ },
+ {
+  "file": "blossom_walls_005.png",
+  "tile": [
+   7,
+   11
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "blossom_walls:plain",
+  "source": "blossom_walls",
+  "tile_width": 24.425579017686108,
+  "offset": [
+   -0.2398693561553955,
+   -1.1709438963680732
+  ]
+ },
+ {
+  "file": "blossom_walls_006.png",
+  "tile": [
+   8,
+   31
+  ],
+  "axis": null,
+  "conn": [],
+  "level": "blossom_walls:plain",
+  "source": "blossom_walls",
+  "tile_width": 24.425579017686108,
+  "offset": [
+   -0.4837518036365509,
+   -1.0730088439545342
+  ]
+ },
+ {
+  "file": "blossom_walls_007.png",
+  "tile": [
+   10,
+   1
+  ],
+  "axis": "y",
+  "conn": [
+   1
+  ],
+  "level": "blossom_walls:plain",
+  "source": "blossom_walls",
+  "tile_width": 24.425579017686108,
+  "offset": [
+   -0.2303013652563095,
+   -1.0398257469710404
+  ]
+ },
+ {
+  "file": "blossom_walls_008.png",
+  "tile": [
+   10,
+   2
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "blossom_walls:plain",
+  "source": "blossom_walls",
+  "tile_width": 24.425579017686108,
+  "offset": [
+   -0.26252615451812744,
+   -1.0468599288309397
+  ]
+ },
+ {
+  "file": "blossom_walls_009.png",
+  "tile": [
+   10,
+   3
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "blossom_walls:plain",
+  "source": "blossom_walls",
+  "tile_width": 24.425579017686108,
+  "offset": [
+   -0.25381526350975037,
+   -1.0129534230913388
+  ]
+ },
+ {
+  "file": "blossom_walls_010.png",
+  "tile": [
+   10,
+   4
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "blossom_walls:plain",
+  "source": "blossom_walls",
+  "tile_width": 24.425579017686108,
+  "offset": [
+   -0.2451043725013733,
+   -1.0199863555406061
+  ]
+ },
+ {
+  "file": "blossom_walls_011.png",
+  "tile": [
+   10,
+   5
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "blossom_walls:plain",
+  "source": "blossom_walls",
+  "tile_width": 24.425579017686108,
+  "offset": [
+   -0.23639348149299622,
+   -1.0270205374005057
+  ]
+ },
+ {
+  "file": "blossom_walls_012.png",
+  "tile": [
+   10,
+   6
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "blossom_walls:plain",
+  "source": "blossom_walls",
+  "tile_width": 24.425579017686108,
+  "offset": [
+   -0.2686207890510559,
+   -1.034054719260405
+  ]
+ },
+ {
+  "file": "blossom_walls_013.png",
+  "tile": [
+   10,
+   7
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "blossom_walls:plain",
+  "source": "blossom_walls",
+  "tile_width": 24.425579017686108,
+  "offset": [
+   -0.25990989804267883,
+   -1.000146964110172
+  ]
+ },
+ {
+  "file": "blossom_walls_014.png",
+  "tile": [
+   10,
+   8
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "blossom_walls:plain",
+  "source": "blossom_walls",
+  "tile_width": 24.425579017686108,
+  "offset": [
+   -0.25119900703430176,
+   -1.0071811459700715
+  ]
+ },
+ {
+  "file": "blossom_walls_015.png",
+  "tile": [
+   13,
+   11
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "blossom_walls:plain",
+  "source": "blossom_walls",
+  "tile_width": 24.425579017686108,
+  "offset": [
+   -0.25119900703430176,
+   -1.1722070505173376
+  ]
+ },
+ {
+  "file": "blossom_walls_016.png",
+  "tile": [
+   14,
+   11
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "blossom_walls:plain",
+  "source": "blossom_walls",
+  "tile_width": 24.425579017686108,
+  "offset": [
+   -0.25990989804267883,
+   -1.179241232377237
+  ]
+ },
+ {
+  "file": "blossom_walls_017.png",
+  "tile": [
+   14,
+   18
+  ],
+  "axis": "y",
+  "conn": [
+   1
+  ],
+  "level": "blossom_walls:plain",
+  "source": "blossom_walls",
+  "tile_width": 24.425579017686108,
+  "offset": [
+   -0.2398693561553955,
+   -1.0647152561772673
+  ]
+ },
+ {
+  "file": "blossom_walls_018.png",
+  "tile": [
+   14,
+   19
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "blossom_walls:plain",
+  "source": "blossom_walls",
+  "tile_width": 24.425579017686108,
+  "offset": [
+   -0.23115596175193787,
+   -1.0717469392159023
+  ]
+ },
+ {
+  "file": "blossom_walls_019.png",
+  "tile": [
+   14,
+   20
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "blossom_walls:plain",
+  "source": "blossom_walls",
+  "tile_width": 24.425579017686108,
+  "offset": [
+   -0.26338574290275574,
+   -1.0787811210758018
+  ]
+ },
+ {
+  "file": "blossom_walls_020.png",
+  "tile": [
+   14,
+   21
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "blossom_walls:plain",
+  "source": "blossom_walls",
+  "tile_width": 24.425579017686108,
+  "offset": [
+   -0.25467485189437866,
+   -1.0039339277367003
+  ]
+ },
+ {
+  "file": "blossom_walls_021.png",
+  "tile": [
+   14,
+   22
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "blossom_walls:plain",
+  "source": "blossom_walls",
+  "tile_width": 24.425579017686108,
+  "offset": [
+   -0.24596147239208221,
+   -1.0519087971961003
+  ]
+ },
+ {
+  "file": "blossom_walls_022.png",
+  "tile": [
+   14,
+   23
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "blossom_walls:plain",
+  "source": "blossom_walls",
+  "tile_width": 24.425579017686108,
+  "offset": [
+   -0.23725058138370514,
+   -1.0589429790559999
+  ]
+ },
+ {
+  "file": "blossom_walls_023.png",
+  "tile": [
+   14,
+   24
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "blossom_walls:plain",
+  "source": "blossom_walls",
+  "tile_width": 24.425579017686108,
+  "offset": [
+   -0.2694803774356842,
+   -1.0659771609158994
+  ]
+ },
+ {
+  "file": "blossom_walls_024.png",
+  "tile": [
+   14,
+   25
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "blossom_walls:plain",
+  "source": "blossom_walls",
+  "tile_width": 24.425579017686108,
+  "offset": [
+   -0.26076698303222656,
+   -1.0320681563550338
+  ]
+ },
+ {
+  "file": "blossom_walls_025.png",
+  "tile": [
+   14,
+   26
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "blossom_walls:plain",
+  "source": "blossom_walls",
+  "tile_width": 24.425579017686108,
+  "offset": [
+   -0.2520560920238495,
+   -0.9981616506154329
+  ]
+ },
+ {
+  "file": "blossom_walls_026.png",
+  "tile": [
+   14,
+   27
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "blossom_walls:plain",
+  "source": "blossom_walls",
+  "tile_width": 24.425579017686108,
+  "offset": [
+   -0.2433452159166336,
+   -1.046136520074833
+  ]
+ },
+ {
+  "file": "blossom_walls_027.png",
+  "tile": [
+   14,
+   28
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "blossom_walls:plain",
+  "source": "blossom_walls",
+  "tile_width": 24.425579017686108,
+  "offset": [
+   -0.23463182151317596,
+   -1.0531707019347325
+  ]
+ },
+ {
+  "file": "blossom_walls_028.png",
+  "tile": [
+   14,
+   29
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "blossom_walls:plain",
+  "source": "blossom_walls",
+  "tile_width": 24.425579017686108,
+  "offset": [
+   -0.26686161756515503,
+   -1.0602048837946318
+  ]
+ },
+ {
+  "file": "blossom_walls_029.png",
+  "tile": [
+   14,
+   30
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "blossom_walls:plain",
+  "source": "blossom_walls",
+  "tile_width": 24.425579017686108,
+  "offset": [
+   -0.25815072655677795,
+   -1.026298378055031
+  ]
+ },
+ {
+  "file": "blossom_walls_030.png",
+  "tile": [
+   14,
+   31
+  ],
+  "axis": "y",
+  "conn": [
+   -1
+  ],
+  "level": "blossom_walls:plain",
+  "source": "blossom_walls",
+  "tile_width": 24.425579017686108,
+  "offset": [
+   -0.2494373321533203,
+   -1.074273247514431
+  ]
+ },
+ {
+  "file": "blossom_walls_031.png",
+  "tile": [
+   15,
+   11
+  ],
+  "axis": "x",
+  "conn": [
+   -1
+  ],
+  "level": "blossom_walls:plain",
+  "source": "blossom_walls",
+  "tile_width": 24.425579017686108,
+  "offset": [
+   -0.2686207890510559,
+   -1.186272915415872
+  ]
+ },
+ {
+  "file": "blossom_walls_032.png",
+  "tile": [
+   29,
+   12
+  ],
+  "axis": "y",
+  "conn": [
+   1
+  ],
+  "level": "blossom_walls:plain",
+  "source": "blossom_walls",
+  "tile_width": 24.425579017686108,
+  "offset": [
+   -0.2590528130531311,
+   -1.046136520074833
+  ]
+ },
+ {
+  "file": "blossom_walls_033.png",
+  "tile": [
+   29,
+   13
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "blossom_walls:plain",
+  "source": "blossom_walls",
+  "tile_width": 24.425579017686108,
+  "offset": [
+   -0.25034192204475403,
+   -1.012230014335232
+  ]
+ },
+ {
+  "file": "blossom_walls_034.png",
+  "tile": [
+   29,
+   14
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "blossom_walls:plain",
+  "source": "blossom_walls",
+  "tile_width": 24.425579017686108,
+  "offset": [
+   -0.24163101613521576,
+   -1.0192641961951314
+  ]
+ },
+ {
+  "file": "blossom_walls_035.png",
+  "tile": [
+   29,
+   15
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "blossom_walls:plain",
+  "source": "blossom_walls",
+  "tile_width": 24.425579017686108,
+  "offset": [
+   -0.23291513323783875,
+   -1.026298378055031
+  ]
+ },
+ {
+  "file": "blossom_walls_036.png",
+  "tile": [
+   29,
+   16
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "blossom_walls:plain",
+  "source": "blossom_walls",
+  "tile_width": 24.425579017686108,
+  "offset": [
+   -0.2651449143886566,
+   -1.074273247514431
+  ]
+ },
+ {
+  "file": "blossom_walls_037.png",
+  "tile": [
+   29,
+   17
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "blossom_walls:plain",
+  "source": "blossom_walls",
+  "tile_width": 24.425579017686108,
+  "offset": [
+   -0.25643402338027954,
+   -0.999423555354065
+  ]
+ },
+ {
+  "file": "blossom_walls_038.png",
+  "tile": [
+   29,
+   18
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "blossom_walls:plain",
+  "source": "blossom_walls",
+  "tile_width": 24.425579017686108,
+  "offset": [
+   -0.24772314727306366,
+   -1.047398424813465
+  ]
+ },
+ {
+  "file": "blossom_walls_039.png",
+  "tile": [
+   29,
+   19
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "blossom_walls:plain",
+  "source": "blossom_walls",
+  "tile_width": 24.425579017686108,
+  "offset": [
+   -0.23901225626468658,
+   -1.0544326066733645
+  ]
+ },
+ {
+  "file": "blossom_walls_040.png",
+  "tile": [
+   29,
+   20
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "blossom_walls:plain",
+  "source": "blossom_walls",
+  "tile_width": 24.425579017686108,
+  "offset": [
+   -0.2303013652563095,
+   -1.061466788533264
+  ]
+ },
+ {
+  "file": "blossom_walls_041.png",
+  "tile": [
+   29,
+   21
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "blossom_walls:plain",
+  "source": "blossom_walls",
+  "tile_width": 24.425579017686108,
+  "offset": [
+   -0.26252615451812744,
+   -1.0685009703931636
+  ]
+ },
+ {
+  "file": "blossom_walls_042.png",
+  "tile": [
+   29,
+   22
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "blossom_walls:plain",
+  "source": "blossom_walls",
+  "tile_width": 24.425579017686108,
+  "offset": [
+   -0.25381526350975037,
+   -1.0345944646535625
+  ]
+ },
+ {
+  "file": "blossom_walls_043.png",
+  "tile": [
+   32,
+   25
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "blossom_walls:plain",
+  "source": "blossom_walls",
+  "tile_width": 24.425579017686108,
+  "offset": [
+   -0.25381526350975037,
+   -1.158678432190696
+  ]
+ },
+ {
+  "file": "blossom_walls_044.png",
+  "tile": [
+   33,
+   25
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "blossom_walls:plain",
+  "source": "blossom_walls",
+  "tile_width": 24.425579017686108,
+  "offset": [
+   -0.26252615451812744,
+   -1.206653301650096
+  ]
+ },
+ {
+  "file": "blossom_walls_045.png",
+  "tile": [
+   34,
+   25
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "blossom_walls:plain",
+  "source": "blossom_walls",
+  "tile_width": 24.425579017686108,
+  "offset": [
+   -0.2303013652563095,
+   -1.1727442970892303
+  ]
+ },
+ {
+  "file": "blossom_walls_046.png",
+  "tile": [
+   35,
+   25
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "blossom_walls:plain",
+  "source": "blossom_walls",
+  "tile_width": 24.425579017686108,
+  "offset": [
+   -0.23901225626468658,
+   -1.17977847894913
+  ]
+ },
+ {
+  "file": "blossom_walls_047.png",
+  "tile": [
+   36,
+   25
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "blossom_walls:plain",
+  "source": "blossom_walls",
+  "tile_width": 24.425579017686108,
+  "offset": [
+   -0.24772314727306366,
+   -1.1868126608090295
+  ]
+ },
+ {
+  "file": "blossom_walls_048.png",
+  "tile": [
+   37,
+   25
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "blossom_walls:plain",
+  "source": "blossom_walls",
+  "tile_width": 24.425579017686108,
+  "offset": [
+   -0.25643402338027954,
+   -1.193846842668929
+  ]
+ },
+ {
+  "file": "blossom_walls_049.png",
+  "tile": [
+   38,
+   25
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "blossom_walls:plain",
+  "source": "blossom_walls",
+  "tile_width": 24.425579017686108,
+  "offset": [
+   -0.2651449143886566,
+   -1.2008810245288286
+  ]
+ },
+ {
+  "file": "blossom_walls_050.png",
+  "tile": [
+   39,
+   25
+  ],
+  "axis": "x",
+  "conn": [
+   -1
+  ],
+  "level": "blossom_walls:plain",
+  "source": "blossom_walls",
+  "tile_width": 24.425579017686108,
+  "offset": [
+   -0.23291513323783875,
+   -1.1669745187892275
+  ]
+ },
+ {
+  "file": "warzone_walls1_001.png",
+  "tile": [
+   1,
+   0
+  ],
+  "axis": null,
+  "conn": [],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.5093560218811035,
+   -0.9924784934570184
+  ]
+ },
+ {
+  "file": "warzone_walls1_002.png",
+  "tile": [
+   3,
+   21
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.2661505937576294,
+   -1.0333841388077973
+  ]
+ },
+ {
+  "file": "warzone_walls1_003.png",
+  "tile": [
+   3,
+   22
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.2620493769645691,
+   -1.0369594653657186
+  ]
+ },
+ {
+  "file": "warzone_walls1_004.png",
+  "tile": [
+   3,
+   23
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.2579481601715088,
+   -0.9578848443751624
+  ]
+ },
+ {
+  "file": "warzone_walls1_005.png",
+  "tile": [
+   3,
+   24
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.25384944677352905,
+   -0.9614601709330838
+  ]
+ },
+ {
+  "file": "warzone_walls1_006.png",
+  "tile": [
+   3,
+   25
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.24974822998046875,
+   -1.1303353925879602
+  ]
+ },
+ {
+  "file": "warzone_walls1_007.png",
+  "tile": [
+   3,
+   26
+  ],
+  "axis": "y",
+  "conn": [
+   -1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.24564699828624725,
+   -1.0099357978231653
+  ]
+ },
+ {
+  "file": "warzone_walls1_008.png",
+  "tile": [
+   5,
+   6
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.25320374965667725,
+   -0.9455811809186966
+  ]
+ },
+ {
+  "file": "warzone_walls1_009.png",
+  "tile": [
+   5,
+   7
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.2491050511598587,
+   -0.9078315337023791
+  ]
+ },
+ {
+  "file": "warzone_walls1_010.png",
+  "tile": [
+   5,
+   8
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.2450038194656372,
+   -0.9527318340345393
+  ]
+ },
+ {
+  "file": "warzone_walls1_011.png",
+  "tile": [
+   5,
+   9
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.2409026026725769,
+   -0.914981556249164
+  ]
+ },
+ {
+  "file": "warzone_walls1_012.png",
+  "tile": [
+   5,
+   10
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.23680390417575836,
+   -0.9598818565813242
+  ]
+ },
+ {
+  "file": "warzone_walls1_013.png",
+  "tile": [
+   5,
+   11
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.23270268738269806,
+   -0.9634571831392454
+  ]
+ },
+ {
+  "file": "warzone_walls1_014.png",
+  "tile": [
+   5,
+   12
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.2699289619922638,
+   -0.9670325096971668
+  ]
+ },
+ {
+  "file": "warzone_walls1_015.png",
+  "tile": [
+   5,
+   28
+  ],
+  "axis": "x",
+  "conn": [
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.24564699828624725,
+   -0.9829108691424963
+  ]
+ },
+ {
+  "file": "warzone_walls1_016.png",
+  "tile": [
+   6,
+   28
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.24974822998046875,
+   -1.3170859858943278
+  ]
+ },
+ {
+  "file": "warzone_walls1_017.png",
+  "tile": [
+   7,
+   4
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.2696061134338379,
+   -1.2761809711126069
+  ]
+ },
+ {
+  "file": "warzone_walls1_018.png",
+  "tile": [
+   7,
+   28
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.25384944677352905,
+   -1.1140364435810552
+  ]
+ },
+ {
+  "file": "warzone_walls1_019.png",
+  "tile": [
+   8,
+   4
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.23238235712051392,
+   -1.114456402573573
+  ]
+ },
+ {
+  "file": "warzone_walls1_020.png",
+  "tile": [
+   8,
+   28
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:gold",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.2579481601715088,
+   -1.1176117701389767
+  ]
+ },
+ {
+  "file": "warzone_walls1_021.png",
+  "tile": [
+   8,
+   31
+  ],
+  "axis": "y",
+  "conn": [
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.24564699828624725,
+   -0.9630378547157856
+  ]
+ },
+ {
+  "file": "warzone_walls1_022.png",
+  "tile": [
+   8,
+   32
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.2415482997894287,
+   -1.0079381550479458
+  ]
+ },
+ {
+  "file": "warzone_walls1_023.png",
+  "tile": [
+   8,
+   33
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.2374470829963684,
+   -1.0528384553801058
+  ]
+ },
+ {
+  "file": "warzone_walls1_024.png",
+  "tile": [
+   9,
+   4
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.23648105561733246,
+   -1.1180317291314943
+  ]
+ },
+ {
+  "file": "warzone_walls1_025.png",
+  "tile": [
+   9,
+   11
+  ],
+  "axis": "y",
+  "conn": [
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.2491050511598587,
+   -1.2257083320163635
+  ]
+ },
+ {
+  "file": "warzone_walls1_026.png",
+  "tile": [
+   9,
+   12
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.2450038194656372,
+   -1.1053081066825108
+  ]
+ },
+ {
+  "file": "warzone_walls1_027.png",
+  "tile": [
+   9,
+   13
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.2409026026725769,
+   -0.9849085119177158
+  ]
+ },
+ {
+  "file": "warzone_walls1_028.png",
+  "tile": [
+   9,
+   14
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.23680390417575836,
+   -0.9884838384756371
+  ]
+ },
+ {
+  "file": "warzone_walls1_029.png",
+  "tile": [
+   9,
+   15
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.23270268738269806,
+   -0.9920591650335585
+  ]
+ },
+ {
+  "file": "warzone_walls1_030.png",
+  "tile": [
+   10,
+   4
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.240579754114151,
+   -1.1216070556894158
+  ]
+ },
+ {
+  "file": "warzone_walls1_031.png",
+  "tile": [
+   11,
+   4
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.2446809709072113,
+   -1.125182382247337
+  ]
+ },
+ {
+  "file": "warzone_walls1_032.png",
+  "tile": [
+   11,
+   8
+  ],
+  "axis": "x",
+  "conn": [
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.2696061134338379,
+   -0.9741831628130095
+  ]
+ },
+ {
+  "file": "warzone_walls1_033.png",
+  "tile": [
+   12,
+   4
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.2487821877002716,
+   -1.1287577088052585
+  ]
+ },
+ {
+  "file": "warzone_walls1_034.png",
+  "tile": [
+   12,
+   8
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.23238235712051392,
+   -1.143058384467886
+  ]
+ },
+ {
+  "file": "warzone_walls1_035.png",
+  "tile": [
+   13,
+   4
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.2528834044933319,
+   -1.132332404794122
+  ]
+ },
+ {
+  "file": "warzone_walls1_036.png",
+  "tile": [
+   13,
+   8
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.23648105561733246,
+   -1.2706080017794659
+  ]
+ },
+ {
+  "file": "warzone_walls1_037.png",
+  "tile": [
+   14,
+   8
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.240579754114151,
+   -1.2328583545631484
+  ]
+ },
+ {
+  "file": "warzone_walls1_038.png",
+  "tile": [
+   15,
+   8
+  ],
+  "axis": "x",
+  "conn": [
+   -1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.2446809709072113,
+   -1.2364336811210699
+  ]
+ },
+ {
+  "file": "warzone_walls1_039.png",
+  "tile": [
+   15,
+   35
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.2579481601715088,
+   -1.1263401070375212
+  ]
+ },
+ {
+  "file": "warzone_walls1_040.png",
+  "tile": [
+   15,
+   38
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.24564699828624725,
+   -1.1783923216236396
+  ]
+ },
+ {
+  "file": "warzone_walls1_041.png",
+  "tile": [
+   16,
+   35
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.2620493769645691,
+   -1.0885917209593194
+  ]
+ },
+ {
+  "file": "warzone_walls1_042.png",
+  "tile": [
+   16,
+   38
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.24974822998046875,
+   -1.0993164394949677
+  ]
+ },
+ {
+  "file": "warzone_walls1_043.png",
+  "tile": [
+   17,
+   35
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.2661505937576294,
+   -1.133490760153364
+  ]
+ },
+ {
+  "file": "warzone_walls1_044.png",
+  "tile": [
+   17,
+   38
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.25384944677352905,
+   -1.102893027191005
+  ]
+ },
+ {
+  "file": "warzone_walls1_045.png",
+  "tile": [
+   18,
+   35
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.27024927735328674,
+   -1.137067347849401
+  ]
+ },
+ {
+  "file": "warzone_walls1_046.png",
+  "tile": [
+   18,
+   38
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.2579481601715088,
+   -1.1064670926108104
+  ]
+ },
+ {
+  "file": "warzone_walls1_047.png",
+  "tile": [
+   21,
+   34
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.2453266680240631,
+   -0.9375931320940497
+  ]
+ },
+ {
+  "file": "warzone_walls1_048.png",
+  "tile": [
+   22,
+   2
+  ],
+  "axis": "x",
+  "conn": [
+   1
+  ],
+  "level": "warzone_walls1:gold",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.2566617727279663,
+   -1.074709112582036
+  ]
+ },
+ {
+  "file": "warzone_walls1_049.png",
+  "tile": [
+   22,
+   11
+  ],
+  "axis": "x",
+  "conn": [
+   -1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.261080801486969,
+   -1.1068870516033282
+  ]
+ },
+ {
+  "file": "warzone_walls1_050.png",
+  "tile": [
+   23,
+   2
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.260763019323349,
+   -1.2849093080111513
+  ]
+ },
+ {
+  "file": "warzone_walls1_051.png",
+  "tile": [
+   24,
+   2
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.2648591697216034,
+   -1.1231847394721175
+  ]
+ },
+ {
+  "file": "warzone_walls1_052.png",
+  "tile": [
+   24,
+   37
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.2453266680240631,
+   -1.0830174904880627
+  ]
+ },
+ {
+  "file": "warzone_walls1_053.png",
+  "tile": [
+   25,
+   2
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.2689604163169861,
+   -1.126760066030039
+  ]
+ },
+ {
+  "file": "warzone_walls1_054.png",
+  "tile": [
+   25,
+   37
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.24942538142204285,
+   -1.0865940781841
+  ]
+ },
+ {
+  "file": "warzone_walls1_055.png",
+  "tile": [
+   26,
+   2
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.23173664510250092,
+   -1.0890104188137215
+  ]
+ },
+ {
+  "file": "warzone_walls1_056.png",
+  "tile": [
+   26,
+   37
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.25352659821510315,
+   -1.0901681436039055
+  ]
+ },
+ {
+  "file": "warzone_walls1_057.png",
+  "tile": [
+   27,
+   2
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.2358378767967224,
+   -1.2165606666943591
+  ]
+ },
+ {
+  "file": "warzone_walls1_058.png",
+  "tile": [
+   27,
+   37
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.25762781500816345,
+   -1.0937447312999427
+  ]
+ },
+ {
+  "file": "warzone_walls1_059.png",
+  "tile": [
+   28,
+   2
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.23993909358978271,
+   -1.1788110194780417
+  ]
+ },
+ {
+  "file": "warzone_walls1_060.png",
+  "tile": [
+   28,
+   37
+  ],
+  "axis": "x",
+  "conn": [
+   -1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.2617265284061432,
+   -1.0973187967197482
+  ]
+ },
+ {
+  "file": "warzone_walls1_061.png",
+  "tile": [
+   29,
+   2
+  ],
+  "axis": "x",
+  "conn": [
+   -1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.2440352737903595,
+   -1.2650362935844406
+  ]
+ },
+ {
+  "file": "warzone_walls1_062.png",
+  "tile": [
+   29,
+   4
+  ],
+  "axis": "y",
+  "conn": [
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.2358378767967224,
+   -0.8589372089578956
+  ]
+ },
+ {
+  "file": "warzone_walls1_063.png",
+  "tile": [
+   29,
+   20
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.2528834044933319,
+   -1.1227660416177154
+  ]
+ },
+ {
+  "file": "warzone_walls1_064.png",
+  "tile": [
+   30,
+   37
+  ],
+  "axis": "x",
+  "conn": [
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.2699289619922638,
+   -1.104469449835591
+  ]
+ },
+ {
+  "file": "warzone_walls1_065.png",
+  "tile": [
+   31,
+   7
+  ],
+  "axis": "x",
+  "conn": [
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.23173664510250092,
+   -1.000787501932103
+  ]
+ },
+ {
+  "file": "warzone_walls1_066.png",
+  "tile": [
+   31,
+   37
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.23270268738269806,
+   -1.0667210637573892
+  ]
+ },
+ {
+  "file": "warzone_walls1_067.png",
+  "tile": [
+   31,
+   42
+  ],
+  "axis": null,
+  "conn": [],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.5014764666557312,
+   -1.0019464878604027
+  ]
+ },
+ {
+  "file": "warzone_walls1_068.png",
+  "tile": [
+   32,
+   7
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.2358378767967224,
+   -1.2936376449096958
+  ]
+ },
+ {
+  "file": "warzone_walls1_069.png",
+  "tile": [
+   33,
+   7
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.23993909358978271,
+   -1.2145630239191396
+  ]
+ },
+ {
+  "file": "warzone_walls1_070.png",
+  "tile": [
+   34,
+   7
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.2440352737903595,
+   -1.2594633242512998
+  ]
+ },
+ {
+  "file": "warzone_walls1_071.png",
+  "tile": [
+   35,
+   7
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.2481364905834198,
+   -1.263038650809221
+  ]
+ },
+ {
+  "file": "warzone_walls1_072.png",
+  "tile": [
+   36,
+   7
+  ],
+  "axis": "x",
+  "conn": [
+   -1
+  ],
+  "level": "warzone_walls1:gold",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.2522377073764801,
+   -1.3079389511413813
+  ]
+ },
+ {
+  "file": "warzone_walls1_073.png",
+  "tile": [
+   36,
+   15
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.260763019323349,
+   -0.9232918258623642
+  ]
+ },
+ {
+  "file": "warzone_walls1_074.png",
+  "tile": [
+   39,
+   11
+  ],
+  "axis": "y",
+  "conn": [
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.2481364905834198,
+   -1.0850151332632825
+  ]
+ },
+ {
+  "file": "warzone_walls1_075.png",
+  "tile": [
+   39,
+   12
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.2440352737903595,
+   -1.5018414587017073
+  ]
+ },
+ {
+  "file": "warzone_walls1_076.png",
+  "tile": [
+   43,
+   42
+  ],
+  "axis": null,
+  "conn": [],
+  "level": "warzone_walls1:plain",
+  "source": "warzone_walls1",
+  "tile_width": 24.198442459106445,
+  "offset": [
+   -0.5093560218811035,
+   -1.0035254327812202
+  ]
+ },
+ {
+  "file": "warzone_walls2_001.png",
+  "tile": [
+   4,
+   16
+  ],
+  "axis": "y",
+  "conn": [
+   -1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.22996146976947784,
+   -0.9470231132792907
+  ]
+ },
+ {
+  "file": "warzone_walls2_002.png",
+  "tile": [
+   4,
+   18
+  ],
+  "axis": "y",
+  "conn": [
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.2465631514787674,
+   -1.0067341955430444
+  ]
+ },
+ {
+  "file": "warzone_walls2_003.png",
+  "tile": [
+   4,
+   19
+  ],
+  "axis": "y",
+  "conn": [
+   -1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.23453320562839508,
+   -1.0162573912304291
+  ]
+ },
+ {
+  "file": "warzone_walls2_004.png",
+  "tile": [
+   4,
+   21
+  ],
+  "axis": "y",
+  "conn": [
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.25113487243652344,
+   -0.9946403326851597
+  ]
+ },
+ {
+  "file": "warzone_walls2_005.png",
+  "tile": [
+   4,
+   22
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.23910245299339294,
+   -1.0041635283725445
+  ]
+ },
+ {
+  "file": "warzone_walls2_006.png",
+  "tile": [
+   4,
+   23
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.267736554145813,
+   -1.0136867240599292
+  ]
+ },
+ {
+  "file": "warzone_walls2_007.png",
+  "tile": [
+   4,
+   24
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.2557041347026825,
+   -0.9825458493428022
+  ]
+ },
+ {
+  "file": "warzone_walls2_008.png",
+  "tile": [
+   4,
+   25
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.243674173951149,
+   -0.992069045030187
+  ]
+ },
+ {
+  "file": "warzone_walls2_009.png",
+  "tile": [
+   5,
+   5
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.2523435950279236,
+   -0.933117746003285
+  ]
+ },
+ {
+  "file": "warzone_walls2_010.png",
+  "tile": [
+   5,
+   6
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.24031363427639008,
+   -0.942641251932906
+  ]
+ },
+ {
+  "file": "warzone_walls2_011.png",
+  "tile": [
+   5,
+   7
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.26894527673721313,
+   -0.9521644476202908
+  ]
+ },
+ {
+  "file": "warzone_walls2_012.png",
+  "tile": [
+   5,
+   34
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.26941683888435364,
+   -0.9653112726283901
+  ]
+ },
+ {
+  "file": "warzone_walls2_013.png",
+  "tile": [
+   5,
+   35
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.2573868930339813,
+   -0.9341703979112631
+  ]
+ },
+ {
+  "file": "warzone_walls2_014.png",
+  "tile": [
+   5,
+   36
+  ],
+  "axis": "y",
+  "conn": [
+   -1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.24535445868968964,
+   -0.9843576640031595
+  ]
+ },
+ {
+  "file": "warzone_walls2_015.png",
+  "tile": [
+   6,
+   38
+  ],
+  "axis": "x",
+  "conn": [
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.23332449793815613,
+   -0.972263180660802
+  ]
+ },
+ {
+  "file": "warzone_walls2_016.png",
+  "tile": [
+   7,
+   3
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.25980430841445923,
+   -1.2584303092393783
+  ]
+ },
+ {
+  "file": "warzone_walls2_017.png",
+  "tile": [
+   7,
+   38
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.24535445868968964,
+   -1.3477630099887916
+  ]
+ },
+ {
+  "file": "warzone_walls2_018.png",
+  "tile": [
+   8,
+   3
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.2311701774597168,
+   -1.1052972233087164
+  ]
+ },
+ {
+  "file": "warzone_walls2_019.png",
+  "tile": [
+   8,
+   38
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.2573868930339813,
+   -1.0726389538135401
+  ]
+ },
+ {
+  "file": "warzone_walls2_020.png",
+  "tile": [
+   9,
+   3
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.2432001233100891,
+   -1.1148207292383374
+  ]
+ },
+ {
+  "file": "warzone_walls2_021.png",
+  "tile": [
+   9,
+   20
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.24199390411376953,
+   -1.0327331154346986
+  ]
+ },
+ {
+  "file": "warzone_walls2_022.png",
+  "tile": [
+   9,
+   21
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.22996146976947784,
+   -0.96092817031306
+  ]
+ },
+ {
+  "file": "warzone_walls2_023.png",
+  "tile": [
+   9,
+   38
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.26941683888435364,
+   -1.1228262199054366
+  ]
+ },
+ {
+  "file": "warzone_walls2_024.png",
+  "tile": [
+   10,
+   3
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.255232572555542,
+   -1.124343924925722
+  ]
+ },
+ {
+  "file": "warzone_walls2_025.png",
+  "tile": [
+   10,
+   38
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.2407827228307724,
+   -1.0916853451883097
+  ]
+ },
+ {
+  "file": "warzone_walls2_026.png",
+  "tile": [
+   11,
+   3
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.2672649919986725,
+   -1.133867120613107
+  ]
+ },
+ {
+  "file": "warzone_walls2_027.png",
+  "tile": [
+   11,
+   38
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.2528151571750641,
+   -1.1012085408756944
+  ]
+ },
+ {
+  "file": "warzone_walls2_028.png",
+  "tile": [
+   12,
+   3
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.23863336443901062,
+   -1.1027268663804526
+  ]
+ },
+ {
+  "file": "warzone_walls2_029.png",
+  "tile": [
+   12,
+   13
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.24031363427639008,
+   -1.116631923414222
+  ]
+ },
+ {
+  "file": "warzone_walls2_030.png",
+  "tile": [
+   12,
+   28
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.26316484808921814,
+   -1.0968266795293098
+  ]
+ },
+ {
+  "file": "warzone_walls2_031.png",
+  "tile": [
+   12,
+   38
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.2648451030254364,
+   -1.1513958069675907
+  ]
+ },
+ {
+  "file": "warzone_walls2_032.png",
+  "tile": [
+   13,
+   3
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.25066083669662476,
+   -1.1122500620678375
+  ]
+ },
+ {
+  "file": "warzone_walls2_033.png",
+  "tile": [
+   13,
+   13
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.2523435950279236,
+   -1.1261557395860795
+  ]
+ },
+ {
+  "file": "warzone_walls2_034.png",
+  "tile": [
+   13,
+   28
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.23453320562839508,
+   -1.1063498752166945
+  ]
+ },
+ {
+  "file": "warzone_walls2_035.png",
+  "tile": [
+   13,
+   38
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.23621347546577454,
+   -1.2422471434639988
+  ]
+ },
+ {
+  "file": "warzone_walls2_036.png",
+  "tile": [
+   14,
+   3
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.26269325613975525,
+   -1.1217732577552222
+  ]
+ },
+ {
+  "file": "warzone_walls2_037.png",
+  "tile": [
+   14,
+   21
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.24945461750030518,
+   -1.0085453897189292
+  ]
+ },
+ {
+  "file": "warzone_walls2_038.png",
+  "tile": [
+   14,
+   22
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.2374221831560135,
+   -0.9367404445972904
+  ]
+ },
+ {
+  "file": "warzone_walls2_039.png",
+  "tile": [
+   14,
+   28
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.2465631514787674,
+   -1.0752090004995676
+  ]
+ },
+ {
+  "file": "warzone_walls2_040.png",
+  "tile": [
+   14,
+   38
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.24824342131614685,
+   -1.2111062687468719
+  ]
+ },
+ {
+  "file": "warzone_walls2_041.png",
+  "tile": [
+   15,
+   3
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.23406162858009338,
+   -1.0906323830380953
+  ]
+ },
+ {
+  "file": "warzone_walls2_042.png",
+  "tile": [
+   15,
+   38
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.26027587056159973,
+   -1.220630705403202
+  ]
+ },
+ {
+  "file": "warzone_walls2_043.png",
+  "tile": [
+   17,
+   32
+  ],
+  "axis": "y",
+  "conn": [
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.23453320562839508,
+   -0.9792163296621594
+  ]
+ },
+ {
+  "file": "warzone_walls2_044.png",
+  "tile": [
+   19,
+   22
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.2569153308868408,
+   -0.9030295231941362
+  ]
+ },
+ {
+  "file": "warzone_walls2_045.png",
+  "tile": [
+   19,
+   23
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.24488288164138794,
+   -0.9532167892860326
+  ]
+ },
+ {
+  "file": "warzone_walls2_046.png",
+  "tile": [
+   19,
+   25
+  ],
+  "axis": "y",
+  "conn": [
+   -1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.2614845633506775,
+   -1.2975757438968953
+  ]
+ },
+ {
+  "file": "warzone_walls2_047.png",
+  "tile": [
+   21,
+   13
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.2672649919986725,
+   -1.1210144052450794
+  ]
+ },
+ {
+  "file": "warzone_walls2_048.png",
+  "tile": [
+   21,
+   23
+  ],
+  "axis": "x",
+  "conn": [
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.26894527673721313,
+   -1.1755835326833604
+  ]
+ },
+ {
+  "file": "warzone_walls2_049.png",
+  "tile": [
+   22,
+   9
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.24609406292438507,
+   -0.9297872955959331
+  ]
+ },
+ {
+  "file": "warzone_walls2_050.png",
+  "tile": [
+   22,
+   13
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.23863336443901062,
+   -1.0898735305279523
+  ]
+ },
+ {
+  "file": "warzone_walls2_051.png",
+  "tile": [
+   22,
+   18
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.25980430841445923,
+   -1.0968266795293098
+  ]
+ },
+ {
+  "file": "warzone_walls2_052.png",
+  "tile": [
+   22,
+   23
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.24031363427639008,
+   -1.06311451715721
+  ]
+ },
+ {
+  "file": "warzone_walls2_053.png",
+  "tile": [
+   22,
+   31
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.2660562992095947,
+   -0.9359822125716204
+  ]
+ },
+ {
+  "file": "warzone_walls2_054.png",
+  "tile": [
+   22,
+   32
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.25402384996414185,
+   -0.9048413378544935
+  ]
+ },
+ {
+  "file": "warzone_walls2_055.png",
+  "tile": [
+   23,
+   13
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.25066083669662476,
+   -1.5873655710694772
+  ]
+ },
+ {
+  "file": "warzone_walls2_056.png",
+  "tile": [
+   23,
+   18
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.2311701774597168,
+   -1.1063498752166945
+  ]
+ },
+ {
+  "file": "warzone_walls2_057.png",
+  "tile": [
+   23,
+   23
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.2523435950279236,
+   -1.113303024218052
+  ]
+ },
+ {
+  "file": "warzone_walls2_058.png",
+  "tile": [
+   25,
+   4
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.26101547479629517,
+   -1.114061256243722
+  ]
+ },
+ {
+  "file": "warzone_walls2_059.png",
+  "tile": [
+   25,
+   37
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.22996146976947784,
+   -1.06235628513154
+  ]
+ },
+ {
+  "file": "warzone_walls2_060.png",
+  "tile": [
+   26,
+   4
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.23237888514995575,
+   -1.082920381526595
+  ]
+ },
+ {
+  "file": "warzone_walls2_061.png",
+  "tile": [
+   26,
+   37
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.24199390411376953,
+   -1.0718794808189247
+  ]
+ },
+ {
+  "file": "warzone_walls2_062.png",
+  "tile": [
+   27,
+   4
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.24441131949424744,
+   -1.0924435772139798
+  ]
+ },
+ {
+  "file": "warzone_walls2_063.png",
+  "tile": [
+   27,
+   37
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.25402384996414185,
+   -1.0814026765063094
+  ]
+ },
+ {
+  "file": "warzone_walls2_064.png",
+  "tile": [
+   28,
+   4
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:gold",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.25644373893737793,
+   -1.1019680138703098
+  ]
+ },
+ {
+  "file": "warzone_walls2_065.png",
+  "tile": [
+   28,
+   37
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.2660562992095947,
+   -1.090925872193694
+  ]
+ },
+ {
+  "file": "warzone_walls2_066.png",
+  "tile": [
+   29,
+   4
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.2684761881828308,
+   -1.1521552799622063
+  ]
+ },
+ {
+  "file": "warzone_walls2_067.png",
+  "tile": [
+   29,
+   13
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.24152234196662903,
+   -1.1158730709040792
+  ]
+ },
+ {
+  "file": "warzone_walls2_068.png",
+  "tile": [
+   29,
+   28
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.2643735408782959,
+   -1.1367325179081513
+  ]
+ },
+ {
+  "file": "warzone_walls2_069.png",
+  "tile": [
+   29,
+   37
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.2374221831560135,
+   -1.0597849974765672
+  ]
+ },
+ {
+  "file": "warzone_walls2_070.png",
+  "tile": [
+   30,
+   4
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.2398395836353302,
+   -1.1210144052450794
+  ]
+ },
+ {
+  "file": "warzone_walls2_071.png",
+  "tile": [
+   30,
+   13
+  ],
+  "axis": "x",
+  "conn": [
+   -1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.2535547614097595,
+   -1.1253962665914639
+  ]
+ },
+ {
+  "file": "warzone_walls2_072.png",
+  "tile": [
+   30,
+   22
+  ],
+  "axis": null,
+  "conn": [],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.5112494230270386,
+   -0.9671218463198019
+  ]
+ },
+ {
+  "file": "warzone_walls2_073.png",
+  "tile": [
+   30,
+   28
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.23574191331863403,
+   -1.1055916431910244
+  ]
+ },
+ {
+  "file": "warzone_walls2_074.png",
+  "tile": [
+   30,
+   37
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.24945461750030518,
+   -1.1099722635684637
+  ]
+ },
+ {
+  "file": "warzone_walls2_075.png",
+  "tile": [
+   31,
+   4
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.2518720328807831,
+   -1.1305376009324641
+  ]
+ },
+ {
+  "file": "warzone_walls2_076.png",
+  "tile": [
+   31,
+   28
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.24777185916900635,
+   -1.0744507684738975
+  ]
+ },
+ {
+  "file": "warzone_walls2_077.png",
+  "tile": [
+   31,
+   37
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.2614845633506775,
+   -1.0788313888513366
+  ]
+ },
+ {
+  "file": "warzone_walls2_078.png",
+  "tile": [
+   32,
+   4
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.2639044523239136,
+   -1.1400607966198488
+  ]
+ },
+ {
+  "file": "warzone_walls2_079.png",
+  "tile": [
+   32,
+   28
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.25980430841445923,
+   -1.0839739641612822
+  ]
+ },
+ {
+  "file": "warzone_walls2_080.png",
+  "tile": [
+   32,
+   37
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.23285293579101562,
+   -1.0883570664766122
+  ]
+ },
+ {
+  "file": "warzone_walls2_081.png",
+  "tile": [
+   33,
+   4
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.2352728247642517,
+   -1.108919921902722
+  ]
+ },
+ {
+  "file": "warzone_walls2_082.png",
+  "tile": [
+   33,
+   13
+  ],
+  "axis": "x",
+  "conn": [
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.24898304045200348,
+   -1.113303024218052
+  ]
+ },
+ {
+  "file": "warzone_walls2_083.png",
+  "tile": [
+   33,
+   22
+  ],
+  "axis": null,
+  "conn": [],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.5066776871681213,
+   -0.9956914333819561
+  ]
+ },
+ {
+  "file": "warzone_walls2_084.png",
+  "tile": [
+   33,
+   28
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.2311701774597168,
+   -1.093497159848667
+  ]
+ },
+ {
+  "file": "warzone_walls2_085.png",
+  "tile": [
+   33,
+   37
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.24488288164138794,
+   -1.097880262163997
+  ]
+ },
+ {
+  "file": "warzone_walls2_086.png",
+  "tile": [
+   34,
+   4
+  ],
+  "axis": "x",
+  "conn": [
+   -1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.24730029702186584,
+   -1.1591071879946182
+  ]
+ },
+ {
+  "file": "warzone_walls2_087.png",
+  "tile": [
+   36,
+   4
+  ],
+  "axis": "y",
+  "conn": [
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.23070108890533447,
+   -0.9748344683157748
+  ]
+ },
+ {
+  "file": "warzone_walls2_088.png",
+  "tile": [
+   36,
+   5
+  ],
+  "axis": "y",
+  "conn": [
+   -1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.25933271646499634,
+   -0.9436935935986478
+  ]
+ },
+ {
+  "file": "warzone_walls2_089.png",
+  "tile": [
+   36,
+   35
+  ],
+  "axis": "y",
+  "conn": [
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.2643735408782959,
+   -0.9854112466378467
+  ]
+ },
+ {
+  "file": "warzone_walls2_090.png",
+  "tile": [
+   38,
+   7
+  ],
+  "axis": "y",
+  "conn": [
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.25933271646499634,
+   -1.1444426579662335
+  ]
+ },
+ {
+  "file": "warzone_walls2_091.png",
+  "tile": [
+   38,
+   8
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.24730029702186584,
+   -1.0726389538135401
+  ]
+ },
+ {
+  "file": "warzone_walls2_092.png",
+  "tile": [
+   38,
+   9
+  ],
+  "axis": "y",
+  "conn": [
+   -1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.2352728247642517,
+   -0.9195058678828782
+  ]
+ },
+ {
+  "file": "warzone_walls2_093.png",
+  "tile": [
+   38,
+   31
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.255232572555542,
+   -0.9257007848585656
+  ]
+ },
+ {
+  "file": "warzone_walls2_094.png",
+  "tile": [
+   38,
+   33
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.2311701774597168,
+   -0.9854112466378467
+  ]
+ },
+ {
+  "file": "warzone_walls2_095.png",
+  "tile": [
+   38,
+   34
+  ],
+  "axis": "y",
+  "conn": [
+   -1
+  ],
+  "level": "warzone_walls2:plain",
+  "source": "warzone_walls2",
+  "tile_width": 24.591733932495117,
+  "offset": [
+   -0.25980430841445923,
+   -1.2389188647523015
+  ]
+ },
+ {
+  "file": "warzone_walls3_001.png",
+  "tile": [
+   0,
+   8
+  ],
+  "axis": "y",
+  "conn": [
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.25850164890289307,
+   -0.9805086736910686
+  ]
+ },
+ {
+  "file": "warzone_walls3_002.png",
+  "tile": [
+   0,
+   9
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.2522658407688141,
+   -0.9856865677594935
+  ]
+ },
+ {
+  "file": "warzone_walls3_003.png",
+  "tile": [
+   0,
+   10
+  ],
+  "axis": "y",
+  "conn": [
+   -1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.24602749943733215,
+   -0.9908644618279183
+  ]
+ },
+ {
+  "file": "warzone_walls3_004.png",
+  "tile": [
+   1,
+   14
+  ],
+  "axis": "x",
+  "conn": [
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.26846441626548767,
+   -1.1401946253924107
+  ]
+ },
+ {
+  "file": "warzone_walls3_005.png",
+  "tile": [
+   2,
+   14
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.23355334997177124,
+   -1.186520045053458
+  ]
+ },
+ {
+  "file": "warzone_walls3_006.png",
+  "tile": [
+   3,
+   14
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.23979167640209198,
+   -1.1094041436403042
+  ]
+ },
+ {
+  "file": "warzone_walls3_007.png",
+  "tile": [
+   6,
+   17
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.23979167640209198,
+   -1.0581777125692744
+  ]
+ },
+ {
+  "file": "warzone_walls3_008.png",
+  "tile": [
+   6,
+   18
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.23355334997177124,
+   -1.0633562344895324
+  ]
+ },
+ {
+  "file": "warzone_walls3_009.png",
+  "tile": [
+   6,
+   19
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.26846441626548767,
+   -0.9862397052245453
+  ]
+ },
+ {
+  "file": "warzone_walls3_010.png",
+  "tile": [
+   6,
+   20
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.26222607493400574,
+   -0.9091244316632247
+  ]
+ },
+ {
+  "file": "warzone_walls3_011.png",
+  "tile": [
+   6,
+   21
+  ],
+  "axis": "y",
+  "conn": [
+   -1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.25599026679992676,
+   -1.0377423911021844
+  ]
+ },
+ {
+  "file": "warzone_walls3_012.png",
+  "tile": [
+   9,
+   11
+  ],
+  "axis": "x",
+  "conn": [
+   -1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.25477975606918335,
+   -1.1249384536974119
+  ]
+ },
+ {
+  "file": "warzone_walls3_013.png",
+  "tile": [
+   9,
+   29
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.2659505009651184,
+   -0.9301122627435333
+  ]
+ },
+ {
+  "file": "warzone_walls3_014.png",
+  "tile": [
+   9,
+   30
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.2597121596336365,
+   -1.0175833244417036
+  ]
+ },
+ {
+  "file": "warzone_walls3_015.png",
+  "tile": [
+   9,
+   31
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.2534763514995575,
+   -0.8993211531395936
+  ]
+ },
+ {
+  "file": "warzone_walls3_016.png",
+  "tile": [
+   9,
+   32
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.24723799526691437,
+   -0.9456453170969745
+  ]
+ },
+ {
+  "file": "warzone_walls3_017.png",
+  "tile": [
+   9,
+   33
+  ],
+  "axis": "y",
+  "conn": [
+   -1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.24099966883659363,
+   -0.8273831457948645
+  ]
+ },
+ {
+  "file": "warzone_walls3_018.png",
+  "tile": [
+   10,
+   17
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.264739990234375,
+   -1.0377423911021844
+  ]
+ },
+ {
+  "file": "warzone_walls3_019.png",
+  "tile": [
+   10,
+   18
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.258504182100296,
+   -0.9194802198000743
+  ]
+ },
+ {
+  "file": "warzone_walls3_020.png",
+  "tile": [
+   11,
+   35
+  ],
+  "axis": "x",
+  "conn": [
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.2410021722316742,
+   -0.8892416198093532
+  ]
+ },
+ {
+  "file": "warzone_walls3_021.png",
+  "tile": [
+   12,
+   35
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.24723799526691437,
+   -1.2647422213967157
+  ]
+ },
+ {
+  "file": "warzone_walls3_022.png",
+  "tile": [
+   13,
+   35
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.2534763514995575,
+   -1.1464800500946055
+  ]
+ },
+ {
+  "file": "warzone_walls3_023.png",
+  "tile": [
+   14,
+   35
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.2597121596336365,
+   -1.1105091628667414
+  ]
+ },
+ {
+  "file": "warzone_walls3_024.png",
+  "tile": [
+   15,
+   0
+  ],
+  "axis": "y",
+  "conn": [
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.23737318813800812,
+   -0.934460764540297
+  ]
+ },
+ {
+  "file": "warzone_walls3_025.png",
+  "tile": [
+   15,
+   2
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.26604342460632324,
+   -0.9448165526771467
+  ]
+ },
+ {
+  "file": "warzone_walls3_026.png",
+  "tile": [
+   15,
+   22
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.264739990234375,
+   -1.212962025008801
+  ]
+ },
+ {
+  "file": "warzone_walls3_027.png",
+  "tile": [
+   15,
+   26
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.23979167640209198,
+   -1.0690860103193427
+  ]
+ },
+ {
+  "file": "warzone_walls3_028.png",
+  "tile": [
+   15,
+   35
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.2659505009651184,
+   -1.1979814802685782
+  ]
+ },
+ {
+  "file": "warzone_walls3_029.png",
+  "tile": [
+   16,
+   22
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.22983144223690033,
+   -1.218140546929059
+  ]
+ },
+ {
+  "file": "warzone_walls3_030.png",
+  "tile": [
+   16,
+   26
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.24602749943733215,
+   -1.0742645322396007
+  ]
+ },
+ {
+  "file": "warzone_walls3_031.png",
+  "tile": [
+   16,
+   35
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.23103941977024078,
+   -1.1620131044480468
+  ]
+ },
+ {
+  "file": "warzone_walls3_032.png",
+  "tile": [
+   17,
+   22
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.2360672652721405,
+   -1.26446471088644
+  ]
+ },
+ {
+  "file": "warzone_walls3_033.png",
+  "tile": [
+   17,
+   26
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.2522658407688141,
+   -1.1205899519006481
+  ]
+ },
+ {
+  "file": "warzone_walls3_034.png",
+  "tile": [
+   17,
+   35
+  ],
+  "axis": "x",
+  "conn": [
+   -1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.23727776110172272,
+   -1.1671916263683049
+  ]
+ },
+ {
+  "file": "warzone_walls3_035.png",
+  "tile": [
+   18,
+   5
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.26604342460632324,
+   -1.0993246103100638
+  ]
+ },
+ {
+  "file": "warzone_walls3_036.png",
+  "tile": [
+   19,
+   5
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.23113486170768738,
+   -1.0633562344895324
+  ]
+ },
+ {
+  "file": "warzone_walls3_037.png",
+  "tile": [
+   20,
+   5
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.23737318813800812,
+   -0.9862397052245453
+  ]
+ },
+ {
+  "file": "warzone_walls3_038.png",
+  "tile": [
+   20,
+   29
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.2522658407688141,
+   -1.069362265125952
+  ]
+ },
+ {
+  "file": "warzone_walls3_039.png",
+  "tile": [
+   20,
+   30
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.24602749943733215,
+   -0.9511000938238419
+  ]
+ },
+ {
+  "file": "warzone_walls3_040.png",
+  "tile": [
+   20,
+   31
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.23979167640209198,
+   -0.9562786157440999
+  ]
+ },
+ {
+  "file": "warzone_walls3_041.png",
+  "tile": [
+   20,
+   32
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.23355334997177124,
+   -0.9203102399235686
+  ]
+ },
+ {
+  "file": "warzone_walls3_042.png",
+  "tile": [
+   21,
+   5
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.24360650777816772,
+   -0.950271329404014
+  ]
+ },
+ {
+  "file": "warzone_walls3_043.png",
+  "tile": [
+   22,
+   5
+  ],
+  "axis": "x",
+  "conn": [
+   -1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.24984484910964966,
+   -1.0788892888429737
+  ]
+ },
+ {
+  "file": "warzone_walls3_044.png",
+  "tile": [
+   23,
+   11
+  ],
+  "axis": "y",
+  "conn": [
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.2598050832748413,
+   -1.1974289706553596
+  ]
+ },
+ {
+  "file": "warzone_walls3_045.png",
+  "tile": [
+   23,
+   12
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.2535717785358429,
+   -1.5317814187982661
+  ]
+ },
+ {
+  "file": "warzone_walls3_046.png",
+  "tile": [
+   23,
+   14
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.24109509587287903,
+   -1.0483744340456433
+  ]
+ },
+ {
+  "file": "warzone_walls3_047.png",
+  "tile": [
+   23,
+   15
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.2348567694425583,
+   -0.8889653650027439
+  ]
+ },
+ {
+  "file": "warzone_walls3_048.png",
+  "tile": [
+   23,
+   16
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.26976531744003296,
+   -1.0175833244417036
+  ]
+ },
+ {
+  "file": "warzone_walls3_049.png",
+  "tile": [
+   27,
+   14
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.26604342460632324,
+   -0.9456453170969745
+  ]
+ },
+ {
+  "file": "warzone_walls3_050.png",
+  "tile": [
+   27,
+   15
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.2598050832748413,
+   -0.9096769412764433
+  ]
+ },
+ {
+  "file": "warzone_walls3_051.png",
+  "tile": [
+   27,
+   16
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.2535717785358429,
+   -0.9148554631967013
+  ]
+ },
+ {
+  "file": "warzone_walls3_052.png",
+  "tile": [
+   29,
+   39
+  ],
+  "axis": "x",
+  "conn": [
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.24602749943733215,
+   -1.003156545018366
+  ]
+ },
+ {
+  "file": "warzone_walls3_053.png",
+  "tile": [
+   30,
+   8
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.23988460004329681,
+   -1.1769936491882695
+  ]
+ },
+ {
+  "file": "warzone_walls3_054.png",
+  "tile": [
+   30,
+   19
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.2535717785358429,
+   -1.1516560606075308
+  ]
+ },
+ {
+  "file": "warzone_walls3_055.png",
+  "tile": [
+   30,
+   39
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.2522658407688141,
+   -1.09062635101287
+  ]
+ },
+ {
+  "file": "warzone_walls3_056.png",
+  "tile": [
+   31,
+   8
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.24612294137477875,
+   -1.2233178131456506
+  ]
+ },
+ {
+  "file": "warzone_walls3_057.png",
+  "tile": [
+   31,
+   19
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.2598050832748413,
+   -1.1979814802685782
+  ]
+ },
+ {
+  "file": "warzone_walls3_058.png",
+  "tile": [
+   31,
+   39
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.258504182100296,
+   -1.095804872933128
+  ]
+ },
+ {
+  "file": "warzone_walls3_059.png",
+  "tile": [
+   32,
+   8
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.2523612678050995,
+   -1.1873494373251192
+  ]
+ },
+ {
+  "file": "warzone_walls3_060.png",
+  "tile": [
+   32,
+   19
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.26604342460632324,
+   -1.2031600021888362
+  ]
+ },
+ {
+  "file": "warzone_walls3_061.png",
+  "tile": [
+   32,
+   39
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.264739990234375,
+   -1.1421302925941754
+  ]
+ },
+ {
+  "file": "warzone_walls3_062.png",
+  "tile": [
+   33,
+   8
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.2585945725440979,
+   -1.1513798058009215
+  ]
+ },
+ {
+  "file": "warzone_walls3_063.png",
+  "tile": [
+   33,
+   19
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.23113486170768738,
+   -1.1260447286275155
+  ]
+ },
+ {
+  "file": "warzone_walls3_064.png",
+  "tile": [
+   33,
+   39
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.22983144223690033,
+   -1.106161916773644
+  ]
+ },
+ {
+  "file": "warzone_walls3_065.png",
+  "tile": [
+   34,
+   8
+  ],
+  "axis": "x",
+  "conn": [
+   -1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.26483291387557983,
+   -1.2388521232027583
+  ]
+ },
+ {
+  "file": "warzone_walls3_066.png",
+  "tile": [
+   36,
+   9
+  ],
+  "axis": "y",
+  "conn": [
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.22992436587810516,
+   -0.9663581490743403
+  ]
+ },
+ {
+  "file": "warzone_walls3_067.png",
+  "tile": [
+   36,
+   10
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.26483291387557983,
+   -1.1361230062540895
+  ]
+ },
+ {
+  "file": "warzone_walls3_068.png",
+  "tile": [
+   36,
+   11
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.2585945725440979,
+   -1.100154630433558
+  ]
+ },
+ {
+  "file": "warzone_walls3_069.png",
+  "tile": [
+   36,
+   13
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:gold",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.24612294137477875,
+   -0.9047746741627944
+  ]
+ },
+ {
+  "file": "warzone_walls3_070.png",
+  "tile": [
+   36,
+   15
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.23364625871181488,
+   -0.9562786157440999
+  ]
+ },
+ {
+  "file": "warzone_walls3_071.png",
+  "tile": [
+   37,
+   42
+  ],
+  "axis": "x",
+  "conn": [
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.2360672652721405,
+   -1.3481410361047315
+  ]
+ },
+ {
+  "file": "warzone_walls3_072.png",
+  "tile": [
+   38,
+   42
+  ],
+  "axis": "x",
+  "conn": [
+   -1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.24230559170246124,
+   -1.065291273839464
+  ]
+ },
+ {
+  "file": "warzone_walls3_073.png",
+  "tile": [
+   40,
+   29
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.2535717785358429,
+   -0.9260387600497124
+  ]
+ },
+ {
+  "file": "warzone_walls3_074.png",
+  "tile": [
+   43,
+   38
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "warzone_walls3:plain",
+  "source": "warzone_walls3",
+  "tile_width": 24.303168766200542,
+  "offset": [
+   -0.2572936713695526,
+   -1.0293203866115999
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_001.png",
+  "tile": [
+   4,
+   23
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.24871240556240082,
+   -1.102539662971135
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_002.png",
+  "tile": [
+   4,
+   24
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.263382226228714,
+   -1.0988097951717162
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_003.png",
+  "tile": [
+   4,
+   25
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.2509625554084778,
+   -1.0950799273722973
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_004.png",
+  "tile": [
+   4,
+   26
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.23854289948940277,
+   -1.0913517128830732
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_005.png",
+  "tile": [
+   4,
+   27
+  ],
+  "axis": "y",
+  "conn": [
+   -1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.25321272015571594,
+   -1.1688853477773766
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_006.png",
+  "tile": [
+   6,
+   8
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.24313248693943024,
+   -1.0968506225909045
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_007.png",
+  "tile": [
+   7,
+   14
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.262300968170166,
+   -1.0978302088813103
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_008.png",
+  "tile": [
+   7,
+   15
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.2498812973499298,
+   -1.0941003410818915
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_009.png",
+  "tile": [
+   7,
+   16
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.23746328055858612,
+   -1.1445469684000515
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_010.png",
+  "tile": [
+   8,
+   24
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.25888192653656006,
+   -1.1651554799779578
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_011.png",
+  "tile": [
+   8,
+   25
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.24646225571632385,
+   -1.134337777947298
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_012.png",
+  "tile": [
+   8,
+   26
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.26113206148147583,
+   -1.15769574437912
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_013.png",
+  "tile": [
+   8,
+   27
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.24871240556240082,
+   -1.0997902081172195
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_014.png",
+  "tile": [
+   8,
+   28
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.26338058710098267,
+   -1.150236008780282
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_015.png",
+  "tile": [
+   8,
+   29
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.2509625554084778,
+   -1.1465061409808632
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_016.png",
+  "tile": [
+   8,
+   30
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.23854289948940277,
+   -1.1156900922603983
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_017.png",
+  "tile": [
+   8,
+   31
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.25321272015571594,
+   -1.1119602244609794
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_018.png",
+  "tile": [
+   8,
+   32
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.24079304933547974,
+   -1.1082303566615606
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_019.png",
+  "tile": [
+   8,
+   33
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.2554612159729004,
+   -1.1045004888621417
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_020.png",
+  "tile": [
+   12,
+   24
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.25438159704208374,
+   -1.0960603403178006
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_021.png",
+  "tile": [
+   12,
+   31
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.24871240556240082,
+   -1.097040753263304
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_022.png",
+  "tile": [
+   15,
+   3
+  ],
+  "axis": "y",
+  "conn": [
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.2544708847999573,
+   -1.1631954807420486
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_023.png",
+  "tile": [
+   15,
+   4
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.24205121397972107,
+   -1.0782021102489074
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_024.png",
+  "tile": [
+   16,
+   14
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.2386321723461151,
+   -1.0913517128830732
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_025.png",
+  "tile": [
+   16,
+   15
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.2533020079135895,
+   -1.1147096793148952
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_026.png",
+  "tile": [
+   16,
+   16
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.24088233709335327,
+   -1.138067645746717
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_027.png",
+  "tile": [
+   16,
+   17
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.2555505037307739,
+   -1.134337777947298
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_028.png",
+  "tile": [
+   19,
+   0
+  ],
+  "axis": "x",
+  "conn": [
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.2601384222507477,
+   -1.1594656129426297
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_029.png",
+  "tile": [
+   20,
+   0
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.24547027051448822,
+   -1.4807897559181002
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_030.png",
+  "tile": [
+   20,
+   24
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.2453826367855072,
+   -1.093310885463885
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_031.png",
+  "tile": [
+   20,
+   25
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.26005080342292786,
+   -1.089581017664466
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_032.png",
+  "tile": [
+   20,
+   26
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.24763280153274536,
+   -1.0858511498650472
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_033.png",
+  "tile": [
+   20,
+   27
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.262300968170166,
+   -1.082122935375823
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_034.png",
+  "tile": [
+   20,
+   28
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.2498812973499298,
+   -1.1325687360388859
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_035.png",
+  "tile": [
+   20,
+   29
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.23746328055858612,
+   -1.1017510340082262
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_036.png",
+  "tile": [
+   20,
+   30
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.25213146209716797,
+   -1.1521968346712887
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_037.png",
+  "tile": [
+   20,
+   31
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.23971344530582428,
+   -1.0942912984093882
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_038.png",
+  "tile": [
+   20,
+   43
+  ],
+  "axis": "x",
+  "conn": [
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.25321105122566223,
+   -1.1578875283617143
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_039.png",
+  "tile": [
+   21,
+   0
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.25788992643356323,
+   -1.3416207169624774
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_040.png",
+  "tile": [
+   21,
+   2
+  ],
+  "axis": null,
+  "conn": [],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.5039289593696594,
+   -1.1716348026312924
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_041.png",
+  "tile": [
+   21,
+   12
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.24430303275585175,
+   -1.134337777947298
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_042.png",
+  "tile": [
+   21,
+   13
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.2589711844921112,
+   -1.0764322416853975
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_043.png",
+  "tile": [
+   21,
+   41
+  ],
+  "axis": null,
+  "conn": [],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.507171094417572,
+   -1.1616173961611331
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_044.png",
+  "tile": [
+   21,
+   43
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.23854289948940277,
+   -1.452123837105944
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_045.png",
+  "tile": [
+   22,
+   0
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.24322175979614258,
+   -1.3378916758181558
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_046.png",
+  "tile": [
+   22,
+   43
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.2509625554084778,
+   -1.3129564514605159
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_047.png",
+  "tile": [
+   23,
+   0
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.25563812255859375,
+   -1.1174591341688107
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_048.png",
+  "tile": [
+   23,
+   41
+  ],
+  "axis": null,
+  "conn": [],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.5049208998680115,
+   -1.1541576605622954
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_049.png",
+  "tile": [
+   23,
+   43
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.26338058710098267,
+   -1.3363144178923378
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_050.png",
+  "tile": [
+   24,
+   0
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.2409699559211731,
+   -1.2762562717568364
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_051.png",
+  "tile": [
+   24,
+   2
+  ],
+  "axis": null,
+  "conn": [],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.48701226711273193,
+   -1.1604451992330356
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_052.png",
+  "tile": [
+   24,
+   43
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.24871240556240082,
+   -1.3054967158616781
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_053.png",
+  "tile": [
+   25,
+   0
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.2533896267414093,
+   -1.3537899066511399
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_054.png",
+  "tile": [
+   25,
+   12
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.23980271816253662,
+   -1.0923304725183818
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_055.png",
+  "tile": [
+   25,
+   13
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.2544708847999573,
+   -1.0886022580291577
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_056.png",
+  "tile": [
+   25,
+   24
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.2533020079135895,
+   -1.1559267024707076
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_057.png",
+  "tile": [
+   25,
+   25
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.24088233709335327,
+   -1.098021166208807
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_058.png",
+  "tile": [
+   25,
+   26
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:gold",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.2555505037307739,
+   -1.1484669668718699
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_059.png",
+  "tile": [
+   25,
+   27
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.24313248693943024,
+   -1.1176492648412102
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_060.png",
+  "tile": [
+   25,
+   28
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:gold",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.2578006386756897,
+   -1.141007231273032
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_061.png",
+  "tile": [
+   25,
+   29
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.2453826367855072,
+   -1.1372790167838078
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_062.png",
+  "tile": [
+   25,
+   30
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.26005080342292786,
+   -1.133549148984389
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_063.png",
+  "tile": [
+   25,
+   31
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.24763114750385284,
+   -1.1027314469537293
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_064.png",
+  "tile": [
+   25,
+   41
+  ],
+  "axis": null,
+  "conn": [],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.5026724338531494,
+   -1.1466995782736522
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_065.png",
+  "tile": [
+   25,
+   43
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.2611304223537445,
+   -1.3288546822935
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_066.png",
+  "tile": [
+   26,
+   0
+  ],
+  "axis": "x",
+  "conn": [
+   -1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.23872146010398865,
+   -1.2417087019267579
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_067.png",
+  "tile": [
+   26,
+   43
+  ],
+  "axis": "x",
+  "conn": [
+   -1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.24646225571632385,
+   -1.325124814494081
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_068.png",
+  "tile": [
+   30,
+   3
+  ],
+  "axis": "y",
+  "conn": [
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.25114113092422485,
+   -1.161425612178539
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_069.png",
+  "tile": [
+   30,
+   4
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.23872146010398865,
+   -1.0764322416853975
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_070.png",
+  "tile": [
+   30,
+   14
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.24997057020664215,
+   -1.093310885463885
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_071.png",
+  "tile": [
+   30,
+   15
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.23755091428756714,
+   -1.089581017664466
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_072.png",
+  "tile": [
+   30,
+   16
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.2522223889827728,
+   -1.0858511498650472
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_073.png",
+  "tile": [
+   30,
+   17
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.23980271816253662,
+   -1.082122935375823
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_074.png",
+  "tile": [
+   30,
+   18
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.2544708847999573,
+   -1.0783930675764042
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_075.png",
+  "tile": [
+   33,
+   24
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.24430303275585175,
+   -1.0990015791543104
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_076.png",
+  "tile": [
+   33,
+   25
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.2589711844921112,
+   -1.0952717113548915
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_077.png",
+  "tile": [
+   33,
+   31
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.2386321723461151,
+   -1.1270698263310546
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_078.png",
+  "tile": [
+   37,
+   24
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.23980271816253662,
+   -1.084082107956635
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_079.png",
+  "tile": [
+   37,
+   25
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.2544708847999573,
+   -1.1074417276986515
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_080.png",
+  "tile": [
+   37,
+   26
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.24205121397972107,
+   -1.0766240256679918
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_081.png",
+  "tile": [
+   37,
+   27
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.2567193806171417,
+   -1.0999819920998137
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_082.png",
+  "tile": [
+   37,
+   28
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.24430303275585175,
+   -1.0962504709902001
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_083.png",
+  "tile": [
+   37,
+   29
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.2589711844921112,
+   -1.0925239098111708
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_084.png",
+  "tile": [
+   37,
+   30
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.2465515285730362,
+   -1.088794042011752
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_085.png",
+  "tile": [
+   37,
+   31
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.26121971011161804,
+   -1.085064174212333
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_086.png",
+  "tile": [
+   37,
+   32
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.24880003929138184,
+   -1.081334306412914
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_087.png",
+  "tile": [
+   37,
+   33
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.2634715139865875,
+   -1.104692272844736
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_088.png",
+  "tile": [
+   39,
+   8
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.24664081633090973,
+   -1.0550351011445822
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_089.png",
+  "tile": [
+   39,
+   9
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.2613089680671692,
+   -1.0783930675764042
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_090.png",
+  "tile": [
+   39,
+   10
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.24888931214809418,
+   -1.0746631997769853
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_091.png",
+  "tile": [
+   39,
+   11
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.236472949385643,
+   -1.0709333319775665
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_092.png",
+  "tile": [
+   39,
+   12
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.25114113092422485,
+   -1.0942912984093882
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_093.png",
+  "tile": [
+   39,
+   13
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.23872146010398865,
+   -1.0634735963787285
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_094.png",
+  "tile": [
+   39,
+   14
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.2533896267414093,
+   -1.0868315628105505
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_095.png",
+  "tile": [
+   39,
+   15
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.2409699559211731,
+   -1.0831016950111316
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_096.png",
+  "tile": [
+   39,
+   16
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.2556414306163788,
+   -1.0793734805219075
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_097.png",
+  "tile": [
+   39,
+   17
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.24322175979614258,
+   -1.1027314469537293
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_098.png",
+  "tile": [
+   41,
+   23
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.2477220743894577,
+   -1.072894157868573
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_099.png",
+  "tile": [
+   41,
+   24
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.26239025592803955,
+   -1.0962504709902001
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_100.png",
+  "tile": [
+   41,
+   25
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.24997057020664215,
+   -1.06543607557993
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_101.png",
+  "tile": [
+   41,
+   26
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.23755091428756714,
+   -1.088794042011752
+  ]
+ },
+ {
+  "file": "anime_blue_new_walls_102.png",
+  "tile": [
+   41,
+   27
+  ],
+  "axis": "y",
+  "conn": [
+   -1
+  ],
+  "level": "anime_blue_new_walls:plain",
+  "source": "anime_blue_new_walls",
+  "tile_width": 36.91694180728136,
+  "offset": [
+   -0.2522223889827728,
+   -1.1663276769060553
+  ]
+ },
+ {
+  "file": "greek_walls_001.png",
+  "tile": [
+   7,
+   23
+  ],
+  "axis": null,
+  "conn": [],
+  "level": "greek_walls:gold",
+  "source": "greek_walls",
+  "tile_width": 28.295454545454547,
+  "offset": [
+   -0.5157997608184814,
+   -1.0962736688943273
+  ]
+ },
+ {
+  "file": "greek_walls_002.png",
+  "tile": [
+   7,
+   27
+  ],
+  "axis": null,
+  "conn": [],
+  "level": "greek_walls:gold",
+  "source": "greek_walls",
+  "tile_width": 28.295454545454547,
+  "offset": [
+   -0.49711307883262634,
+   -1.071004722013052
+  ]
+ },
+ {
+  "file": "greek_walls_003.png",
+  "tile": [
+   7,
+   31
+  ],
+  "axis": null,
+  "conn": [],
+  "level": "greek_walls:gold",
+  "source": "greek_walls",
+  "tile_width": 28.295454545454547,
+  "offset": [
+   -0.5131875276565552,
+   -1.046170423883032
+  ]
+ },
+ {
+  "file": "greek_walls_004.png",
+  "tile": [
+   7,
+   35
+  ],
+  "axis": null,
+  "conn": [],
+  "level": "greek_walls:gold",
+  "source": "greek_walls",
+  "tile_width": 28.295454545454547,
+  "offset": [
+   -0.4933403730392456,
+   -1.0217718530371485
+  ]
+ },
+ {
+  "file": "greek_walls_005.png",
+  "tile": [
+   11,
+   22
+  ],
+  "axis": "y",
+  "conn": [
+   1
+  ],
+  "level": "greek_walls:gold",
+  "source": "greek_walls",
+  "tile_width": 28.295454545454547,
+  "offset": [
+   -0.26526084542274475,
+   -1.0325043337412148
+  ]
+ },
+ {
+  "file": "greek_walls_006.png",
+  "tile": [
+   11,
+   23
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "greek_walls:gold",
+  "source": "greek_walls",
+  "tile_width": 28.295454545454547,
+  "offset": [
+   -0.2608259320259094,
+   -1.1233081741026605
+  ]
+ },
+ {
+  "file": "greek_walls_007.png",
+  "tile": [
+   11,
+   24
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "greek_walls:gold",
+  "source": "greek_walls",
+  "tile_width": 28.295454545454547,
+  "offset": [
+   -0.25635647773742676,
+   -1.1434562468624498
+  ]
+ },
+ {
+  "file": "greek_walls_008.png",
+  "tile": [
+   11,
+   25
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "greek_walls:gold",
+  "source": "greek_walls",
+  "tile_width": 28.295454545454547,
+  "offset": [
+   -0.2518482208251953,
+   -1.1282899174824297
+  ]
+ },
+ {
+  "file": "greek_walls_009.png",
+  "tile": [
+   11,
+   26
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "greek_walls:gold",
+  "source": "greek_walls",
+  "tile_width": 28.295454545454547,
+  "offset": [
+   -0.24730543792247772,
+   -1.1484929954191767
+  ]
+ },
+ {
+  "file": "greek_walls_010.png",
+  "tile": [
+   11,
+   27
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "greek_walls:gold",
+  "source": "greek_walls",
+  "tile_width": 28.295454545454547,
+  "offset": [
+   -0.24272598326206207,
+   -1.133380592683233
+  ]
+ },
+ {
+  "file": "greek_walls_011.png",
+  "tile": [
+   11,
+   28
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "greek_walls:gold",
+  "source": "greek_walls",
+  "tile_width": 28.295454545454547,
+  "offset": [
+   -0.23810987174510956,
+   -1.1536375972640562
+  ]
+ },
+ {
+  "file": "greek_walls_012.png",
+  "tile": [
+   11,
+   29
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "greek_walls:gold",
+  "source": "greek_walls",
+  "tile_width": 28.295454545454547,
+  "offset": [
+   -0.26879844069480896,
+   -1.1385791211721887
+  ]
+ },
+ {
+  "file": "greek_walls_013.png",
+  "tile": [
+   11,
+   30
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "greek_walls:gold",
+  "source": "greek_walls",
+  "tile_width": 28.295454545454547,
+  "offset": [
+   -0.26411113142967224,
+   -1.1588900523970882
+  ]
+ },
+ {
+  "file": "greek_walls_014.png",
+  "tile": [
+   11,
+   31
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "greek_walls:gold",
+  "source": "greek_walls",
+  "tile_width": 28.295454545454547,
+  "offset": [
+   -0.25938501954078674,
+   -1.1085462945532127
+  ]
+ },
+ {
+  "file": "greek_walls_015.png",
+  "tile": [
+   11,
+   32
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "greek_walls:gold",
+  "source": "greek_walls",
+  "tile_width": 28.295454545454547,
+  "offset": [
+   -0.2546243667602539,
+   -1.1289111524221886
+  ]
+ },
+ {
+  "file": "greek_walls_016.png",
+  "tile": [
+   11,
+   33
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "greek_walls:gold",
+  "source": "greek_walls",
+  "tile_width": 28.295454545454547,
+  "offset": [
+   -0.249827042222023,
+   -1.113962686684237
+  ]
+ },
+ {
+  "file": "greek_walls_017.png",
+  "tile": [
+   11,
+   34
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "greek_walls:gold",
+  "source": "greek_walls",
+  "tile_width": 28.295454545454547,
+  "offset": [
+   -0.24499306082725525,
+   -1.0990422628012049
+  ]
+ },
+ {
+  "file": "greek_walls_018.png",
+  "tile": [
+   11,
+   35
+  ],
+  "axis": "y",
+  "conn": [
+   -1
+  ],
+  "level": "greek_walls:gold",
+  "source": "greek_walls",
+  "tile_width": 28.295454545454547,
+  "offset": [
+   -0.24012240767478943,
+   -1.1194890891691767
+  ]
+ },
+ {
+  "file": "greek_walls_019.png",
+  "tile": [
+   29,
+   16
+  ],
+  "axis": "y",
+  "conn": [
+   1
+  ],
+  "level": "greek_walls:gold",
+  "source": "greek_walls",
+  "tile_width": 28.295454545454547,
+  "offset": [
+   -0.26275649666786194,
+   -1.0285105264809236
+  ]
+ },
+ {
+  "file": "greek_walls_020.png",
+  "tile": [
+   29,
+   17
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "greek_walls:gold",
+  "source": "greek_walls",
+  "tile_width": 28.295454545454547,
+  "offset": [
+   -0.2591973543167114,
+   -1.0484676989206827
+  ]
+ },
+ {
+  "file": "greek_walls_021.png",
+  "tile": [
+   29,
+   18
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "greek_walls:gold",
+  "source": "greek_walls",
+  "tile_width": 28.295454545454547,
+  "offset": [
+   -0.2556036710739136,
+   -1.0684529132153613
+  ]
+ },
+ {
+  "file": "greek_walls_022.png",
+  "tile": [
+   29,
+   19
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "greek_walls:gold",
+  "source": "greek_walls",
+  "tile_width": 28.295454545454547,
+  "offset": [
+   -0.25197118520736694,
+   -1.0531248039031125
+  ]
+ },
+ {
+  "file": "greek_walls_023.png",
+  "tile": [
+   29,
+   20
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "greek_walls:gold",
+  "source": "greek_walls",
+  "tile_width": 28.295454545454547,
+  "offset": [
+   -0.24829983711242676,
+   -1.0731639448418675
+  ]
+ },
+ {
+  "file": "greek_walls_024.png",
+  "tile": [
+   29,
+   21
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "greek_walls:gold",
+  "source": "greek_walls",
+  "tile_width": 28.295454545454547,
+  "offset": [
+   -0.24459831416606903,
+   -1.0578897621736947
+  ]
+ },
+ {
+  "file": "greek_walls_025.png",
+  "tile": [
+   29,
+   27
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "greek_walls:gold",
+  "source": "greek_walls",
+  "tile_width": 28.295454545454547,
+  "offset": [
+   -0.25694969296455383,
+   -1.1081774363077308
+  ]
+ },
+ {
+  "file": "greek_walls_026.png",
+  "tile": [
+   29,
+   28
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "greek_walls:gold",
+  "source": "greek_walls",
+  "tile_width": 28.295454545454547,
+  "offset": [
+   -0.2529914677143097,
+   -1.0930930754267068
+  ]
+ },
+ {
+  "file": "greek_walls_027.png",
+  "tile": [
+   29,
+   29
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "greek_walls:gold",
+  "source": "greek_walls",
+  "tile_width": 28.295454545454547,
+  "offset": [
+   -0.2489965707063675,
+   -1.0780345993348392
+  ]
+ },
+ {
+  "file": "greek_walls_028.png",
+  "tile": [
+   29,
+   30
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "greek_walls:gold",
+  "source": "greek_walls",
+  "tile_width": 28.295454545454547,
+  "offset": [
+   -0.24496501684188843,
+   -1.098345530559739
+  ]
+ },
+ {
+  "file": "greek_walls_029.png",
+  "tile": [
+   29,
+   31
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "greek_walls:gold",
+  "source": "greek_walls",
+  "tile_width": 28.295454545454547,
+  "offset": [
+   -0.2408989518880844,
+   -1.0833431381777108
+  ]
+ },
+ {
+  "file": "greek_walls_030.png",
+  "tile": [
+   29,
+   32
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "greek_walls:gold",
+  "source": "greek_walls",
+  "tile_width": 28.295454545454547,
+  "offset": [
+   -0.23679621517658234,
+   -1.1037079960466867
+  ]
+ },
+ {
+  "file": "greek_walls_031.png",
+  "tile": [
+   32,
+   24
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "greek_walls:gold",
+  "source": "greek_walls",
+  "tile_width": 28.295454545454547,
+  "offset": [
+   -0.2518201768398285,
+   -1.1544119838729918
+  ]
+ },
+ {
+  "file": "greek_walls_032.png",
+  "tile": [
+   32,
+   35
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "greek_walls:gold",
+  "source": "greek_walls",
+  "tile_width": 28.295454545454547,
+  "offset": [
+   -0.24402669072151184,
+   -1.059757781124498
+  ]
+ },
+ {
+  "file": "greek_walls_033.png",
+  "tile": [
+   35,
+   16
+  ],
+  "axis": "y",
+  "conn": [
+   1
+  ],
+  "level": "greek_walls:gold",
+  "source": "greek_walls",
+  "tile_width": 28.295454545454547,
+  "offset": [
+   -0.26244157552719116,
+   -1.0298953627008032
+  ]
+ },
+ {
+  "file": "greek_walls_034.png",
+  "tile": [
+   35,
+   17
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "greek_walls:gold",
+  "source": "greek_walls",
+  "tile_width": 28.295454545454547,
+  "offset": [
+   -0.2591024339199066,
+   -1.049852535140562
+  ]
+ },
+ {
+  "file": "greek_walls_035.png",
+  "tile": [
+   35,
+   18
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "greek_walls:gold",
+  "source": "greek_walls",
+  "tile_width": 28.295454545454547,
+  "offset": [
+   -0.2557244598865509,
+   -1.0344963839733936
+  ]
+ },
+ {
+  "file": "greek_walls_036.png",
+  "tile": [
+   35,
+   19
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "greek_walls:gold",
+  "source": "greek_walls",
+  "tile_width": 28.295454545454547,
+  "offset": [
+   -0.25231197476387024,
+   -1.0545096401229919
+  ]
+ },
+ {
+  "file": "greek_walls_037.png",
+  "tile": [
+   35,
+   20
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "greek_walls:gold",
+  "source": "greek_walls",
+  "tile_width": 28.295454545454547,
+  "offset": [
+   -0.2488606870174408,
+   -1.074548781061747
+  ]
+ },
+ {
+  "file": "greek_walls_038.png",
+  "tile": [
+   35,
+   21
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "greek_walls:gold",
+  "source": "greek_walls",
+  "tile_width": 28.295454545454547,
+  "offset": [
+   -0.245374858379364,
+   -1.0592745983935743
+  ]
+ },
+ {
+  "file": "greek_walls_039.png",
+  "tile": [
+   35,
+   27
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "greek_walls:gold",
+  "source": "greek_walls",
+  "tile_width": 28.295454545454547,
+  "offset": [
+   -0.25904202461242676,
+   -1.0388795416039156
+  ]
+ },
+ {
+  "file": "greek_walls_040.png",
+  "tile": [
+   35,
+   28
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "greek_walls:gold",
+  "source": "greek_walls",
+  "tile_width": 28.295454545454547,
+  "offset": [
+   -0.25530168414115906,
+   -1.0237930236571284
+  ]
+ },
+ {
+  "file": "greek_walls_041.png",
+  "tile": [
+   35,
+   29
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "greek_walls:gold",
+  "source": "greek_walls",
+  "tile_width": 28.295454545454547,
+  "offset": [
+   -0.251526802778244,
+   -1.0440780700928713
+  ]
+ },
+ {
+  "file": "greek_walls_042.png",
+  "tile": [
+   35,
+   30
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "greek_walls:gold",
+  "source": "greek_walls",
+  "tile_width": 28.295454545454547,
+  "offset": [
+   -0.2477131187915802,
+   -1.0997303667796183
+  ]
+ },
+ {
+  "file": "greek_walls_043.png",
+  "tile": [
+   35,
+   31
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "greek_walls:gold",
+  "source": "greek_walls",
+  "tile_width": 28.295454545454547,
+  "offset": [
+   -0.24386706948280334,
+   -1.1200671827936746
+  ]
+ },
+ {
+  "file": "greek_walls_044.png",
+  "tile": [
+   35,
+   32
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "greek_walls:gold",
+  "source": "greek_walls",
+  "tile_width": 28.295454545454547,
+  "offset": [
+   -0.23998220264911652,
+   -1.1050906752008032
+  ]
+ },
+ {
+  "file": "greek_walls_045.png",
+  "tile": [
+   38,
+   24
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "greek_walls:gold",
+  "source": "greek_walls",
+  "tile_width": 28.295454545454547,
+  "offset": [
+   -0.25259241461753845,
+   -1.1906399033634538
+  ]
+ },
+ {
+  "file": "greek_walls_046.png",
+  "tile": [
+   38,
+   35
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "greek_walls:gold",
+  "source": "greek_walls",
+  "tile_width": 28.295454545454547,
+  "offset": [
+   -0.247208371758461,
+   -1.0606443351531123
+  ]
+ },
+ {
+  "file": "greek_walls_047.png",
+  "tile": [
+   39,
+   24
+  ],
+  "axis": "x",
+  "conn": [
+   -1
+  ],
+  "level": "greek_walls:gold",
+  "source": "greek_walls",
+  "tile_width": 28.295454545454547,
+  "offset": [
+   -0.2584812045097351,
+   -1.1789097797439758
+  ]
+ },
+ {
+  "file": "greek_walls_048.png",
+  "tile": [
+   39,
+   35
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "greek_walls:gold",
+  "source": "greek_walls",
+  "tile_width": 28.295454545454547,
+  "offset": [
+   -0.2535005211830139,
+   -1.0842555769954818
+  ]
+ },
+ {
+  "file": "greek_walls_049.png",
+  "tile": [
+   40,
+   35
+  ],
+  "axis": "x",
+  "conn": [
+   -1
+  ],
+  "level": "greek_walls:gold",
+  "source": "greek_walls",
+  "tile_width": 28.295454545454547,
+  "offset": [
+   -0.25975602865219116,
+   -1.0724974115210844
+  ]
+ }
+]

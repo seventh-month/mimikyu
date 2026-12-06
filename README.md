@@ -1,0 +1,181 @@
+# base_bot
+
+A Discord bot with one job: **send it a screenshot (or replay recording) of a
+Clash of Clans base, and it replies with a blueprint**, a top-down tile map
+with every building colour-coded and labelled (see `samples/demo_render.png`).
+
+It only reads the image you send. It doesn't log in to the game or use
+Supercell's servers, so it can't fetch replays by itself or create in-game copy
+links.
+
+## What works today
+
+| Piece | Status |
+|---|---|
+| Village grid on the classic lawn (edit mode, normal view, replays) | ✅ no model needed (normal view within about 1 tile) |
+| Walls in **Village Edit Mode** (cyan outlines after opening a layout link) | ✅ no model needed |
+| Blueprint image | ✅ |
+| Village grid on **any scenery** | ⏳ needs the corner model trained on more bases (training/README.md, "Corner model") |
+| Buildings in normal screenshots/replays | ⏳ needs the building model trained (training/README.md) |
+| Building **levels** | ⏳ optional, needs level-labelled training data |
+
+## Setup
+
+```bash
+python -m venv .venv
+.venv/Scripts/pip install -r requirements.txt     # Windows; on macOS/Linux: .venv/bin/pip
+cp .env.example .env                              # then fill in DISCORD_TOKEN
+.venv/Scripts/python -m basebot.bot
+```
+
+Create a bot at <https://discord.com/developers/applications>, copy its token into
+`.env`, and invite it with the `bot` + `applications.commands` scopes and the
+View Channels, Send Messages, Attach Files and Read Message History permissions
+(permissions integer `101376`). Set `DEV_GUILD_ID` to your server's ID so the
+command appears instantly.
+
+## Commands
+
+`/scan image [title]`: attach a screenshot of the base (zoomed out, whole base
+visible) or a screen recording of a replay's first seconds (the bot uses the
+sharpest frame before troops are deployed). It replies with the blueprint; the
+**layout.json** button under it sends you the layout file privately.
+
+### Building scanned bases on your account
+
+Set `BUILD_USER_IDS` in `.env` to your Discord user ID (and/or `BUILD_ROLE_IDS` to
+the ID of a server role whose members may build) and run the bot on the PC
+where the emulator runs (set up as in "Auto-building a layout" below). Then:
+
+* `/scan` replies with a **Build it** button. Check the blueprint first (it may be
+  missing buildings, e.g. the Town Hall), then press it.
+* `/build layout [title]` builds a `layout.json`, e.g. one you corrected by hand.
+* **Rescan** (under every scan reply, also failed ones) scans again: upload a clearer
+  screenshot in the pop-up, or leave it empty to rescan the same file.
+* **Cancel build** (on the build's progress message) stops it after the piece being
+  placed. Nothing is saved; `/resume` carries on from there, or a new build clears slot 3.
+
+Only the listed users (or members with a listed role) can start a build, one at a time. Before starting, the bot
+checks the emulator is in Village Edit Mode on an empty layout and says what to fix
+if not. Progress is posted as it goes (about 5 s a piece, 35–40 min for a maxed base),
+then a screenshot with the targets outlined and a list of anything to place by hand.
+It never presses Save. Each run is kept in `out/builds/<time>/`; a stopped one can be
+carried on with `cli autobuild build <its layout.json> --resume <its build.log>`.
+
+The same warning applies: automating the game can get the account banned, and with
+this anyone on your list can start it whenever the bot is running.
+
+#### Several accounts
+
+To build more than one base at a time, run one emulator instance per game account
+and list them in `.env`:
+
+```
+BUILD_ACCOUNTS=main=mumu:0, alt=mumu:1
+```
+
+`mumu:N` is instance N in MuMu's multi-instance manager (0 is the first); any ADB
+address (`alt=127.0.0.1:16416`) works too. Every instance needs the same display
+setup (Custom 1600x1200, 240 DPI), the game logged in to its own account, and a
+spare layout slot 3. On startup the bot logs the MuMu instances it can see.
+
+A new build goes to the first free account and the status message names it. **Save & share** saves on
+the account that built the layout. `/share` and `/resume` take an optional account
+name (default: the newest build), and `/accounts` shows what each one is doing.
+Each account keeps its runs in `out/builds/<name>/` and its own empty-lawn reference
+in `data/accounts/<name>/`. Each instance needs a few GB of RAM, and builds running
+side by side share the CPU.
+
+#### Whitelist: who may build, from Discord
+
+Put your user ID in `WHITELIST_ADMINS` and you can let others build without
+editing `.env` or restarting:
+
+```
+/whitelist add member:@someone [account:alt]
+/whitelist add role:@Builders [account:main]
+/whitelist add server:this                     (or pick a server, or paste its ID)
+/whitelist remove member:@someone [account:alt]   (no account: all their grants)
+/whitelist list
+```
+
+* A **member** grant counts everywhere, a **role** grant only in its own server, and a
+  **server** grant lets *everyone* in that server build.
+* Leave `account` empty for any account. Grants add up, and builds, `/resume`,
+  `/share`, **Save & share** and **Cancel build** only use accounts the person is allowed on.
+* Admins and the `BUILD_USER_IDS` / `BUILD_ROLE_IDS` from `.env` can use every account;
+  only admins can change or see the whitelist. Admins can only be set in `.env`.
+* The whitelist is kept in `data/whitelist.json`.
+
+#### Limiting the bot to some channels
+
+Put a channel from each server you want to limit in `ALLOWED_CHANNEL_IDS` in `.env`
+(comma separated). In those servers the commands only work in the listed channel(s) and
+threads inside them; elsewhere the bot privately says which channel to use. Servers with no
+channel listed, and DMs, work everywhere. Whitelist admins can use it anywhere. On startup
+the bot logs each server's channel, and warns about IDs it can't see.
+
+## Working without Discord
+
+```bash
+.venv/Scripts/python -m basebot.cli scan tests/fixtures/edit_mode.webp      # -> out/*_overlay.png, *_render.png, *.json
+.venv/Scripts/python -m basebot.cli render samples/demo_layout.json
+.venv/Scripts/python -m basebot.cli frames replay.mp4 training/dataset/raw  # frames for labelling
+.venv/Scripts/python -m pytest
+```
+
+## Auto-building a layout on an account
+
+`basebot.cli autobuild` rebuilds a scanned layout in the game's layout editor by
+driving an Android emulator or phone over ADB: it drags each building from the
+inventory tray to its tile, checks where it landed and moves it if needed.
+
+> Supercell's terms of service forbid automating the game, and accounts are banned
+> for it. Use this on an account you can afford to lose.
+
+1. Run the game on an emulator (BlueStacks, LDPlayer, ...) or a phone with ADB
+   debugging on, in landscape. `adb` is found on PATH, via `ADB_PATH`, or in the
+   usual emulator install folders. A running MuMu Player instance is found
+   automatically; for BlueStacks pass `--serial 127.0.0.1:5555`.
+   Use a 4:3 screen (MuMu: Display, Custom, 1600 x 1200, 240 DPI); on 16:9 the
+   village doesn't fit above the tray. Tested on MuMu at that size; the drop offset in
+   `basebot/autobuild.py` (`DROP_OFFSET`) was measured there and adapts while building.
+2. **Once (and again after upgrades change icons)**: open Village Edit Mode,
+   press Remove All so everything is in the tray, then collect and label the tray icons:
+   ```bash
+   .venv/Scripts/python -m basebot.cli autobuild calibrate          # writes out/tray_cards.png
+   .venv/Scripts/python -m basebot.cli autobuild label 1 town_hall 2 wall 3 wall 4 _ignore
+   ```
+   Labels are catalogue keys (`basebot/catalogue.py`); `_ignore` is for traps and
+   decorations. Icons are kept in `data/tray_icons/<type>/`.
+3. Scan the base (`cli scan ...` or the bot's JSON), then with a cleared layout open
+   and the camera fully zoomed out:
+   ```bash
+   .venv/Scripts/python -m basebot.cli autobuild build out/base.json
+   ```
+   It first writes `out/autobuild_plan.png` (grid, targets and recognised cards).
+   Don't touch the screen while it runs. Big buildings go first, walls last (about
+   5 s each; `--fast-walls` skips checking walls once the drop offset is learnt).
+   Anything that lands on the wrong tile is reported as `misplaced`, not moved: the
+   game ignores short drags, so moving buildings by script isn't reliable.
+4. It never saves. Check `out/autobuild_report.json` for anything `misplaced` or
+   `not_found`, fix those by hand and press Save.
+
+`--dry-run screenshot.png` runs the grid and tray checks on a saved screenshot
+without touching a device.
+
+## How it works
+
+1. **Frame** (`basebot/frames.py`): for a video, take the sharpest frame from the
+   first 4 seconds, before troops are deployed.
+2. **Grid** (`basebot/grid.py`, `basebot/corners.py`): find the 44×44 village grid,
+   using the trained corner model if one is set, otherwise the rule-based detector
+   for the classic lawn.
+3. **Detect** (`basebot/detect.py`): the building model (once trained) boxes
+   buildings, and each box is snapped to its footprint on the grid. Edit-mode
+   cyan wall outlines are read directly.
+4. **Blueprint** (`basebot/layout.py`, `basebot/render.py`): the tile layout is
+   drawn as the top-down map.
+
+Building footprints and categories live in `basebot/catalogue.py`. Add new
+buildings there, then rerun `training/export_classes.py`.

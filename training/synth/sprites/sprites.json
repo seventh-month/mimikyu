@@ -1,0 +1,1026 @@
+{
+ "backgrounds": [
+  {
+   "path": "training\\synth\\input\\industrial_empty.png",
+   "corners": {
+    "top": [
+     1000.0,
+     127.59109951923074
+    ],
+    "right": [
+     1424.6456730769232,
+     446.5
+    ],
+    "bottom": [
+     1000.0,
+     765.4089004807693
+    ],
+    "left": [
+     575.3543269230769,
+     446.5
+    ]
+   }
+  },
+  {
+   "path": "training\\synth\\input\\blossom_empty.webp",
+   "corners": {
+    "top": [
+     1025.0,
+     384.3
+    ],
+    "right": [
+     1352.7,
+     630.4
+    ],
+    "bottom": [
+     1025.0,
+     876.5
+    ],
+    "left": [
+     697.3,
+     630.4
+    ]
+   }
+  },
+  {
+   "path": "training\\synth\\input\\ruins_empty.png",
+   "corners": {
+    "top": [
+     1010.0,
+     126.51613923076923
+    ],
+    "right": [
+     1454.053076923077,
+     460.0
+    ],
+    "bottom": [
+     1010.0,
+     793.4838607692308
+    ],
+    "left": [
+     565.946923076923,
+     460.0
+    ]
+   }
+  },
+  {
+   "path": "training\\synth\\input\\warzone_empty.webp",
+   "corners": {
+    "top": [
+     983.2404174804688,
+     106.81573486328125
+    ],
+    "right": [
+     1514.3714599609375,
+     505.6955871582031
+    ],
+    "bottom": [
+     983.2400512695312,
+     904.5750732421875
+    ],
+    "left": [
+     452.10882568359375,
+     505.6951599121094
+    ]
+   }
+  },
+  {
+   "path": "training\\synth\\input\\cyber_empty.webp",
+   "corners": {
+    "top": [
+     977.8,
+     136.8
+    ],
+    "right": [
+     1716.9,
+     691.9
+    ],
+    "bottom": [
+     977.8,
+     1247.0
+    ],
+    "left": [
+     238.6,
+     691.9
+    ]
+   }
+  },
+  {
+   "path": "training\\synth\\input\\anime_blue_new_empty.webp",
+   "corners": {
+    "top": [
+     1030.0686935232277,
+     208.40611183781982
+    ],
+    "right": [
+     1702.2486360939693,
+     711.2609551189695
+    ],
+    "bottom": [
+     1029.6599900106644,
+     1210.7693661919202
+    ],
+    "left": [
+     357.4800474399228,
+     707.9145229107704
+    ]
+   }
+  },
+  {
+   "path": "training\\synth\\input\\greek_walls_empty.png",
+   "corners": {
+    "top": [
+     942.0,
+     115.0
+    ],
+    "right": [
+     1565.0,
+     585.0
+    ],
+    "bottom": [
+     945.0,
+     1050.0
+    ],
+    "left": [
+     320.0,
+     580.0
+    ]
+   }
+  }
+ ],
+ "sprites": {
+  "1": {
+   "file": "001.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -0.8228326439857483,
+    -2.5167458057403564
+   ]
+  },
+  "2": {
+   "file": "002.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -0.922700047492981,
+    -2.600740671157837
+   ]
+  },
+  "3": {
+   "file": "003.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -1.408781886100769,
+    -2.231426239013672
+   ]
+  },
+  "4": {
+   "file": "004.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -1.417004942893982,
+    -3.0213539600372314
+   ]
+  },
+  "5": {
+   "file": "005.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -1.4295616149902344,
+    -2.816554546356201
+   ]
+  },
+  "6": {
+   "file": "006.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -1.414432406425476,
+    -2.31539249420166
+   ]
+  },
+  "7": {
+   "file": "007.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -1.4376622438430786,
+    -2.841535806655884
+   ]
+  },
+  "8": {
+   "file": "008.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -0.9340976476669312,
+    -2.01763916015625
+   ]
+  },
+  "9": {
+   "file": "009.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -0.9468700885772705,
+    -2.0440282821655273
+   ]
+  },
+  "10": {
+   "file": "010.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -1.367293357849121,
+    -2.1883833408355713
+   ]
+  },
+  "11": {
+   "file": "011.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -0.9386212825775146,
+    -2.069002389907837
+   ]
+  },
+  "12": {
+   "file": "012.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -0.9250922799110413,
+    -2.016237735748291
+   ]
+  },
+  "13": {
+   "file": "013.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -1.417101502418518,
+    -2.450709342956543
+   ]
+  },
+  "14": {
+   "file": "014.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -1.371755838394165,
+    -1.7122654914855957
+   ]
+  },
+  "15": {
+   "file": "015.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -0.9296641945838928,
+    -1.962090253829956
+   ]
+  },
+  "16": {
+   "file": "016.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -1.469527244567871,
+    -2.2585084438323975
+   ]
+  },
+  "17": {
+   "file": "017.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -1.4342719316482544,
+    -2.449244260787964
+   ]
+  },
+  "18": {
+   "file": "018.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -1.4047799110412598,
+    -3.385103225708008
+   ]
+  },
+  "19": {
+   "file": "019.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -1.4228743314743042,
+    -2.6137962341308594
+   ]
+  },
+  "20": {
+   "file": "020.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -0.9342135787010193,
+    -1.9607123136520386
+   ]
+  },
+  "21": {
+   "file": "021.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -1.3707383871078491,
+    -3.720327854156494
+   ]
+  },
+  "22": {
+   "file": "022.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -0.6889526844024658,
+    -2.638784170150757
+   ]
+  },
+  "23": {
+   "file": "023.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -1.454868197441101,
+    -2.8496220111846924
+   ]
+  },
+  "24": {
+   "file": "024.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -1.4401060342788696,
+    -2.5331921577453613
+   ]
+  },
+  "25": {
+   "file": "025.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -0.912361741065979,
+    -1.9593535661697388
+   ]
+  },
+  "26": {
+   "file": "026.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -1.3839004039764404,
+    -2.2822887897491455
+   ]
+  },
+  "27": {
+   "file": "027.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -0.9297608137130737,
+    -1.8398977518081665
+   ]
+  },
+  "28": {
+   "file": "028.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -1.112534523010254,
+    -3.276888608932495
+   ]
+  },
+  "29": {
+   "file": "029.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -1.4459046125411987,
+    -3.1183042526245117
+   ]
+  },
+  "30": {
+   "file": "030.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -0.9168612360954285,
+    -1.9843881130218506
+   ]
+  },
+  "31": {
+   "file": "031.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -1.9355183839797974,
+    -3.0515382289886475
+   ]
+  },
+  "32": {
+   "file": "032.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -1.4101985692977905,
+    -3.2954516410827637
+   ]
+  },
+  "33": {
+   "file": "033.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -1.3818011283874512,
+    -2.859853982925415
+   ]
+  },
+  "34": {
+   "file": "034.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -1.4252859354019165,
+    -2.859429121017456
+   ]
+  },
+  "35": {
+   "file": "035.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -1.3972088098526,
+    -2.490463972091675
+   ]
+  },
+  "36": {
+   "file": "036.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -2.3895437717437744,
+    -5.845281600952148
+   ]
+  },
+  "37": {
+   "file": "037.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -1.2101521492004395,
+    -3.294553279876709
+   ]
+  },
+  "38": {
+   "file": "038.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -1.440221905708313,
+    -2.6607632637023926
+   ]
+  },
+  "39": {
+   "file": "039.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -1.4158426523208618,
+    -3.0893805027008057
+   ]
+  },
+  "40": {
+   "file": "040.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -1.4310072660446167,
+    -2.86433744430542
+   ]
+  },
+  "41": {
+   "file": "041.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -1.4027595520019531,
+    -2.337183952331543
+   ]
+  },
+  "42": {
+   "file": "042.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -1.4460172653198242,
+    -2.8502771854400635
+   ]
+  },
+  "43": {
+   "file": "043.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -1.4082732200622559,
+    -3.10707426071167
+   ]
+  },
+  "44": {
+   "file": "044.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -1.4103144407272339,
+    -2.5000200271606445
+   ]
+  },
+  "45": {
+   "file": "045.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -2.3951973915100098,
+    -6.23024320602417
+   ]
+  },
+  "46": {
+   "file": "046.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -1.4254018068313599,
+    -2.6441867351531982
+   ]
+  },
+  "47": {
+   "file": "047.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -1.3204022645950317,
+    -2.3545427322387695
+   ]
+  },
+  "48": {
+   "file": "048.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -0.47932058572769165,
+    -1.0804473161697388
+   ]
+  },
+  "49": {
+   "file": "049.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -1.5809307098388672,
+    -3.5185258388519287
+   ]
+  },
+  "50": {
+   "file": "050.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -0.429992139339447,
+    -0.9673680067062378
+   ]
+  },
+  "51": {
+   "file": "051.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -1.9266482591629028,
+    -4.116977214813232
+   ]
+  },
+  "52": {
+   "file": "052.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -0.8301669955253601,
+    -1.7837146520614624
+   ]
+  },
+  "53": {
+   "file": "053.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -0.43792539834976196,
+    -1.6706594228744507
+   ]
+  },
+  "54": {
+   "file": "054.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -0.7201995253562927,
+    -1.834962010383606
+   ]
+  },
+  "55": {
+   "file": "055.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -0.4149273633956909,
+    -1.5576139688491821
+   ]
+  },
+  "56": {
+   "file": "056.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -0.3807281255722046,
+    -0.9833939075469971
+   ]
+  },
+  "57": {
+   "file": "057.png",
+   "source": "cyber_placed_full.png",
+   "tile_width": 37.91402816772461,
+   "offset": [
+    -0.43687257170677185,
+    -1.2396048307418823
+   ]
+  },
+  "58": {
+   "file": "058.png",
+   "source": "industrial_placed.webp",
+   "tile_width": 19.30207604895105,
+   "offset": [
+    -0.8427005128232306,
+    -3.0208711681251756
+   ]
+  },
+  "59": {
+   "file": "059.png",
+   "source": "industrial_placed.webp",
+   "tile_width": 19.30207604895105,
+   "offset": [
+    -2.698248035179641,
+    -5.721947675693535
+   ]
+  },
+  "60": {
+   "file": "060.png",
+   "source": "industrial_placed.webp",
+   "tile_width": 19.30207604895105,
+   "offset": [
+    -1.2021810166136235,
+    -2.9761287437941504
+   ]
+  },
+  "61": {
+   "file": "061.png",
+   "source": "industrial_placed.webp",
+   "tile_width": 19.30207604895105,
+   "offset": [
+    -0.6291130602716687,
+    -1.2650546913375398
+   ]
+  },
+  "62": {
+   "file": "062.png",
+   "source": "industrial_placed.webp",
+   "tile_width": 19.30207604895105,
+   "offset": [
+    -1.4485025805627516,
+    -2.670932267240422
+   ]
+  },
+  "63": {
+   "file": "063.png",
+   "source": "industrial_placed.webp",
+   "tile_width": 19.30207604895105,
+   "offset": [
+    -2.0247452558871517,
+    -4.438053131103516
+   ]
+  },
+  "64": {
+   "file": "064.png",
+   "source": "industrial_placed.webp",
+   "tile_width": 19.30207604895105,
+   "offset": [
+    -1.237030617491214,
+    -3.4537028695294962
+   ]
+  },
+  "65": {
+   "file": "065.png",
+   "source": "industrial_placed.webp",
+   "tile_width": 19.30207604895105,
+   "offset": [
+    -1.345946032130076,
+    -3.564382701576827
+   ]
+  },
+  "66": {
+   "file": "066.png",
+   "source": "cyber_placed2.webp",
+   "tile_width": 32.661338806152344,
+   "offset": [
+    -1.4276409149169922,
+    -2.8189918994903564
+   ]
+  },
+  "67": {
+   "file": "067.png",
+   "source": "cyber_placed2.webp",
+   "tile_width": 32.661338806152344,
+   "offset": [
+    -1.4473073482513428,
+    -3.863708019256592
+   ]
+  },
+  "68": {
+   "file": "068.png",
+   "source": "cyber_placed2.webp",
+   "tile_width": 32.661338806152344,
+   "offset": [
+    -1.4077706336975098,
+    -2.295438766479492
+   ]
+  },
+  "69": {
+   "file": "069.png",
+   "source": "cyber_placed2.webp",
+   "tile_width": 32.661338806152344,
+   "offset": [
+    -1.427573561668396,
+    -3.5238583087921143
+   ]
+  },
+  "70": {
+   "file": "070.png",
+   "source": "cyber_placed2.webp",
+   "tile_width": 32.661338806152344,
+   "offset": [
+    -1.4080771207809448,
+    -2.306957721710205
+   ]
+  },
+  "71": {
+   "file": "071.png",
+   "source": "cyber_placed2.webp",
+   "tile_width": 32.661338806152344,
+   "offset": [
+    -1.397373080253601,
+    -3.8109323978424072
+   ]
+  },
+  "72": {
+   "file": "072.png",
+   "source": "cyber_placed2.webp",
+   "tile_width": 32.661338806152344,
+   "offset": [
+    -0.9571699500083923,
+    -2.0192222595214844
+   ]
+  },
+  "73": {
+   "file": "073.png",
+   "source": "cyber_placed2.webp",
+   "tile_width": 32.661338806152344,
+   "offset": [
+    -0.9475870728492737,
+    -2.0081892013549805
+   ]
+  },
+  "74": {
+   "file": "074.png",
+   "source": "ruins_placed.webp",
+   "tile_width": 20.18423076923077,
+   "offset": [
+    -1.615120989649522,
+    -4.499912239065549
+   ]
+  },
+  "75": {
+   "file": "075.png",
+   "source": "ruins_placed.webp",
+   "tile_width": 20.18423076923077,
+   "offset": [
+    -1.4169464935632456,
+    -3.7725214597557777
+   ]
+  },
+  "76": {
+   "file": "076.png",
+   "source": "ruins_placed.webp",
+   "tile_width": 20.18423076923077,
+   "offset": [
+    -1.1097784431613222,
+    -2.533930747592006
+   ]
+  },
+  "77": {
+   "file": "077.png",
+   "source": "ruins_placed.webp",
+   "tile_width": 20.18423076923077,
+   "offset": [
+    -1.0305067843177311,
+    -3.3653636396575233
+   ]
+  },
+  "78": {
+   "file": "078.png",
+   "source": "ruins_placed.webp",
+   "tile_width": 20.18423076923077,
+   "offset": [
+    -2.0610135686354623,
+    -4.1810309786756505
+   ]
+  },
+  "79": {
+   "file": "079.png",
+   "source": "ruins_placed.webp",
+   "tile_width": 20.18423076923077,
+   "offset": [
+    -0.6044297945313379,
+    -2.869927176192743
+   ]
+  },
+  "80": {
+   "file": "080.png",
+   "source": "ruins_placed.webp",
+   "tile_width": 20.18423076923077,
+   "offset": [
+    -0.9116039470750459,
+    -3.156380166812819
+   ]
+  },
+  "81": {
+   "file": "081.png",
+   "source": "ruins_placed.webp",
+   "tile_width": 20.18423076923077,
+   "offset": [
+    -1.198953282790167,
+    -2.683913355686513
+   ]
+  },
+  "82": {
+   "file": "082.png",
+   "source": "ruins_placed.webp",
+   "tile_width": 20.18423076923077,
+   "offset": [
+    -0.9413288936179941,
+    -3.8391803636127304
+   ]
+  },
+  "83": {
+   "file": "083.png",
+   "source": "cyber_placed3.webp",
+   "tile_width": 32.75547790527344,
+   "offset": [
+    -1.9472566843032837,
+    -4.1435136795043945
+   ]
+  },
+  "84": {
+   "file": "084.png",
+   "source": "cyber_placed3.webp",
+   "tile_width": 32.75547790527344,
+   "offset": [
+    -1.4445080757141113,
+    -3.209174394607544
+   ]
+  },
+  "85": {
+   "file": "085.png",
+   "source": "cyber_placed4_edit.webp",
+   "tile_width": 31.91380500793457,
+   "offset": [
+    -2.0362141132354736,
+    -2.755095958709717
+   ]
+  },
+  "86": {
+   "file": "086.png",
+   "source": "cyber_placed4_edit.webp",
+   "tile_width": 31.91380500793457,
+   "offset": [
+    -1.3576418161392212,
+    -0.9224447011947632
+   ]
+  },
+  "87": {
+   "file": "087.png",
+   "source": "cyber_placed4_edit.webp",
+   "tile_width": 31.91380500793457,
+   "offset": [
+    -1.4000686407089233,
+    -1.297639012336731
+   ]
+  },
+  "88": {
+   "file": "088.png",
+   "source": "cyber_placed4_edit.webp",
+   "tile_width": 31.91380500793457,
+   "offset": [
+    -0.184812530875206,
+    -0.702904999256134
+   ]
+  },
+  "89": {
+   "file": "089.png",
+   "source": "cyber_placed4_edit.webp",
+   "tile_width": 31.91380500793457,
+   "offset": [
+    -0.7828685641288757,
+    -0.6716088652610779
+   ]
+  },
+  "90": {
+   "file": "090.png",
+   "source": "cyber_placed4_edit.webp",
+   "tile_width": 31.91380500793457,
+   "offset": [
+    0.0004915125318802893,
+    -0.6716088652610779
+   ]
+  },
+  "91": {
+   "file": "091.png",
+   "source": "cyber_placed4_edit.webp",
+   "tile_width": 31.91380500793457,
+   "offset": [
+    -0.8209368586540222,
+    -1.1098811626434326
+   ]
+  },
+  "92": {
+   "file": "092.png",
+   "source": "cyber_placed4_edit.webp",
+   "tile_width": 31.91380500793457,
+   "offset": [
+    -0.7733806371688843,
+    -0.7325869798660278
+   ]
+  },
+  "93": {
+   "file": "093.png",
+   "source": "cyber_placed4_edit.webp",
+   "tile_width": 31.91380500793457,
+   "offset": [
+    -1.600265383720398,
+    -1.2649505138397217
+   ]
+  },
+  "94": {
+   "file": "094.png",
+   "source": "cyber_placed4_edit.webp",
+   "tile_width": 31.91380500793457,
+   "offset": [
+    -0.5880938172340393,
+    -0.7012946605682373
+   ]
+  },
+  "95": {
+   "file": "095.png",
+   "source": "cyber2_shrine.webp",
+   "tile_width": 33.1609001159668,
+   "offset": [
+    -1.4291373491287231,
+    -3.190596103668213
+   ]
+  },
+  "96": {
+   "file": "096.png",
+   "source": "giga_bomb_cyber.webp",
+   "tile_width": 17.641223907470703,
+   "offset": [
+    -1.394761085510254,
+    -1.4934619665145874
+   ]
+  },
+  "97": {
+   "file": "097.png",
+   "source": "giga_bomb_cyber.webp",
+   "tile_width": 17.641223907470703,
+   "offset": [
+    -0.7625613212585449,
+    -1.8477284908294678
+   ]
+  }
+ }
+}

@@ -1,0 +1,56 @@
+path: C:/Users/ottob/Documents/Programming/personal_work/base_bot/training/dataset
+train: images/train
+val: images/val
+names:
+  0: town_hall
+  1: clan_castle
+  2: gold_mine
+  3: elixir_collector
+  4: dark_elixir_drill
+  5: gold_storage
+  6: elixir_storage
+  7: dark_elixir_storage
+  8: army_camp
+  9: barracks
+  10: dark_barracks
+  11: squad_barracks
+  12: laboratory
+  13: spell_factory
+  14: dark_spell_factory
+  15: workshop
+  16: pet_house
+  17: blacksmith
+  18: hero_hall
+  19: hero_banner
+  20: builders_hut
+  21: helper_hut
+  22: bobs_hut
+  23: crafting_table
+  24: cannon
+  25: archer_tower
+  26: mortar
+  27: multi_mortar
+  28: air_defense
+  29: wizard_tower
+  30: air_sweeper
+  31: hidden_tesla
+  32: bomb_tower
+  33: x_bow
+  34: inferno_tower
+  35: eagle_artillery
+  36: scattershot
+  37: monolith
+  38: spell_tower
+  39: multi_archer_tower
+  40: ricochet_cannon
+  41: multi_gear_tower
+  42: firespitter
+  43: revenge_tower
+  44: super_wizard_tower
+  45: guardian_post
+  46: guardian_shrine
+  47: firecracker_tower
+  48: spiky_tower
+  49: seasonal_defense
+  50: wall
+  51: giga_bomb

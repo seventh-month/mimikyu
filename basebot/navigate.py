@@ -1,0 +1,219 @@
+"""Getting the game from wherever it is to Village Edit Mode on the spare layout, emptied.
+
+Route (Clash of Clans, 1600x1200 on MuMu):
+  village  --hammer (Build)-->  Buildings & Heroes  --hand button-->  Layout Editor
+  Layout Editor  --slot thumbnail, Edit layout-->  Village Edit Mode
+  Village Edit Mode  --spanner menu: Remove All, Okay-->  empty lawn, everything in the tray
+
+Each screen is recognised from a saved crop in data/ui/; anything unrecognised stops with an
+error rather than tapping around.
+"""
+from __future__ import annotations
+
+import re
+import time
+
+from .share import SLOT_CENTRES, ShareError, _find, _wait_for
+
+EDIT_LAYOUT_BUTTON = (0.298, 0.931)
+
+
+class NavigationError(ShareError):
+    pass
+
+
+RELOAD_TEXT = re.compile(r'text="([^"]*reload[^"]*)"', re.I)
+BOUNDS = re.compile(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]")
+KNOWN = ("edit", "editor", "build_menu", "village")
+RELOAD_BUTTON = (0.356, 0.564)  # "RELOAD GAME" on the disconnect dialog (1600x1200: 570, 677)
+
+
+def reload_if_disconnected(device, wait: float = 120, log=print) -> bool:
+    """If the game shows its "Anyone there? / disconnected" dialog (a native Android dialog), tap
+    RELOAD GAME and wait for the village to come back. True if it reloaded."""
+    xml = device.shell("uiautomator", "dump", "/dev/tty")
+    target = None
+    for node in re.findall(r"<node [^>]*>", xml):
+        if RELOAD_TEXT.search(node) and (m := BOUNDS.search(node)):
+            x1, y1, x2, y2 = map(int, m.groups())
+            target = ((x1 + x2) / 2, (y1 + y2) / 2)
+            break
+    if target is None:  # backup: the dialog's title, with RELOAD GAME at a known spot below it
+        frame = device.screenshot()
+        if _find(frame, "anyone_there_title.png") is not None:
+            h, w = frame.shape[:2]
+            target = (RELOAD_BUTTON[0] * w, RELOAD_BUTTON[1] * h)
+    if target is None:
+        return False
+    log("the game disconnected; pressing Reload game")
+    device.tap(*target)
+    end = time.time() + wait
+    while time.time() < end:
+        time.sleep(3)
+        if screen_state(device.screenshot()) in KNOWN:
+            time.sleep(2)  # let the village finish appearing
+            return True
+    raise NavigationError("Pressed Reload game but the game didn't come back.")
+
+
+def screen_state(frame) -> str:
+    """'collect_all' / 'cancel_editing' (dialogs), 'edit', 'editor', 'build_menu', 'village' or
+    'unknown'. Dialogs first: they dim the screen they're on."""
+    for template, state in (("collect_all_title.png", "collect_all"),
+                            ("cancel_editing_title.png", "cancel_editing"),
+                            ("edit_mode_title.png", "edit"),
+                            ("layout_editor_title.png", "editor"),
+                            ("layout_editor_button.png", "build_menu"),
+                            ("home_build_button.png", "village")):
+        if _find(frame, template) is not None:
+            return state
+    return "unknown"
+
+
+def _menu_open(frame) -> bool:
+    # Not the Save button: on an unfinished layout it reads "Finish later".
+    return _find(frame, "cancel_button.png") is not None or _find(frame, "spanner_tab_open.png") is not None
+
+
+def _open_menu(device) -> None:
+    frame = device.screenshot()
+    if _menu_open(frame):
+        return
+    spanner = _find(frame, "edit_spanner.png")
+    if spanner is None:
+        raise NavigationError("Can't find the spanner in Village Edit Mode.")
+    device.tap(*spanner)
+    if _wait_for(device, "cancel_button.png", timeout=6) is None:
+        raise NavigationError("The spanner menu didn't open.")
+
+
+def _close_menu(device) -> None:
+    frame = device.screenshot()
+    if not _menu_open(frame):
+        return
+    tab = _find(frame, "spanner_tab_open.png")
+    if tab is None:
+        raise NavigationError("Can't find the tab that closes the spanner menu.")
+    device.tap(*tab)
+    time.sleep(1)
+
+
+def _leave_edit_mode(device) -> None:
+    """Cancel out of Village Edit Mode, discarding unsaved changes (the slot isn't known)."""
+    _open_menu(device)
+    cancel = _find(device.screenshot(), "cancel_button.png")
+    if cancel is None:
+        raise NavigationError("Can't find Cancel in the spanner menu.")
+    device.tap(*cancel)
+    okay = _wait_for(device, "collect_all_okay.png", timeout=5)  # "Cancel editing?" -> Okay
+    if okay is not None:
+        device.tap(*okay)
+    if _wait_for(device, "layout_editor_title.png", timeout=10) is None:
+        raise NavigationError("Cancelled Village Edit Mode but the Layout Editor didn't come back.")
+
+
+def remove_all(device, log=print) -> None:
+    """Village Edit Mode: everything back into the tray (spanner, Remove All, Okay)."""
+    _open_menu(device)
+    button = _find(device.screenshot(), "remove_all_button.png")
+    if button is None:
+        raise NavigationError("Can't find Remove All in the spanner menu.")
+    device.tap(*button)
+    okay = _wait_for(device, "collect_all_okay.png", timeout=5)
+    if okay is not None:  # no dialog when the layout is already empty
+        device.tap(*okay)
+        time.sleep(2)
+    _close_menu(device)
+    log("removed everything from the layout")
+
+
+def _current_state(device, log) -> tuple[str, object]:
+    """The screen the game is on, after pressing Reload game if it disconnected and giving a
+    loading screen a moment to finish."""
+    reload_if_disconnected(device, log=log)
+    frame = device.screenshot()
+    state = screen_state(frame)
+    for _ in range(10):
+        if state != "unknown":
+            break
+        time.sleep(2)
+        frame = device.screenshot()
+        state = screen_state(frame)
+    return state, frame
+
+
+def _step_towards_editor(device, state: str, frame) -> None:
+    """One step from the village / Build menu / a stray dialog towards the Layout Editor."""
+    if state in ("collect_all", "cancel_editing"):  # a dialog left open: back out of it
+        device.key("BACK")
+        time.sleep(1)
+    elif state == "village":
+        device.tap(*_find(frame, "home_build_button.png"))
+        if _wait_for(device, "layout_editor_button.png", timeout=6) is None:
+            raise NavigationError("The Build menu didn't open.")
+    elif state == "build_menu":
+        device.tap(*_find(frame, "layout_editor_button.png"))
+        if _wait_for(device, "layout_editor_title.png", timeout=10) is None:
+            raise NavigationError("The Layout Editor didn't open.")
+    else:
+        raise NavigationError("The game is on a screen I don't recognise (a popup, or it needs "
+                              "reloading). Get it back to the village, then try again.")
+
+
+def _close_share_panel(device, frame) -> None:
+    if _find(frame, "share_link_button.png") is not None:
+        from .share import SHARE_PANEL_CLOSE
+        h, w = frame.shape[:2]
+        device.tap(SHARE_PANEL_CLOSE[0] * w, SHARE_PANEL_CLOSE[1] * h)
+        time.sleep(1)
+
+
+def open_layout_editor(device, log=print) -> None:
+    """From the village or the Build menu (reloading the game if it disconnected), open the
+    Layout Editor. Village Edit Mode is left alone: closing it would throw away unsaved changes."""
+    for _ in range(8):
+        state, frame = _current_state(device, log)
+        if state == "editor":
+            _close_share_panel(device, frame)
+            return
+        if state == "edit":
+            raise NavigationError("Village Edit Mode is open, maybe with unsaved changes, so I won't close it. "
+                                  "After a build use **Save & share**; otherwise save or cancel it in the game, "
+                                  "then try again.")
+        _step_towards_editor(device, state, frame)
+    raise NavigationError("Couldn't get to the Layout Editor.")
+
+
+def open_spare_layout(device, slot: int = 3, clear: bool = True, leave_other: bool = True, log=print) -> None:
+    """From the village, the Build menu, the Layout Editor or edit mode (of any slot), open
+    Village Edit Mode on ``slot`` and, with ``clear``, empty it. Presses Reload game if the game
+    disconnected. Without ``leave_other``, an edit mode that's already open is kept (resuming a
+    build). Leaves the spanner menu closed."""
+    entered = False
+    for _ in range(10):
+        state, frame = _current_state(device, log)
+        h, w = frame.shape[:2]
+        if state == "edit" and (entered or not leave_other):  # ours, or resuming: keep the draft
+            break
+        if state == "edit":  # some slot's edit mode: which one is unknown, so leave and come back
+            log("leaving the layout that was open in edit mode")
+            _leave_edit_mode(device)
+        elif state == "editor":
+            _close_share_panel(device, frame)
+            fx, fy = SLOT_CENTRES[slot]
+            device.tap(fx * w, fy * h)
+            time.sleep(0.8)
+            device.tap(EDIT_LAYOUT_BUTTON[0] * w, EDIT_LAYOUT_BUTTON[1] * h)
+            if _wait_for(device, "edit_mode_title.png", timeout=15) is None:
+                raise NavigationError(f"Layout slot {slot} didn't open in Village Edit Mode.")
+            entered = True
+            log(f"opened layout slot {slot} in Village Edit Mode")
+        else:
+            _step_towards_editor(device, state, frame)
+    else:
+        raise NavigationError("Couldn't get to Village Edit Mode.")
+    if clear:
+        remove_all(device, log)
+    else:
+        _close_menu(device)
+    time.sleep(1)

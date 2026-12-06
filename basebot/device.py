@@ -1,0 +1,343 @@
+"""Talk to an Android device or emulator (BlueStacks, LDPlayer, a phone) over ADB.
+
+Only three things are needed: a screenshot, a tap and a drag. Coordinates are in
+screenshot pixels, which is what ``adb shell input`` expects too.
+"""
+
+from __future__ import annotations
+
+import os
+import queue
+import shutil
+import struct
+import subprocess
+import threading
+import time
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+# Where emulators keep their own copy of adb, tried when `adb` isn't on PATH.
+_KNOWN_ADB = [
+    r"C:\Program Files\BlueStacks_nxt\HD-Adb.exe",
+    r"C:\Program Files\BlueStacks\HD-Adb.exe",
+    r"C:\LDPlayer\LDPlayer9\adb.exe",
+    r"C:\Program Files\Netease\MuMuPlayer\nx_main\adb.exe",
+    r"C:\Program Files\Netease\MuMuPlayer-12.0\shell\adb.exe",
+    os.path.expandvars(r"%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe"),
+]
+
+
+_MUMU_MANAGERS = [
+    r"C:\Program Files\Netease\MuMuPlayer\nx_main\MuMuManager.exe",
+    r"C:\Program Files\Netease\MuMuPlayer-12.0\shell\MuMuManager.exe",
+]
+
+
+class DeviceError(RuntimeError):
+    pass
+
+
+def mumu_serials() -> list[str]:
+    """ADB addresses of running MuMu Player instances, from MuMu's own manager tool."""
+    return list(mumu_instances().values())
+
+
+def mumu_instances() -> dict[int, str]:
+    """Running MuMu Player instances: index (0 = the first in MuMu's multi-instance manager)
+    -> ADB address."""
+    import json
+
+    for exe in _MUMU_MANAGERS:
+        if not Path(exe).exists():
+            continue
+        try:
+            res = subprocess.run([exe, "info", "-v", "all"], capture_output=True, timeout=20)
+            data = json.loads(res.stdout.decode(errors="replace") or "{}")
+        except (subprocess.SubprocessError, ValueError, OSError):
+            continue
+        if "index" in data:  # a single instance comes back unwrapped
+            data = {data["index"]: data}
+        return {
+            int(d.get("index", i)): f"{d.get('adb_host_ip', '127.0.0.1')}:{d['adb_port']}"
+            for i, d in data.items()
+            if isinstance(d, dict) and d.get("is_android_started") and d.get("adb_port")
+        }
+    return {}
+
+
+def resolve_serial(serial: str | None) -> str | None:
+    """``mumu:N`` -> the ADB address of MuMu instance N (it must be running); anything else
+    is returned as it is."""
+    if not serial or not serial.lower().startswith("mumu:"):
+        return serial
+    index = int(serial.split(":", 1)[1])
+    running = mumu_instances()
+    if index not in running:
+        raise DeviceError(f"MuMu instance {index} isn't running. Start it in MuMu's multi-instance manager "
+                          "with the game open.")
+    return running[index]
+
+
+def find_adb(explicit: str | None = None) -> str:
+    for cand in [explicit, os.getenv("ADB_PATH"), shutil.which("adb"), *_KNOWN_ADB]:
+        if cand and Path(cand).exists():
+            return str(cand)
+    raise DeviceError(
+        "adb not found. Install Android platform-tools, or set ADB_PATH (BlueStacks ships HD-Adb.exe)."
+    )
+
+
+def decode_raw_screencap(data: bytes) -> np.ndarray | None:
+    """BGR image from ``screencap`` without ``-p``: a 12- or 16-byte header (width, height,
+    pixel format[, colour space]) then RGBA pixels. None if it isn't that (then use PNG)."""
+    if len(data) < 16:
+        return None
+    w, h, fmt = struct.unpack("<III", data[:12])
+    header = len(data) - w * h * 4
+    if fmt != 1 or w == 0 or h == 0 or header not in (12, 16):  # 1: RGBA_8888
+        return None
+    rgba = np.frombuffer(data, np.uint8, count=w * h * 4, offset=header).reshape(h, w, 4)
+    return cv2.cvtColor(rgba, cv2.COLOR_RGBA2BGR)
+
+
+class _Shell:
+    """One ``adb shell`` kept open for input commands: each then takes a few milliseconds
+    instead of starting adb again (~90 ms on Windows). Text only: screenshots, which are
+    binary, still go through ``adb exec-out`` (the shell channel mangles binary on Windows)."""
+
+    def __init__(self, argv: list[str]):
+        self.p = subprocess.Popen(argv + ["shell"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                  stderr=subprocess.STDOUT, bufsize=0)
+        self.lines: queue.Queue = queue.Queue()
+        self.n = 0
+        threading.Thread(target=self._pump, daemon=True).start()
+
+    def _pump(self) -> None:
+        for line in iter(self.p.stdout.readline, b""):
+            self.lines.put(line)
+        self.lines.put(None)  # closed
+
+    def run(self, cmd: str, timeout: float) -> str:
+        """Run ``cmd`` (stderr included in the output) and wait for it to finish."""
+        self.n += 1
+        mark = f"__basebot_done_{self.n}__".encode()
+        self.p.stdin.write(b"{ " + cmd.encode() + b" ; } 2>&1; echo " + mark + b"\n")
+        self.p.stdin.flush()
+        out = []
+        deadline = time.monotonic() + timeout
+        while True:
+            line = self.lines.get(timeout=max(0.01, deadline - time.monotonic()))  # queue.Empty: too slow
+            if line is None:
+                raise DeviceError("adb shell closed")
+            if mark in line:
+                return b"".join(out).decode("utf-8", errors="replace")
+            out.append(line)
+
+    def close(self) -> None:
+        try:
+            self.p.kill()
+        except OSError:
+            pass
+
+
+class Device:
+    def __init__(self, serial: str | None = None, adb: str | None = None, settle: float = 0.35,
+                 press: float = 0.2, hold: float = 0.2):
+        self.adb = find_adb(adb)
+        self.serial = serial = resolve_serial(serial)
+        self._shell: _Shell | None = None
+        self._shell_lock = threading.Lock()
+        self._raw = True  # screenshots as raw pixels (no PNG to encode on the device); off if unsupported
+        self.settle = settle  # seconds to wait after an input for the game to redraw
+        # drag_path: seconds to hold still after pressing (so the game sees a grab, not a tap)
+        # and before letting go (so what's dragged doesn't trail behind the finger). Were 0.3.
+        self.press, self.hold = press, hold
+        if not serial:
+            attached = [
+                line.split()[0]
+                for line in self._run("devices", check=False).stdout.decode(errors="replace").splitlines()[1:]
+                if line.strip().endswith("device")
+            ]
+            if not attached and (mumu := mumu_serials()):
+                serial = self.serial = mumu[0]
+        if serial and ":" in serial:  # network serial, e.g. BlueStacks' 127.0.0.1:5555
+            subprocess.run([self.adb, "connect", serial], capture_output=True, timeout=15)
+        state = self._run("get-state", check=False).stdout.decode(errors="replace").strip()
+        if state != "device":
+            raise DeviceError(
+                f"no ADB device ready (state: {state or 'none'}). Start the emulator (in MuMu, start the "
+                "Android device so the game can run), or turn on USB debugging on a phone."
+            )
+
+    def _run(self, *args: str, check: bool = True, timeout: float = 30) -> subprocess.CompletedProcess:
+        cmd = [self.adb] + (["-s", self.serial] if self.serial else []) + list(args)
+        res = subprocess.run(cmd, capture_output=True, timeout=timeout)
+        if check and res.returncode != 0:
+            raise DeviceError(f"{' '.join(args)} failed: {res.stderr.decode(errors='replace').strip()}")
+        return res
+
+    def screenshot(self) -> np.ndarray:
+        if self._raw:
+            img = decode_raw_screencap(self._run("exec-out", "screencap").stdout)
+            if img is not None:
+                return img
+            self._raw = False  # some other format: PNG from now on
+        png = self._run("exec-out", "screencap", "-p").stdout
+        img = cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_COLOR)
+        if img is None:
+            raise DeviceError("screencap returned no image")
+        return img
+
+    def _sh(self, cmd: str, timeout: float = 30) -> str:
+        """Run a shell command (output and errors as text) over the kept-open shell; if that
+        fails, start it afresh next time and run this one the slow way."""
+        with self._shell_lock:
+            try:
+                if self._shell is None:
+                    self._shell = _Shell([self.adb] + (["-s", self.serial] if self.serial else []))
+                return self._shell.run(cmd, timeout)
+            except (DeviceError, queue.Empty, OSError, ValueError):
+                if self._shell is not None:
+                    self._shell.close()
+                self._shell = None
+        res = self._run("shell", cmd, check=False, timeout=timeout)
+        return (res.stdout + res.stderr).decode("utf-8", errors="replace")
+
+    def close(self) -> None:
+        with self._shell_lock:
+            if self._shell is not None:
+                self._shell.close()
+                self._shell = None
+
+    def __del__(self) -> None:  # builds make a Device per step: don't leave its adb shell running
+        shell = getattr(self, "_shell", None)
+        if shell is not None:
+            shell.close()
+
+    def tap(self, x: float, y: float) -> None:
+        self._sh(f"input tap {int(x)} {int(y)}")
+        time.sleep(self.settle)
+
+    def shell(self, *args: str, timeout: float = 30) -> str:
+        return self._run("exec-out", *args, check=False, timeout=timeout).stdout.decode("utf-8", errors="replace")
+
+    def key(self, name: str) -> None:
+        self._sh(f"input keyevent KEYCODE_{name}")
+        time.sleep(self.settle)
+
+    def install(self, apk: str | Path) -> None:
+        self._run("install", "-r", str(apk), timeout=120)
+
+    def drag(self, x1: float, y1: float, x2: float, y2: float, ms: int = 700) -> None:
+        """Press, move slowly and release. Slow enough that the game sees a drag, not a fling."""
+        self._sh("input swipe " + " ".join(str(int(v)) for v in (x1, y1, x2, y2)) + f" {ms}", timeout=30 + ms / 1000)
+        time.sleep(self.settle)
+
+    def _path_cmd(self, points, step: float) -> list[str]:
+        (x0, y0), rest = points[0], points[1:]
+        cmd = [f"input motionevent DOWN {int(x0)} {int(y0)}", f"sleep {self.press}"]
+        for x, y in rest:
+            cmd += [f"input motionevent MOVE {int(x)} {int(y)}", f"sleep {step}"]
+        return cmd + [f"sleep {self.hold}", f"input motionevent UP {int(rest[-1][0])} {int(rest[-1][1])}"]
+
+    def drag_path(self, points, step: float = 0.15) -> None:
+        """Hold the finger down and move it through ``points`` before releasing, all in one
+        shell call. Games ignore short drags; going via a far point first makes them count."""
+        out = self._sh(" ; ".join(self._path_cmd(points, step)))
+        if "Error" in out or "Unknown" in out:
+            # Android < 11 has no motionevent: fall back to a plain swipe
+            self.drag(*points[0], *points[-1], ms=1200)
+            return
+        time.sleep(self.settle)
+
+    def drag_tap(self, points, step: float, tap: tuple[float, float], gap: float = 0.1) -> None:
+        """``drag_path`` then a tap at ``tap`` ``gap`` seconds after letting go, in one shell
+        call with one settle at the end: a drop, then deselecting it."""
+        out = self._sh(" ; ".join(self._path_cmd(points, step) + [f"sleep {gap}", f"input tap {int(tap[0])} {int(tap[1])}"]))
+        if "Error" in out or "Unknown" in out:
+            self.drag(*points[0], *points[-1], ms=1200)
+            self.tap(*tap)
+            return
+        time.sleep(self.settle)
+
+
+def _touchscreen(device: "Device") -> tuple[str, int, int] | None:
+    """(event device, x max, y max) of the multi-touch screen, from ``getevent -p``."""
+    import re
+
+    out = device._run("shell", "getevent", "-p", check=False).stdout.decode(errors="replace")
+    for block in out.split("add device")[1:]:
+        if "0035" not in block or "0036" not in block:  # ABS_MT_POSITION_X / _Y
+            continue
+        path = block.split(":")[1].split()[0]
+        xm = re.search(r"0035\s*:.*?max (\d+)", block)
+        ym = re.search(r"0036\s*:.*?max (\d+)", block)
+        if xm and ym:
+            return path, int(xm.group(1)), int(ym.group(1))
+    return None
+
+
+def pinch_out(device: "Device", rounds: int = 1) -> bool:
+    """Zoom the game camera out with a two-finger pinch, sent as raw multi-touch events (``adb
+    input`` has no multi-touch). The fingers move along the screen's width through its middle,
+    clear of the tray. False if the touchscreen can't be found."""
+    found = getattr(device, "_touch", None) or _touchscreen(device)
+    if not found:
+        return False
+    device._touch = found
+    path, xmax, ymax = found
+    shot = device.screenshot()
+    h, w = shot.shape[:2]
+    # Touch axes are the screen's, rotated when the panel is portrait and the game landscape:
+    # then the screen's width runs along the touch Y axis.
+    along_y = (xmax > ymax) != (w > h)
+    cx, cy = xmax / 2, ymax / 2
+    span = (ymax if along_y else xmax) / 2
+
+    def ev(t, c, v):
+        return f"sendevent {path} {t} {c} {v}"
+
+    def fingers(off, first=False):
+        out = []
+        for slot, sign in enumerate((-1, 1)):
+            x, y = (cx, cy + sign * off) if along_y else (cx + sign * off, cy)
+            out.append(ev(3, 47, slot))  # ABS_MT_SLOT
+            if first:
+                out.append(ev(3, 57, 300 + slot))  # ABS_MT_TRACKING_ID
+            out += [ev(3, 53, int(x)), ev(3, 54, int(y))]
+        if first:
+            out.append(ev(1, 330, 1))  # BTN_TOUCH
+        return out + [ev(0, 0, 0)]
+
+    for _ in range(rounds):
+        cmds = []
+        for k in range(12):
+            t = k / 11
+            cmds += fingers(span * (0.55 * (1 - t) + 0.08 * t), first=(k == 0))
+        cmds += [ev(3, 47, 0), ev(3, 57, 4294967295), ev(3, 47, 1), ev(3, 57, 4294967295), ev(1, 330, 0), ev(0, 0, 0)]
+        device._run("shell", " ; ".join(cmds), check=False)
+        time.sleep(1.0)
+    return True
+
+
+class ImageDevice:
+    """Stands in for a device in --dry-run: always shows the same screenshot, ignores input."""
+
+    def __init__(self, path: str | Path):
+        from .frames import load_frame
+
+        self.frame = load_frame(path)
+
+    def screenshot(self) -> np.ndarray:
+        return self.frame.copy()
+
+    def tap(self, x: float, y: float) -> None:
+        pass
+
+    def drag(self, x1: float, y1: float, x2: float, y2: float, ms: int = 700) -> None:
+        pass
+
+    def drag_path(self, points, step: float = 0.15) -> None:
+        pass

@@ -1,0 +1,930 @@
+"""Discord bot: send a screenshot or replay recording of a base, get a blueprint back,
+and (for allowed users) have it built on the account attached to this machine.
+
+Slash commands:
+  /help, /info           what the bot does and how to use it (only the asker sees it)
+  /scan image [title] [image2..4]
+                         reads the base (up to 4 screenshots of it read together, the first
+                         zoomed out; see basebot/multiscan.py) and replies with a blueprint ("layout.json" button
+                         sends the layout privately); with
+                         building switched on, a "Build it" button rebuilds it in the game;
+                         "Rescan" scans again (the same file, or a new upload). Whitelisted
+                         users only (anyone if no one is set up); the buttons work only for
+                         whoever ran the scan and WHITELIST_ADMINS
+  /build layout [title]  builds a layout.json (e.g. one corrected by hand); the build's
+                         progress message has a "Cancel build" button
+  /resume [account]      carries on with the last build if it stopped part way or left pieces
+  /share [account]       posts the share link of layout slot 3 (game on the Layout Editor; the
+                         share-catcher helper app in android/sharecatcher receives it)
+  /accounts              which game accounts the bot builds on, and what each is doing
+  /whitelist add|remove|list
+                         (WHITELIST_ADMINS only) lets servers, members or roles build, on one
+                         account or any; kept in data/whitelist.json (basebot/whitelist.py)
+
+With several game accounts (BUILD_ACCOUNTS, one emulator instance each) builds run side by
+side: a new build goes to the first free account, and saving, sharing and resuming go to the
+account that built the layout.
+
+Building drives the emulator over ADB (basebot/autobuild.py): it must be running on this
+machine with the game open. A new build opens Layout Editor slot 3 in Village Edit Mode and
+presses Remove All itself (basebot/navigate.py). Only Discord users listed in
+BUILD_USER_IDS or WHITELIST_ADMINS, members with a role in BUILD_ROLE_IDS, and whoever
+/whitelist lets in (on the accounts it names) can start a build. It only saves when one of them presses "Save & share" under
+the finished build (Village Edit Mode on slot 3), which also posts the layout's share link.
+
+Run:  python -m basebot.bot
+"""
+
+from __future__ import annotations
+
+import asyncio
+import io
+import json
+import logging
+import tempfile
+from pathlib import Path
+
+import discord
+from discord import app_commands
+
+from .autobuild import BuildCancelled
+from .config import load_config
+from .frames import IMAGE_EXTS, VIDEO_EXTS
+from .grid import GridNotFound
+from .pipeline import Scanner, ScanResult
+from .layout import Layout
+from .remote_build import BuildNotReady, BuildPool, BuildService, Resume
+from .render import render_png_bytes
+from .whitelist import Grant, Whitelist
+
+log = logging.getLogger("basebot")
+MAX_UPLOAD = 50 * 1024 * 1024
+
+
+class ChannelLimitedTree(app_commands.CommandTree):
+    """In a server with channels in ``client.allowed_channel_ids``, refuses commands outside
+    them with a private note naming them. Other servers and DMs are open; whitelist admins may
+    use the bot anywhere."""
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        bot = self.client
+        if bot.channel_allowed(interaction):
+            return True
+        if interaction.type == discord.InteractionType.application_command:
+            where = ", ".join(f"<#{c}>" for c in sorted(bot.channels_in(interaction.guild_id)))
+            await interaction.response.send_message(f"Use me in {where}.", ephemeral=True)
+        return False
+
+
+class BaseBot(discord.Client):
+    def __init__(self, scanner: Scanner, dev_guild_id: int | None,
+                 builder: BuildPool | BuildService | None = None,
+                 build_user_ids: frozenset[int] = frozenset(), build_role_ids: frozenset[int] = frozenset(),
+                 admin_ids: frozenset[int] = frozenset(), whitelist: Whitelist | None = None,
+                 allowed_channel_ids: frozenset[int] = frozenset()):
+        super().__init__(intents=discord.Intents.default())
+        self.allowed_channel_ids = allowed_channel_ids
+        self.tree = ChannelLimitedTree(self)
+        self.scanner = scanner
+        self.dev_guild_id = dev_guild_id
+        if isinstance(builder, BuildService):
+            builder = BuildPool([builder])
+        self.whitelist = whitelist or Whitelist(None)
+        on = build_user_ids or build_role_ids or admin_ids or self.whitelist.grants
+        self.builder = builder if on else None
+        self.build_user_ids = build_user_ids
+        self.build_role_ids = build_role_ids
+        self.admin_ids = admin_ids
+        _register_commands(self)
+
+    def may_build(self, user: discord.abc.User) -> bool:
+        """Allowed on at least one account (see ``usable``)."""
+        return bool(usable(self, user))
+
+    def may_scan(self, user: discord.abc.User) -> bool:
+        """May use /scan: anyone allowed to build (on any account), whether or not building is
+        switched on. With no BUILD_USER_IDS, BUILD_ROLE_IDS, WHITELIST_ADMINS or grants at all,
+        everyone may."""
+        if not (self.build_user_ids or self.build_role_ids or self.admin_ids or self.whitelist.grants):
+            return True
+        if user.id in self.build_user_ids | self.admin_ids:
+            return True
+        roles = {r.id for r in getattr(user, "roles", None) or []}
+        if roles & self.build_role_ids:
+            return True
+        return bool(self.whitelist.accounts_for(user.id, roles, getattr(getattr(user, "guild", None), "id", None)))
+
+    def channels_in(self, guild_id: int | None) -> set[int]:
+        """The ALLOWED_CHANNEL_IDS that belong to this server (those the bot can see)."""
+        if guild_id is None:
+            return set()
+        return {c for c in self.allowed_channel_ids
+                if getattr(getattr(self.get_channel(c), "guild", None), "id", None) == guild_id}
+
+    def channel_allowed(self, interaction: discord.Interaction) -> bool:
+        """A server with channels in ALLOWED_CHANNEL_IDS only allows those and threads inside
+        them. Servers without any, DMs, and whitelist admins: anywhere."""
+        if not self.allowed_channel_ids or self.is_admin(interaction.user):
+            return True
+        here = self.channels_in(interaction.guild_id)
+        if not here:
+            return True
+        ids = {interaction.channel_id, getattr(interaction.channel, "parent_id", None)}
+        return bool(ids & here)
+
+    def is_admin(self, user: discord.abc.User) -> bool:
+        """May change the whitelist (WHITELIST_ADMINS in .env)."""
+        return user.id in self.admin_ids
+
+    def invite_url(self) -> str:
+        # View Channels, Send Messages, Attach Files, Read Message History
+        return (
+            f"https://discord.com/oauth2/authorize?client_id={self.application_id}"
+            "&scope=bot+applications.commands&permissions=101376"
+        )
+
+    async def setup_hook(self) -> None:
+        if self.dev_guild_id:
+            guild = discord.Object(id=self.dev_guild_id)
+            self.tree.copy_global_to(guild=guild)
+            try:
+                await self.tree.sync(guild=guild)
+                log.info("slash commands synced to guild %s", self.dev_guild_id)
+                # Drop global copies left by an earlier run: Discord would show /scan twice, and the
+                # stale one fails with CommandSignatureMismatch.
+                self.tree.clear_commands(guild=None)
+                await self.tree.sync()
+                log.info("old global commands removed")
+                return
+            except discord.Forbidden:
+                log.error(
+                    "Can't register commands in guild %s (Missing Access). Check DEV_GUILD_ID is a server ID and "
+                    "the bot was invited with the applications.commands scope:\n    %s\n"
+                    "Falling back to global commands (can take up to an hour to appear).",
+                    self.dev_guild_id,
+                    self.invite_url(),
+                )
+                self.tree.clear_commands(guild=guild)
+        await self.tree.sync()
+        log.info("slash commands synced globally. Invite link: %s", self.invite_url())
+
+    async def on_ready(self) -> None:
+        log.info("logged in as %s", self.user)
+        for c in sorted(self.allowed_channel_ids):
+            ch = self.get_channel(c)
+            if ch is None:
+                log.warning("ALLOWED_CHANNEL_IDS: can't see channel %s (wrong ID, or the bot isn't in "
+                            "that server or can't view it); it limits nothing", c)
+            else:
+                log.info("server %s: commands only in #%s", ch.guild.name, ch.name)
+
+
+MAX_SHOTS = 4  # screenshots of one base read together
+
+
+def _as_list(images) -> list:
+    return list(images) if isinstance(images, (list, tuple)) else [images]
+
+
+async def scan_attachment(scanner: Scanner, attachments, title: str) -> ScanResult:
+    """Scan one uploaded screenshot or recording, or several of the same base together (the
+    first zoomed out, showing the whole base; the rest can be close-ups)."""
+    attachments = _as_list(attachments)
+    for a in attachments:
+        suffix = Path(a.filename).suffix.lower()
+        if suffix not in IMAGE_EXTS | VIDEO_EXTS:
+            raise ValueError(f"Unsupported file type `{suffix}`. Send a screenshot or a screen recording.")
+        if a.size > MAX_UPLOAD:
+            raise ValueError(f"`{a.filename}` is too large (max 50 MB).")
+    with tempfile.TemporaryDirectory() as tmp:
+        paths = []
+        for i, a in enumerate(attachments):
+            path = Path(tmp) / f"upload{i}{Path(a.filename).suffix.lower()}"
+            path.write_bytes(await a.read())
+            paths.append(path)
+        # Image processing is CPU-bound; keep the bot responsive.
+        if len(paths) == 1:
+            return await asyncio.to_thread(scanner.scan, paths[0], title)
+        return await asyncio.to_thread(scanner.scan_paths, paths, title)
+
+
+class ScanView(discord.ui.View):
+    """The buttons under a /scan reply: **Build it** (when there's a blueprint and building is
+    on) and **Rescan** (scan again, the same file or a new upload; also under a failed scan).
+    Only ``owner`` (whoever ran the scan) and whitelist admins can press them."""
+
+    def __init__(self, bot: BaseBot, images, title: str, layout: Layout | None = None,
+                 owner: int | None = None):
+        super().__init__(timeout=6 * 3600)
+        self.images = _as_list(images)  # the screenshot(s) scanned
+        self.image = self.images[0]
+        self.bot, self.title, self.layout, self.owner = bot, title, layout, owner
+        if layout is None or bot.builder is None:
+            self.remove_item(self.build_it)
+        if layout is None:
+            self.remove_item(self.get_json)
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if self.owner is None or interaction.user.id == self.owner or self.bot.is_admin(interaction.user):
+            return True
+        await interaction.response.send_message("Only whoever ran this scan (or an admin) can use these buttons.",
+                                                ephemeral=True)
+        return False
+
+    @discord.ui.button(label="Build it", emoji="\N{HAMMER}", style=discord.ButtonStyle.primary)
+    async def build_it(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if await start_build(self.bot, interaction, self.layout, self.title or Path(self.image.filename).stem):
+            button.disabled = True
+            button.label = "Building"
+            try:
+                await interaction.message.edit(view=self)
+            except discord.HTTPException:
+                pass
+
+    @discord.ui.button(label="Rescan", emoji="\N{CLOCKWISE RIGHTWARDS AND LEFTWARDS OPEN CIRCLE ARROWS}",
+                       style=discord.ButtonStyle.secondary)
+    async def rescan(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.send_modal(RescanModal(self.bot, self.images, self.title, self.owner))
+
+    @discord.ui.button(label="layout.json", emoji="\N{PAGE FACING UP}", style=discord.ButtonStyle.secondary)
+    async def get_json(self, interaction: discord.Interaction, button: discord.ui.Button):
+        """Sends the layout only to whoever clicks, for hand-editing and /build."""
+        await interaction.response.send_message(
+            "Edit it if something was misread, then use `/build` with it.", ephemeral=True,
+            file=discord.File(io.BytesIO(self.layout.to_json().encode()), filename="layout.json"))
+
+
+class RescanModal(discord.ui.Modal, title="Rescan the base"):
+    """Scan again: new screenshots or recordings if any are attached, else the same ones."""
+
+    def __init__(self, bot: BaseBot, images, title: str, owner: int | None = None):
+        super().__init__(timeout=15 * 60)
+        self.images = _as_list(images)
+        self.bot, self.image, self.owner = bot, self.images[0], owner
+        self.upload = discord.ui.FileUpload(required=False, max_values=MAX_SHOTS)
+        self.add_item(discord.ui.Label(
+            text=f"New screenshots or recording (optional, up to {MAX_SHOTS})",
+            description="First: zoomed out, whole base. Then close-ups. Empty: the same again",
+            component=self.upload,
+        ))
+        self.name = discord.ui.TextInput(label="Title", required=False, max_length=80, default=title or None)
+        self.add_item(self.name)
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        images = list(self.upload.values) if self.upload.values else self.images
+        await interaction.response.defer(thinking=True)
+        await send_scan(self.bot, interaction, images, (self.name.value or "").strip()[:80], self.owner)
+
+
+async def send_scan(bot: BaseBot, interaction: discord.Interaction, images, title: str,
+                    owner: int | None = None) -> None:
+    """Scan the screenshot(s) ``images`` and reply (the interaction is already deferred) with
+    the blueprint, or with what went wrong; either way with a Rescan button. The buttons belong
+    to ``owner`` (default: whoever started this interaction); a rescan keeps the original scanner."""
+    images = _as_list(images)
+    if owner is None:
+        owner = getattr(getattr(interaction, "user", None), "id", None)
+    view = ScanView(bot, images, title, owner=owner)
+    try:
+        result = await scan_attachment(bot.scanner, images, title)
+    except GridNotFound as e:
+        hint = (
+            "Use a zoomed-out screenshot with the whole base visible."
+            if bot.scanner.corner_model is not None
+            else "Right now only the classic green scenery can be read (best in edit mode). "
+            "Other sceneries need the corner model: see training/README.md."
+        )
+        await interaction.followup.send(f"\N{CROSS MARK} Couldn't find the village grid ({e}).\n{hint}\n"
+                                        "**Rescan** with a better screenshot.", view=view)
+        return
+    except ValueError as e:
+        await interaction.followup.send(f"\N{CROSS MARK} {e}", view=view)
+        return
+
+    if not result.layout.buildings:
+        await interaction.followup.send(
+            "\N{CROSS MARK} Found the village but couldn't read any buildings. Without a trained building model "
+            "only walls in Village Edit Mode can be read (see training/README.md).", view=view
+        )
+        return
+    png = await asyncio.to_thread(render_png_bytes, result.layout)
+    text = f"Blueprint: {len(result.layout.buildings)} objects read."
+    if not any(b.type == "town_hall" for b in result.layout.buildings):
+        text += " (No Town Hall found.)"
+    if len(images) > 1:  # how the screenshots went together, and any left out
+        text += "".join(f"\n{n}" for n in result.notes if n.startswith(("Read ", "Screenshot ")))
+    view = ScanView(bot, images, title, result.layout, owner)
+    if bot.builder is not None:
+        text += "\nCheck the blueprint, then **Build it** to rebuild it on the account (allowed users only)."
+    text += ("\nSomething misread? **Rescan** with a clearer screenshot, or add close-ups of the part it got "
+             "wrong (up to 4 screenshots, the first zoomed out).")
+    await interaction.followup.send(text, file=discord.File(io.BytesIO(png), filename="blueprint.png"), view=view)
+
+
+class CancelView(discord.ui.View):
+    """The "Cancel build" button on a build's status message."""
+
+    def __init__(self, bot: BaseBot, svc: BuildService):
+        super().__init__(timeout=None)
+        self.bot, self.svc = bot, svc
+        self.cancelled_by: discord.abc.User | None = None
+
+    @discord.ui.button(label="Cancel build", emoji="\N{OCTAGONAL SIGN}", style=discord.ButtonStyle.danger)
+    async def cancel(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if self.svc not in usable(self.bot, interaction.user):
+            await interaction.response.send_message("Only the account owner can cancel builds.", ephemeral=True)
+            return
+        if not self.svc.cancel():
+            await interaction.response.send_message("That build has already finished.", ephemeral=True)
+            return
+        self.cancelled_by = interaction.user
+        button.disabled, button.label = True, "Cancelling…"
+        await interaction.response.edit_message(view=self)
+        await interaction.followup.send("Stopping after the piece it's placing now.", ephemeral=True)
+
+
+def build_gif(bot) -> dict:
+    """send()/edit() arguments that put BUILD_GIF under the progress message (none if unset)."""
+    src = getattr(bot, "build_gif", None)
+    if not src:
+        return {}
+    embed = discord.Embed(colour=discord.Colour.gold())
+    if src.startswith(("http://", "https://")):
+        embed.set_image(url=src)
+        return {"embed": embed}
+    embed.set_image(url="attachment://building.gif")
+    return {"embed": embed, "file": discord.File(src, filename="building.gif")}
+
+
+# Ends a build's progress message: no Cancel button, no GIF.
+DONE = {"view": None, "embed": None, "attachments": []}
+
+
+def pool(bot) -> BuildPool | None:
+    """The bot's accounts (a bare BuildService counts as a pool of one)."""
+    b = bot.builder
+    return BuildPool([b]) if isinstance(b, BuildService) else b
+
+
+def usable(bot, user: discord.abc.User) -> list[BuildService]:
+    """The accounts ``user`` may build, save and share on, here (in this server, or in DMs).
+
+    Everything for BUILD_USER_IDS, WHITELIST_ADMINS and (in a server) members with a role in
+    BUILD_ROLE_IDS; otherwise whatever their /whitelist grants name: their own, any role they
+    have here, and this server's."""
+    accounts = pool(bot)
+    if accounts is None:
+        return []
+    everyone = list(accounts.services)
+    if user.id in getattr(bot, "build_user_ids", frozenset()) | getattr(bot, "admin_ids", frozenset()):
+        return everyone
+    roles = {r.id for r in getattr(user, "roles", None) or []}  # a Member in a server; a plain User in DMs
+    if roles & getattr(bot, "build_role_ids", frozenset()):
+        return everyone
+    wl = getattr(bot, "whitelist", None)
+    if wl is None:
+        return []
+    names = wl.accounts_for(user.id, roles, getattr(getattr(user, "guild", None), "id", None))
+    return everyone if None in names else [s for s in everyone if s.name in names]
+
+
+def not_yours(svc: BuildService) -> str:
+    return f"You aren't allowed to use account {svc.name or 'main'}."
+
+
+def on_account(svc: BuildService, bot) -> str:
+    """" on account **x**" when the bot has several accounts, else nothing."""
+    p = pool(bot)
+    return f" on account **{discord.utils.escape_markdown(svc.name)}**" if p and p.multi and svc.name else ""
+
+
+async def start_build(bot: BaseBot, interaction: discord.Interaction, layout: Layout, title: str,
+                      resume: Resume | None = None, service: BuildService | None = None) -> bool:
+    """Checks, then starts a build in the background on the first free account (or carries on
+    with ``resume`` on ``service``, the account it ran on). Replies to the interaction either way."""
+    accounts = pool(bot)
+    if accounts is None:
+        await interaction.response.send_message("Building isn't switched on for this bot.", ephemeral=True)
+        return False
+    allowed = usable(bot, interaction.user)
+    if not allowed:
+        await interaction.response.send_message("Only the account owner can start builds.", ephemeral=True)
+        return False
+    if service is not None and service not in allowed:
+        await interaction.response.send_message(not_yours(service), ephemeral=True)
+        return False
+    # Held until run_build finishes, so setup counts as busy too.
+    svc = (service if service.reserve() else None) if service else next((s for s in allowed if s.reserve()), None)
+    if svc is None:
+        await interaction.response.send_message(f"{busy_message(bot, service, allowed)} Try again when it's done.",
+                                                ephemeral=True)
+        return False
+    try:
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        if resume:
+            prepared = await asyncio.to_thread(svc.preflight_resume, resume)
+        else:
+            prepared = await asyncio.to_thread(svc.preflight)
+    except BuildNotReady as e:
+        svc.release()
+        where = f" (account {svc.name})" if accounts.multi and svc.name else ""
+        await interaction.followup.send(f"Can't start yet{where}: {e}", ephemeral=True)
+        return False
+    except BaseException:
+        svc.release()
+        raise
+    left = len(layout.buildings) - (len(resume.done) if resume else 0)
+    if resume:
+        what = (f"having another go at the pieces it missed ({len(resume.done)} already placed)"
+                if resume.finished else f"carrying on after {len(resume.done)} placed")
+    else:
+        what = "starting"
+    cancel = CancelView(bot, svc)
+    try:
+        status = await interaction.channel.send(
+            f"\N{HAMMER} Building **{discord.utils.escape_markdown(title)}**{on_account(svc, bot)} for "
+            f"{interaction.user.mention}: {what} ({left} pieces to go, about {left * 5.5 / 60:.0f} min)",
+            view=cancel, **build_gif(bot),
+        )
+        await interaction.followup.send("Started. Leave the emulator alone until it's finished.", ephemeral=True)
+    except BaseException:
+        svc.release()
+        raise
+    asyncio.create_task(run_build(bot, status, layout, title, prepared, interaction.user, resume, svc, cancel))
+    return True
+
+
+def busy_message(bot: BaseBot, service: BuildService | None = None,
+                 allowed: list[BuildService] | None = None) -> str:
+    """Why a request was turned away: ``service`` (one account) is busy, or all of them are
+    (all of ``allowed``, the ones this person may use, when given)."""
+    accounts = pool(bot)
+    allowed = allowed or accounts.services
+    if service is None and len(allowed) > 1:
+        yours = "" if len(allowed) == len(accounts.services) else " you can use"
+        return f"All {len(allowed)} accounts{yours} are busy (see `/accounts`)."
+    svc = service or allowed[0]
+    p = svc.current
+    named = f" on account {svc.name}" if accounts.multi and svc.name else ""
+    if p is not None and not p.finished:
+        return f"A build is already running{named} ({p.line()})."
+    return (f"The bot is busy with the game{named} right now (getting it ready for a build, or "
+            "saving/sharing).")
+
+
+async def run_build(bot: BaseBot, status: discord.Message, layout: Layout, title: str, prepared,
+                    user: discord.abc.User, resume: Resume | None = None, svc: BuildService | None = None,
+                    cancel: "CancelView | None" = None) -> None:
+    svc = svc or pool(bot).services[0]
+    try:
+        await _run_build(bot, svc, status, layout, title, prepared, user, resume, cancel)
+    finally:
+        svc.release()  # the reservation start_build took
+        if cancel is not None:
+            cancel.stop()
+
+
+async def _run_build(bot: BaseBot, svc: BuildService, status: discord.Message, layout: Layout, title: str,
+                     prepared, user: discord.abc.User, resume: Resume | None = None,
+                     cancel: "CancelView | None" = None) -> None:
+    name = discord.utils.escape_markdown(title) + on_account(svc, bot)
+    again = f"/resume {svc.name}" if pool(bot).multi and svc.name else "/resume"
+
+    async def keep_posting() -> None:
+        shown = ""
+        while True:
+            await asyncio.sleep(20)
+            p = svc.current
+            if p is None or p.finished or svc.cancelling:
+                continue
+            line = p.line()
+            if line != shown:
+                shown = line
+                try:
+                    await status.edit(content=f"\N{HAMMER} Building **{name}** for {user.mention}: {line}")
+                except discord.HTTPException:
+                    pass
+
+    ticker = asyncio.create_task(keep_posting())
+    try:
+        outcome = await asyncio.to_thread(svc.build, layout, None, prepared, resume)
+    except BuildCancelled:
+        p = svc.current
+        got = f" after {p.done} of {p.total} pieces" if p is not None and p.total else ""
+        by = f" by {cancel.cancelled_by.mention}" if cancel is not None and cancel.cancelled_by else ""
+        await status.edit(**DONE, content=(
+            f"\N{OCTAGONAL SIGN} Build of **{name}** cancelled{by}{got}. Nothing was saved: what's placed stays "
+            f"in the layout until the next build clears it. `{again}` carries on from where it stopped."))
+        return
+    except RuntimeError as e:
+        await status.edit(content=f"Build of **{name}** didn't start: {e}", **DONE)
+        return
+    except Exception as e:  # noqa: BLE001 - report anything to the channel
+        log.exception("build failed")
+        await status.edit(**DONE, content=f"Build of **{name}** stopped: {e}. Sort that out in the game, then use "
+                                             f"`{again}` to carry on from where it got to.")
+        return
+    finally:
+        ticker.cancel()
+    await status.edit(**DONE,
+                      content=f"\N{WHITE HEAVY CHECK MARK} Built **{name}** in {outcome.minutes:.0f} min. Details below.")
+    summary = outcome.summary
+    files = [discord.File(io.BytesIO(outcome.overlay_png), filename="result_with_targets.png"),
+             discord.File(io.BytesIO(outcome.final_png), filename="result.png")]
+    if len(summary) > 1800:
+        files.append(discord.File(io.BytesIO(summary.encode()), filename="summary.txt"))
+        summary = summary[:1700] + "\n(full list in summary.txt)"
+    summary += "\nCheck it in the game, then **Save & share** to save slot 3 and post its link."
+    await status.channel.send(f"{user.mention}\n{summary}", files=files, view=SaveShareView(bot, svc))
+
+
+class SaveShareView(discord.ui.View):
+    """The "Save & share" button under a finished build: saves the layout (on the account that
+    built it) and posts its link."""
+
+    def __init__(self, bot: BaseBot, svc: BuildService | None = None):
+        super().__init__(timeout=6 * 3600)
+        self.bot, self.svc = bot, svc
+
+    @discord.ui.button(label="Save & share", emoji="\N{LINK SYMBOL}", style=discord.ButtonStyle.success)
+    async def save_share(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if await share_layout(self.bot, interaction, save=True, service=self.svc):
+            button.disabled = True
+            button.label = "Saved"
+            try:
+                await interaction.message.edit(view=self)
+            except discord.HTTPException:
+                pass
+
+
+async def share_layout(bot: BaseBot, interaction: discord.Interaction, save: bool,
+                       service: BuildService | None = None) -> bool:
+    """Save (optionally) and share slot 3 on ``service``'s account (default: the account with
+    the newest build)."""
+    accounts = pool(bot)
+    allowed = usable(bot, interaction.user)
+    if not allowed:
+        await interaction.response.send_message("Only the account owner can save and share layouts.", ephemeral=True)
+        return False
+    if service is not None and service not in allowed:
+        await interaction.response.send_message(not_yours(service), ephemeral=True)
+        return False
+    svc = service or BuildPool(allowed).last_built()
+    if not svc.reserve():
+        await interaction.response.send_message(f"{busy_message(bot, svc)} Try again when it's done.", ephemeral=True)
+        return False
+    try:
+        await interaction.response.defer(thinking=True)
+        link = await asyncio.to_thread(svc.share, save)
+    except (BuildNotReady, RuntimeError) as e:
+        await interaction.followup.send(f"Can't {'save and ' if save else ''}share yet{on_account(svc, bot)}: {e}")
+        return False
+    finally:
+        svc.release()
+    done = "Saved. " if save else ""
+    where = f"account {svc.name}, slot {svc.SHARE_SLOT}" if accounts.multi and svc.name else f"slot {svc.SHARE_SLOT}"
+    await interaction.followup.send(f"\N{LINK SYMBOL} {done}Layout link ({where}): {link}")
+    return True
+
+
+def accounts_text(bot: BaseBot) -> str:
+    """One line per account: its name and what it's doing."""
+    lines = []
+    for s in pool(bot).services:
+        p = s.current
+        if p is not None and not p.finished:
+            state = f"building: {p.line()}"
+        elif s.busy:
+            state = "busy (setting up, saving or sharing)"
+        else:
+            state = "free"
+        lines.append(f"\N{BULLET} **{discord.utils.escape_markdown(s.name or 'main')}**: {state}")
+    return "\n".join(lines)
+
+
+def help_embed(bot: BaseBot, user: discord.abc.User) -> discord.Embed:
+    """What /help and /info show: what the bot does, and how to use each command."""
+    e = discord.Embed(
+        title="Base Bot",
+        colour=discord.Colour.gold(),
+        description=(
+            "Turns a Clash of Clans base screenshot or replay recording into a **blueprint**: a picture "
+            "of the layout (the **layout.json** button gives you the list of every building and wall)."
+            + (" It can also **build** that layout on the account linked to the bot, then save it and "
+               "post a share link so anyone can copy it." if bot.builder is not None else "")
+        ),
+    )
+    e.add_field(name="/scan `image` `[title]` `[image2–4]`", inline=False, value=(
+        "Send a screenshot (PNG, JPG, WEBP) or a short screen recording (MP4, MOV, WEBM, up to 50 MB) of a "
+        "base. You get the blueprint image back.\n"
+        "**Tips:** zoom all the way out so the whole base is on screen; for a replay, the first few "
+        "seconds before troops are deployed are enough. Up to 3 more screenshots of the same base "
+        "(`image2`–`image4`), e.g. zoomed-in close-ups of parts hidden behind tall buildings, fill in what "
+        "the first one missed. Check the blueprint: a missed or misread "
+        "building can be fixed by editing the `layout.json` (button under the blueprint), or press **Rescan** to scan again (the same files, "
+        "or upload clearer ones). Only whoever ran the scan (or an admin) can press its buttons."
+    ))
+    if bot.builder is None:
+        e.set_footer(text="Building on an account isn't switched on for this bot.")
+        return e
+    e.add_field(name="Build it (button under a /scan) · /build `layout` `[title]`", inline=False, value=(
+        "Builds the layout in the game on the bot's account, in spare **layout slot 3**. The bot opens "
+        "the Layout Editor, clears slot 3 and places everything piece by piece, then fills any spare "
+        "space with traps and leftovers. A full base takes about 30–60 min; progress is posted as it goes. "
+        "**Cancel build** on the progress message stops it after the current piece (nothing is saved).\n"
+        "`/build` does the same from a `layout.json` (e.g. one you corrected by hand)."
+    ))
+    e.add_field(name="Save & share (button under a finished build) · /share", inline=False, value=(
+        "**Save & share** saves slot 3 and posts its share link (the game only allows this once nothing "
+        "is left in the tray). `/share` posts slot 3's link without saving; it opens the Layout Editor "
+        "itself from wherever the game is (but won't close an open edit mode, so unsaved work isn't lost)."
+    ))
+    e.add_field(name="/resume", inline=False, value=(
+        "Carries on with the last build if it stopped part way or left pieces unplaced. Disconnects "
+        "(\"Anyone there?\") are reloaded and resumed automatically."
+    ))
+    accounts = pool(bot)
+    if accounts.multi:
+        e.add_field(name=f"Accounts ({len(accounts.services)}) · /accounts", inline=False, value=(
+            "The bot builds on several game accounts at once. A new build goes to the first free account; "
+            "**Save & share** saves on the account that built it. `/share` and `/resume` take an optional "
+            "account name (default: the newest build). `/accounts` shows what each one is doing."
+        ))
+        one_job = "• One job per account: when every account is busy, new builds are turned away; "
+    else:
+        one_job = "• One job at a time: while a build, save or share is running, other requests are turned away; "
+    e.add_field(name="Good to know", inline=False, value=(
+        one_job + "try again when it's done.\n"
+        "• Leave the emulator alone during a build.\n"
+        "• The bot only ever builds in and saves slot 3; your active base isn't touched.\n"
+        "• Check the result in the game before pressing Save & share: pieces that couldn't be placed "
+        "are listed in the build summary."
+    ))
+    e.set_footer(text="You can start builds." if bot.may_build(user)
+                 else "Building, saving and sharing are limited to the account owner.")
+    return e
+
+
+def _register_commands(bot: BaseBot) -> None:
+    async def show_help(interaction: discord.Interaction):
+        await interaction.response.send_message(embed=help_embed(bot, interaction.user), ephemeral=True)
+
+    bot.tree.command(name="help", description="What this bot does and how to use it")(show_help)
+    bot.tree.command(name="info", description="What this bot does and how to use it")(show_help)
+
+    @bot.tree.command(name="scan", description="Turn a base screenshot or replay recording into a blueprint")
+    @app_commands.describe(
+        image="Screenshot of the base (zoomed out, whole base visible) or a replay recording's first seconds",
+        title="Optional title for the blueprint, e.g. the player's name and tag",
+        image2="Optional: another screenshot of the same base, e.g. a close-up of a part that's hard to see",
+        image3="Optional: another screenshot of the same base",
+        image4="Optional: another screenshot of the same base",
+    )
+    async def scan(interaction: discord.Interaction, image: discord.Attachment, title: str = "",
+                   image2: discord.Attachment | None = None, image3: discord.Attachment | None = None,
+                   image4: discord.Attachment | None = None):
+        if not bot.may_scan(interaction.user):
+            await interaction.response.send_message("You aren't on the whitelist for /scan.", ephemeral=True)
+            return
+        await interaction.response.defer(thinking=True)
+        images = [a for a in (image, image2, image3, image4) if a is not None]
+        await send_scan(bot, interaction, images, title.strip()[:80])
+
+    @bot.tree.command(name="build", description="Build a layout.json on the account attached to the bot")
+    @app_commands.describe(layout="A layout.json from /scan (edit it first if something was misread)",
+                           title="Optional name for the build")
+    async def build(interaction: discord.Interaction, layout: discord.Attachment, title: str = ""):
+        try:
+            parsed = Layout.from_dict(json.loads(await layout.read()))
+        except (ValueError, KeyError, TypeError) as e:
+            await interaction.response.send_message(f"That isn't a layout.json from /scan ({e}).", ephemeral=True)
+            return
+        if not parsed.buildings:
+            await interaction.response.send_message("That layout has no buildings.", ephemeral=True)
+            return
+        await start_build(bot, interaction, parsed, title.strip()[:80] or parsed.title or Path(layout.filename).stem)
+
+
+    async def account_names(interaction: discord.Interaction, current: str) -> list[app_commands.Choice[str]]:
+        names = [s.name for s in usable(bot, interaction.user) if s.name]
+        return [app_commands.Choice(name=n, value=n) for n in names if current.lower() in n.lower()][:25]
+
+    @bot.tree.command(name="resume", description="Carry on with the last build (if it stopped part way or left pieces unbuilt)")
+    @app_commands.describe(account="Which game account (default: the newest stopped build)")
+    @app_commands.autocomplete(account=account_names)
+    async def resume(interaction: discord.Interaction, account: str = ""):
+        await resume_build(bot, interaction, account.strip())
+
+    @bot.tree.command(name="share", description="Post the share link of the built layout (slot 3)")
+    @app_commands.describe(account="Which game account (default: the one with the newest build)")
+    @app_commands.autocomplete(account=account_names)
+    async def share(interaction: discord.Interaction, account: str = ""):
+        svc = await pick_account(bot, interaction, account.strip())
+        if svc is not False:
+            await share_layout(bot, interaction, save=False, service=svc)
+
+    @bot.tree.command(name="accounts", description="The game accounts the bot builds on, and what each is doing")
+    async def accounts(interaction: discord.Interaction):
+        if bot.builder is None:
+            await interaction.response.send_message("Building isn't switched on for this bot.", ephemeral=True)
+            return
+        await interaction.response.send_message(accounts_text(bot), ephemeral=True)
+
+    _register_whitelist(bot)
+
+
+def _server_label(bot, guild_id: int) -> str:
+    g = bot.get_guild(guild_id) if hasattr(bot, "get_guild") else None
+    return f"server **{discord.utils.escape_markdown(g.name)}** (`{guild_id}`)" if g else f"server `{guild_id}`"
+
+
+def _grant_label(bot, g: Grant) -> str:
+    if g.kind == "member":
+        return f"<@{g.id}>"
+    if g.kind == "role":
+        return f"<@&{g.id}>" + (f" in {_server_label(bot, g.guild)}" if g.guild else "")
+    return _server_label(bot, g.id)
+
+
+async def whitelist_change(bot: BaseBot, interaction: discord.Interaction, add: bool,
+                           member: discord.abc.User | None = None, role: discord.Role | None = None,
+                           server: str = "", account: str = "") -> str:
+    """Add or remove one grant (``/whitelist add|remove``); returns the reply."""
+    if not bot.is_admin(interaction.user):
+        return "Only whitelist admins can change the whitelist."
+    accounts = pool(bot)
+    if accounts is None:
+        return "Building isn't switched on for this bot."
+    server = server.strip()
+    if sum(bool(x) for x in (member, role, server)) != 1:
+        return "Pick exactly one of `member`, `role` or `server`."
+    if member is not None:
+        grant = Grant("member", member.id)
+    elif role is not None:
+        grant = Grant("role", role.id, guild=getattr(getattr(role, "guild", None), "id", None))
+    elif server.lower() == "this":
+        if interaction.guild_id is None:
+            return "`this` only works in a server: give the server's ID instead."
+        grant = Grant("server", interaction.guild_id)
+    elif server.isdigit():
+        grant = Grant("server", int(server))
+    else:
+        return f"{server!r} isn't a server ID (or `this`)."
+    account = account.strip() or None
+    if account is not None and accounts.multi:
+        if accounts.get(account) is None:
+            names = ", ".join(s.name for s in accounts.services if s.name)
+            return f"No account called {account!r}. Accounts: {names}."
+    else:
+        account = None  # one account: there's nothing to choose
+    grant = Grant(grant.kind, grant.id, account, grant.guild)
+    who = _grant_label(bot, grant)
+    where = f"account **{account}**" if account else ("any account" if accounts.multi else "the bot's account")
+    if add:
+        if not bot.whitelist.add(grant):
+            return f"{who} can already build on {where}."
+        everyone = " Everyone in it" if grant.kind == "server" else ""
+        return f"\N{WHITE HEAVY CHECK MARK} {who} added.{everyone or ' They'} can now build on {where}."
+    gone = bot.whitelist.remove(grant.kind, grant.id, account)
+    if not gone:
+        return f"{who} wasn't on the whitelist{f' for account {account}' if account else ''}."
+    return f"\N{WASTEBASKET} Removed {who} ({gone} grant{'s' if gone != 1 else ''})."
+
+
+def whitelist_text(bot: BaseBot) -> str:
+    """What ``/whitelist list`` shows: who's allowed by .env, then the grants."""
+    multi = (p := pool(bot)) is not None and p.multi
+    env = ([f"<@{i}> (admin)" for i in sorted(bot.admin_ids)]
+           + [f"<@{i}>" for i in sorted(bot.build_user_ids - bot.admin_ids)]
+           + [f"<@&{i}>" for i in sorted(bot.build_role_ids)])
+    lines = ["**Set in .env** (every account): " + (", ".join(env) or "nobody")]
+    if not bot.whitelist.grants:
+        lines.append("**Whitelist:** empty. Add someone with `/whitelist add`.")
+    else:
+        lines.append("**Whitelist:**")
+        for g in sorted(bot.whitelist.grants, key=lambda g: (g.kind, g.id, g.account or "")):
+            on = f" \N{RIGHTWARDS ARROW} {g.account or 'any account'}" if multi else ""
+            lines.append(f"\N{BULLET} {g.kind}: {_grant_label(bot, g)}{on}")
+    text = "\n".join(lines)
+    return text if len(text) <= 1900 else text[:1880] + "\n…"
+
+
+def _register_whitelist(bot: BaseBot) -> None:
+    group = app_commands.Group(name="whitelist", description="Choose which servers, members and roles may build "
+                                                             "(whitelist admins only)")
+
+    async def server_choices(interaction: discord.Interaction, current: str) -> list[app_commands.Choice[str]]:
+        if not bot.is_admin(interaction.user):
+            return []
+        out = [app_commands.Choice(name="This server", value="this")] if interaction.guild_id else []
+        out += [app_commands.Choice(name=g.name[:100], value=str(g.id)) for g in bot.guilds]
+        return [c for c in out if current.lower() in c.name.lower() or current in c.value][:25]
+
+    async def account_choices(interaction: discord.Interaction, current: str) -> list[app_commands.Choice[str]]:
+        names = [s.name for s in pool(bot).services if s.name] if bot.builder else []
+        return [app_commands.Choice(name=n, value=n) for n in names if current.lower() in n.lower()][:25]
+
+    described = app_commands.describe(
+        member="A member (counts in every server)", role="A role (counts in its own server)",
+        server="A server: `this`, or pick one the bot is in, or paste its ID (everyone in it)",
+        account="Which game account (leave empty for any)")
+    choices = app_commands.autocomplete(server=server_choices, account=account_choices)
+
+    @group.command(name="add", description="Let a member, role or server build")
+    @described
+    @choices
+    async def add(interaction: discord.Interaction, member: discord.User | None = None,
+                  role: discord.Role | None = None, server: str = "", account: str = ""):
+        text = await whitelist_change(bot, interaction, True, member, role, server, account)
+        await interaction.response.send_message(text, ephemeral=True)
+
+    @group.command(name="remove", description="Stop a member, role or server building")
+    @described
+    @choices
+    async def remove(interaction: discord.Interaction, member: discord.User | None = None,
+                     role: discord.Role | None = None, server: str = "", account: str = ""):
+        text = await whitelist_change(bot, interaction, False, member, role, server, account)
+        await interaction.response.send_message(text, ephemeral=True)
+
+    @group.command(name="list", description="Who may build, and on which accounts")
+    async def list_(interaction: discord.Interaction):
+        if not bot.is_admin(interaction.user):
+            await interaction.response.send_message("Only whitelist admins can see the whitelist.", ephemeral=True)
+            return
+        await interaction.response.send_message(whitelist_text(bot), ephemeral=True)
+
+    bot.tree.add_command(group)
+
+
+async def pick_account(bot: BaseBot, interaction: discord.Interaction, name: str):
+    """The account called ``name`` (None when no name was given), or False after replying that
+    there's no such account."""
+    if not name or bot.builder is None:
+        return None
+    svc = pool(bot).get(name)
+    if svc is None:
+        names = ", ".join(s.name for s in pool(bot).services if s.name) or "none"
+        await interaction.response.send_message(f"No account called {name!r}. Accounts: {names}.", ephemeral=True)
+        return False
+    if bot.may_build(interaction.user) and svc not in usable(bot, interaction.user):
+        await interaction.response.send_message(not_yours(svc), ephemeral=True)
+        return False
+    return svc
+
+
+async def resume_build(bot: BaseBot, interaction: discord.Interaction, account: str = "") -> bool:
+    svc = await pick_account(bot, interaction, account)
+    if svc is False:
+        return False
+    allowed = usable(bot, interaction.user)
+    mine = BuildPool(allowed) if allowed else None  # only the accounts this person may use
+    if svc is not None:
+        found = (svc, r) if (r := svc.last_stopped()) is not None else None
+    else:
+        found = mine.last_stopped() if mine else None
+    if found is None:
+        if mine is None or (svc or mine).busy:
+            return await start_build(bot, interaction, Layout(), "", service=svc)  # says why it can't build
+        await interaction.response.send_message("Nothing to carry on with: the last build finished and placed everything it could.", ephemeral=True)
+        return False
+    svc, stopped = found
+    title = stopped.layout.title or f"build {stopped.run_dir.name}"
+    return await start_build(bot, interaction, stopped.layout, title, resume=stopped, service=svc)
+
+
+def main() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    cfg = load_config()
+    if not cfg.discord_token:
+        raise SystemExit("Set DISCORD_TOKEN in .env (see .env.example)")
+    discord.VoiceClient.warn_nacl = False  # no voice features; silence PyNaCl/davey warnings
+    discord.VoiceClient.warn_dave = False
+    scanner = Scanner.default(cfg.detector_model, cfg.corner_model)
+    builder = None
+    whitelist = Whitelist()
+    if cfg.build_user_ids or cfg.build_role_ids or cfg.whitelist_admins or whitelist.grants:
+        accounts = cfg.build_accounts or ((("", cfg.adb_serial),) if cfg.adb_serial else ())
+        builder = BuildPool.from_accounts(accounts, adb=cfg.adb_path)
+        import threading
+        threading.Thread(target=builder.install_helpers, args=(log.info,), daemon=True).start()
+        if builder.multi:
+            builder.adopt_reference()
+            log.info("building on %d accounts: %s", len(builder.services),
+                     ", ".join(f"{n} ({s})" for n, s in accounts))
+            from .device import mumu_instances
+            if running := mumu_instances():
+                log.info("running MuMu instances: %s",
+                         ", ".join(f"mumu:{i} = {a}" for i, a in sorted(running.items())))
+        log.info("auto-building on for %d user(s), %d role(s), %d whitelist admin(s) and %d whitelist grant(s)",
+                 len(cfg.build_user_ids), len(cfg.build_role_ids), len(cfg.whitelist_admins), len(whitelist.grants))
+    bot = BaseBot(scanner, cfg.dev_guild_id, builder, cfg.build_user_ids, cfg.build_role_ids,
+                  cfg.whitelist_admins, whitelist, cfg.allowed_channel_ids)
+    bot.build_gif = cfg.build_gif
+    if cfg.build_gif and not cfg.build_gif.startswith(("http://", "https://")) and not Path(cfg.build_gif).is_file():
+        log.warning("BUILD_GIF %s isn't a link or an existing file; builds will show no GIF", cfg.build_gif)
+        bot.build_gif = None
+    bot.run(cfg.discord_token, log_handler=None)
+
+
+if __name__ == "__main__":
+    main()

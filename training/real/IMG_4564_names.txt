@@ -1,0 +1,102 @@
+# Fix any wrong name (see training/classes.txt). Write skip for a box that isn't a
+# building or duplicates another. Low numbers = top of the screen. Number after # is the model's confidence.
+# Buildings with no box at all: add a line at the end like  missing builders_hut near 110
+1 barracks  # 0.40
+2 army_camp  # 0.55
+3 elixir_collector
+4 spell_factory  # 0.34
+5 elixir_collector  # 0.76
+6 wizard_tower  # 0.77
+7 elixir_collector  # 0.74
+8 dark_spell_factory
+9 hero_hall  # 0.94
+10 pet_house  # 0.16
+11 air_defense
+12 multi_mortar  # 0.95
+13 multi_archer_tower  # 0.88
+14 
+15 gold_storage
+16 elixir_collector
+17 monolith  # 0.78
+18 elixir_storage  # 0.89
+19 air_defense
+20 elixir_collector
+21 builders_hut  # 0.51
+22 x_bow  # 0.42
+23 blacksmith  # 0.86
+24 
+25 firespitter  # 0.53
+26 super_wizard_tower  # 0.89
+27 elixir_collector
+28 workshop
+29 spell_tower  # 0.68
+30 elixir_storage  # 0.96
+31 air_defense  # 0.79
+32 elixir_collector
+33 gold_storage
+34 x_bow
+35 dark_barracks  # 0.94
+36 clan_castle
+37 spiky_tower
+38 mortar  # 0.78
+39 builders_hut
+40 super_wizard_tower  # 0.74
+41 wizard_tower  # 0.66
+42 firecracker_tower
+43 town_hall
+44 squad_barracks  # 0.38
+45 inferno_tower  # 0.67
+46 army_camp  # 0.73
+47 army_camp  # 0.40
+48 ricochet_cannon
+49 builders_hut  # 0.40
+50 dark_elixir_storage  # 0.89
+51 spell_tower  # 0.92
+52 x_bow
+53 hero_banner  # 0.80
+54 helper_hut  # 0.47
+55 gold_mine
+56 firecracker_tower  # 0.68
+57 firespitter
+58 guardian_shrine
+59 elixir_storage  # 0.47
+60 gold_storage
+61 hero_banner  # 0.87
+62 
+63 dark_elixir_drill  # 0.33
+64 
+65 bomb_tower
+66 seasonal_defense  # 0.26
+67 air_defense  # 0.52
+68 hero_banner  # 0.72
+69 dark_elixir_drill  # 0.46
+70 x_bow
+71 spiky_tower
+72 hero_banner  # 0.89
+73 mortar  # 0.30
+74 multi_archer_tower  # 0.55
+75 
+76 dark_elixir_drill  # 0.87
+77 bomb_tower  # 0.16
+78 ricochet_cannon  # 0.24
+79 gold_storage
+80 gold_mine  # 0.20
+81 gold_mine
+82 elixir_storage  # 0.62
+83 multi_mortar  # 0.71
+84 gold_mine  # 0.16
+85 gold_mine
+86 gold_mine
+87 laboratory  # drawn by hand
+88 multi_gear_tower  # drawn by hand
+89 revenge_tower  # drawn by hand
+90 builders_hut  # drawn by hand
+91 builders_hut  # drawn by hand
+92 air_sweeper  # drawn by hand
+93 air_sweeper  # drawn by hand
+94 gold_mine  # drawn by hand
+95 bobs_hut  # drawn by hand
+96 army_camp  # drawn by hand
+97 air_defense  # drawn by hand
+98 inferno_tower  # drawn by hand
+99 ricochet_cannon  # drawn by hand

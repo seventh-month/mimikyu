@@ -1,0 +1,7 @@
+path: C:/Users/ottob/Documents/Programming/personal_work/base_bot/training/corners/dataset
+train: images/train
+val: images/train
+kpt_shape: [4, 3]
+flip_idx: [0, 3, 2, 1]
+names:
+  0: village

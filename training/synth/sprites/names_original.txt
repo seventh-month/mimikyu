@@ -1,0 +1,73 @@
+1 inferno_tower (single)
+2 inferno_tower (multi)
+3 x_bow (ground_and_air)
+4 elixir_collector
+5 bomb_tower
+6 x_bow (ground)
+7 spell_tower
+8 bobs_hut
+9 elixir_storage
+10 spell_tower
+11 builders_hut
+12 gold_mine
+13 
+14 hero_banner (king)
+15 laboratory
+16 air_defense
+17 gold_storage
+18 
+19 hero_banner (queen)
+20 hidden_tesla
+21 barracks
+22 spell_factory
+23 
+24 air_defense
+25 air_sweeper
+26 multi_archer_tower
+27 dark_barracks
+28 
+29 army_camp
+30 firespitter
+31 ricochet_cannon
+32 blacksmith
+33 
+34 
+35 clan_castle
+36 helper_hut
+37 super_wizard_tower
+38 pet_house
+39 
+40 dark_elixir_storage
+41 seasonal_defense
+42 dark_spell_factory
+43 
+44 dark_elixir_drill
+45 squad_barracks
+46 
+47 
+48 hero_hall
+49 town_hall
+50 
+51 
+52 
+53 
+54 
+55 
+56 
+57
+58
+59
+60 builders_hut
+61
+62 x_bow (ground_and_air)
+63
+64 air_defense
+65 ricochet_cannon
+66 
+67 
+68 
+69 
+70 
+71 
+72 
+73 

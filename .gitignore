@@ -1,0 +1,58 @@
+# --- Secrets -----------------------------------------------------------------
+.env
+.env.*
+!.env.example
+
+# --- Python ------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Virtual environments
+.venv/
+.venv-train/
+venv/
+
+# --- Local tools (adb, emulator helpers, etc.) --------------------------------
+tools/
+
+# --- Generated output --------------------------------------------------------
+# Scan results, build debug frames, screenshots (regenerated on every run)
+out/
+
+# --- Training artifacts (too big for GitHub; rebuilt by the training scripts) --
+# Generated YOLO datasets
+training/dataset/
+training/corners/dataset/
+# Raw screenshots
+training/shots/
+# Training runs and logs (old weights included)
+training/runs/
+training/corners/runs/
+training/*.log
+# Model weights anywhere (share the ones you need via a GitHub Release)
+*.pt
+*.onnx
+
+# Runtime state written by the bot
+data/bases.db
+data/whitelist.json
+
+# --- Android share-catcher build output ---------------------------------------
+android/sharecatcher/build/
+android/sharecatcher/*.idsig
+android/**/.gradle/
+android/**/local.properties
+
+# --- Editors / OS ------------------------------------------------------------
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini

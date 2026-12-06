@@ -1,0 +1,104 @@
+# Fix any wrong name (see training/classes.txt). Write skip for a box that isn't a
+# building or duplicates another. Low numbers = top of the screen. Number after # is the model's confidence.
+# Buildings with no box at all: add a line at the end like  missing builders_hut near 110
+1 army_camp  # 0.43
+2 army_camp  # 0.61
+3 
+4 gold_mine  # 0.72
+5 gold_mine  # 0.31
+6 gold_storage  # 0.77
+7 gold_mine  # 0.65
+8 mortar  # 0.87
+9 elixir_storage  # 0.96
+10 hero_banner
+11 multi_archer_tower  # 0.96
+12 wizard_tower  # 0.91
+13 squad_barracks  # 0.91
+14 inferno_tower  # 0.91
+15 gold_mine  # 0.86
+16 bomb_tower  # 0.91
+17 air_sweeper  # 0.76
+18 x_bow  # 0.95
+19 builders_hut  # 0.93
+20 spell_tower  # 0.92
+21 gold_mine  # 0.60
+22 x_bow  # 0.88
+23 gold_mine  # 0.90
+24 spiky_tower  # 0.90
+25 builders_hut  # 0.95
+26 air_defense  # 0.93
+27 air_defense  # 0.96
+28 mortar  # 0.95
+29 firecracker_tower  # 0.95
+30 firespitter  # 0.98
+31 ricochet_cannon  # 0.90
+32 elixir_storage  # 0.98
+33 blacksmith  # 0.78
+34 gold_storage  # 0.94
+35 builders_hut  # 0.86
+36 multi_gear_tower  # 0.95
+37 dark_spell_factory  # 0.94
+38 multi_archer_tower  # 0.92
+39 gold_mine  # 0.56
+40 hero_hall  # 0.93
+41 super_wizard_tower  # 0.90
+42 dark_elixir_drill  # 0.47
+43 
+44 hero_banner  # 0.75
+45 spell_factory  # 0.96
+46 revenge_tower  # 0.93
+47 inferno_tower  # 0.91
+48 town_hall  # 0.85
+49 seasonal_defense  # 0.97
+50 
+51 clan_castle  # 0.96
+52 hero_banner  # 0.63
+53 barracks  # 0.98
+54 pet_house  # 0.25
+55 super_wizard_tower  # 0.89
+56 monolith  # 0.95
+57 elixir_collector  # 0.63
+58 ricochet_cannon  # 0.76
+59 dark_elixir_storage  # 0.96
+60 helper_hut  # 0.98
+61 bobs_hut  # 0.75
+62 firecracker_tower  # 0.92
+63 gold_storage  # 0.88
+64 elixir_storage  # 0.97
+65 firespitter  # 0.84
+66 laboratory  # 0.96
+67 ricochet_cannon  # 0.80
+68 air_defense  # 0.92
+69 air_defense  # 0.96
+70 spiky_tower  # 0.89
+71 mortar  # 0.95
+72 builders_hut  # 0.94
+73 elixir_collector  # 0.47
+74 dark_barracks  # 0.91
+75 builders_hut  # 0.95
+76 spell_tower  # 0.94
+77 
+78 x_bow  # 0.88
+79 giga_bomb  # 0.48
+80 air_sweeper
+81 x_bow  # 0.92
+82 bomb_tower  # 0.84
+83 elixir_collector  # 0.33
+84 inferno_tower  # 0.80
+85 guardian_shrine  # 0.94
+86 multi_archer_tower  # 0.76
+87 wizard_tower  # 0.95
+88 hero_banner  # 0.57
+89 elixir_storage  # 0.97
+90 multi_mortar  # 0.95
+91 elixir_collector  # 0.58
+92 gold_storage  # 0.89
+93 dark_elixir_drill  # 0.40
+94 elixir_collector  # 0.55
+95 elixir_collector  # 0.62
+96 elixir_collector  # 0.67
+97 army_camp  # 0.34
+98 army_camp  # 0.47
+99 air_defense  # drawn by hand
+100 dark_elixir_drill  # drawn by hand
+101 workshop  # drawn by hand

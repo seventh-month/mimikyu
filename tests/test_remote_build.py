@@ -1,0 +1,538 @@
+"""The bot-side build service, run against the simulated layout editor."""
+
+import asyncio
+import json
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from basebot.layout import Building, Layout
+from basebot.remote_build import BuildNotReady, BuildService
+from basebot.tray import IconLibrary, find_tray
+
+from test_autobuild import LABELS, FakeEditor, make_library  # noqa: F401  (fixtures below)
+from test_autobuild import blank_editor, edit_mode, grid  # noqa: F401
+
+
+def test_builds_and_summarises(tmp_path, edit_mode, grid, blank_editor):
+    blank, tray = blank_editor
+    lib = make_library(tmp_path / "icons", edit_mode, LABELS)
+    editor = FakeEditor(blank, grid, tray, {i: LABELS.get(i, "unknown") for i in range(len(tray.cards))},
+                        drop=(-1.4, -0.9))
+    layout = Layout(buildings=[Building("x_bow", 14, 12), Building("wall", 10, 30), Building("cannon", 30, 30)])
+    service = BuildService(icons_dir=tmp_path / "icons", out_root=tmp_path / "builds", device_factory=lambda: editor, fill=False)
+    lines = []
+    outcome = service.build(layout, on_line=lines.append, prepared=(editor, lib, grid, blank))
+    assert not service.busy
+    assert service.current.finished and service.current.placed == 2
+    assert "2 of 3 on target" in outcome.summary
+    assert "Cannon at (30, 30)" in outcome.summary  # no labelled icon: left by hand
+    assert "no Town Hall" in outcome.summary and "Save" in outcome.summary
+    for name in ("layout.json", "build.log", "report.json", "final.png", "final_overlay.png", "summary.txt"):
+        assert (outcome.out_dir / name).exists(), name
+    assert outcome.final_png[:4] == b"\x89PNG"
+
+
+def test_preflight_explains_what_to_fix(tmp_path, edit_mode):
+    class Screen:
+        def __init__(self, frame):
+            self.frame = frame
+
+        def screenshot(self):
+            return self.frame
+
+    (tmp_path / "icons").mkdir()
+    service = BuildService(icons_dir=tmp_path / "icons", device_factory=lambda: Screen(edit_mode))
+    with pytest.raises(BuildNotReady, match="labelled"):
+        service.preflight()
+    make_library(tmp_path / "icons", edit_mode, LABELS)
+    blank = np.zeros_like(edit_mode)
+    service.device_factory = lambda: Screen(blank)
+    with pytest.raises(BuildNotReady, match="tray"):
+        service.preflight()
+
+
+def test_only_allowed_users_can_build(tmp_path):
+    from basebot.bot import BaseBot, start_build
+
+    sent = []
+
+    class Response:
+        async def send_message(self, text, ephemeral=False):
+            sent.append((text, ephemeral))
+
+    bot = SimpleNamespace(builder=BuildService(out_root=tmp_path), build_user_ids=frozenset({42}))
+    bot.may_build = lambda user: BaseBot.may_build(bot, user)
+    stranger = SimpleNamespace(user=SimpleNamespace(id=7), response=Response())
+    assert asyncio.run(start_build(bot, stranger, Layout(), "x")) is False
+    assert sent == [("Only the account owner can start builds.", True)]
+
+
+class HangingEditor(FakeEditor):
+    """Stops showing the tray once ``hang_after`` buildings are down, until ``hung`` is cleared."""
+
+    def __init__(self, *args, hang_after=2, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.hang_after, self.hung, self.shots = hang_after, False, 0
+
+    def screenshot(self):
+        out = super().screenshot()
+        if self.hang_after and len(self.placed) >= self.hang_after:
+            self.shots += 1  # the drop's own check still sees the game, then it hangs
+            if self.shots > 1:
+                self.hung, self.hang_after = True, 0
+        return np.zeros_like(out) if self.hung else out
+
+
+def test_resumes_a_stopped_build(tmp_path, edit_mode, grid, blank_editor):
+    blank, tray = blank_editor
+    lib = make_library(tmp_path / "icons", edit_mode, LABELS)
+    editor = HangingEditor(blank, grid, tray, {i: LABELS.get(i, "unknown") for i in range(len(tray.cards))},
+                           drop={1: (-1.4, -0.9), 0: (-1.4, -1.45)}, hang_after=2)
+    layout = Layout(buildings=[Building("town_hall", 20, 20), Building("x_bow", 14, 12),
+                               Building("x_bow", 28, 16), Building("wall", 10, 30), Building("wall", 11, 30)])
+    service = BuildService(icons_dir=tmp_path / "icons", out_root=tmp_path / "builds", device_factory=lambda: editor, fill=False)
+    assert service.last_stopped() is None
+    with pytest.raises(Exception):
+        service.build(layout, prepared=(editor, lib, grid, blank))
+    stopped = service.last_stopped()
+    assert stopped is not None and len(stopped.done) == 2 and len(stopped.layout.buildings) == 5
+
+    editor.hung = False  # sorted out in the game
+    outcome = service.build(stopped.layout, resume=stopped)
+    assert sorted(tuple(b) for b in editor.placed) == sorted((b.type, b.x, b.y) for b in layout.buildings)
+    assert len(outcome.report.steps) == 3
+    assert service.last_stopped() is None  # finished, and the stopped run is marked resumed
+    log = (outcome.out_dir / "build.log").read_text(encoding="utf-8")
+    assert log.count(": placed") == 5  # the earlier lines are kept for any later resume
+
+
+def test_never_resumes_a_build_older_than_the_last(tmp_path):
+    for name, finished in (("20260101-000000", False), ("20260102-000000", True)):
+        d = tmp_path / name
+        d.mkdir()
+        Layout(buildings=[Building("wall", 1, 1)]).save(d / "layout.json")
+        (d / "build.log").write_text("[1/1] wall -> (1, 1): placed\n")
+        (d / "start.png").write_bytes(b"")
+        if finished:
+            (d / "report.json").write_text("{}")
+    assert BuildService(out_root=tmp_path).last_stopped() is None
+
+
+def test_resume_command_with_nothing_stopped(tmp_path):
+    from basebot.bot import BaseBot, resume_build
+
+    sent = []
+
+    class Response:
+        async def send_message(self, text, ephemeral=False):
+            sent.append((text, ephemeral))
+
+    bot = SimpleNamespace(builder=BuildService(out_root=tmp_path), build_user_ids=frozenset({42}))
+    bot.may_build = lambda user: BaseBot.may_build(bot, user)
+    owner = SimpleNamespace(user=SimpleNamespace(id=42), response=Response())
+    assert asyncio.run(resume_build(bot, owner)) is False
+    assert sent == [("Nothing to carry on with: the last build finished and placed everything it could.", True)]
+    stranger = SimpleNamespace(user=SimpleNamespace(id=7), response=Response())
+    assert asyncio.run(resume_build(bot, stranger)) is False
+    assert sent[-1] == ("Only the account owner can start builds.", True)
+
+
+def test_resumes_a_finished_build_that_left_pieces(tmp_path):
+    def run(name, steps):
+        d = tmp_path / name
+        d.mkdir()
+        Layout(buildings=[Building("wall", 1, 1), Building("wall", 2, 1), Building("multi_mortar", 5, 5)]).save(
+            d / "layout.json")
+        (d / "build.log").write_text("[1/2] wall -> (1, 1): placed\n")
+        (d / "start.png").write_bytes(b"")
+        (d / "report.json").write_text(json.dumps({"steps": steps}))
+        return d
+
+    no_icon = {"type": "multi_mortar", "x": 5, "y": 5, "status": "not_found", "note": "no labelled icon"}
+    placed = {"type": "wall", "x": 1, "y": 1, "status": "placed", "note": ""}
+    run("20260101-000000", [no_icon, placed, {**placed, "x": 2}])
+    assert BuildService(out_root=tmp_path).last_stopped() is None  # only icon-less pieces left
+    run("20260102-000000", [no_icon, placed, {"type": "wall", "x": 2, "y": 1, "status": "not_found",
+                                               "note": "none left in the tray"}])
+    r = BuildService(out_root=tmp_path).last_stopped()
+    assert r is not None and r.finished and r.run_dir.name == "20260102-000000"
+    assert [d[:3] for d in r.done] == [("wall", 1, 1)]
+
+
+def test_summary_reports_the_fill_pass():
+    from basebot.autobuild import BuildReport, StepResult
+    from basebot.remote_build import summarise
+
+    report = BuildReport([StepResult("cannon", 3, 4, "placed"), StepResult("wall", 9, 9, "failed")])
+    filled = [StepResult("bomb", 20, 20, "placed"), StepResult("bomb", 22, 20, "placed"),
+              StepResult("wall", 15, 15, "placed"), StepResult("giant_bomb", -1, -1, "not_found", note="no free space")]
+    text, left = summarise(Layout(buildings=[Building("town_hall", 1, 1)]), report, None, 3.0, filled)
+    assert "Bomb ×2" in text and "Wall" in text
+    assert "No room left for: Giant Bomb" in text
+    assert left == ["Wall (meant for (9, 9)): put in free space, move it"]
+
+
+def test_a_second_request_during_setup_is_turned_away(tmp_path):
+    """Setup before a build (navigating, Remove All) used to not count as busy."""
+    import threading
+
+    from basebot.bot import BaseBot, share_layout, start_build
+
+    gate, entered = threading.Event(), threading.Event()
+
+    class SlowService(BuildService):
+        def preflight(self):
+            entered.set()
+            gate.wait(5)
+            raise BuildNotReady("stopped for the test")
+
+        def share(self, save=False):
+            raise AssertionError("must not touch the game while a build is being set up")
+
+    sent = []
+
+    class Response:
+        async def send_message(self, text, ephemeral=False):
+            sent.append(text)
+
+        async def defer(self, **kw):
+            pass
+
+    class Followup:
+        async def send(self, text, ephemeral=False):
+            sent.append(text)
+
+    def who():
+        return SimpleNamespace(user=SimpleNamespace(id=42), response=Response(), followup=Followup())
+
+    bot = SimpleNamespace(builder=SlowService(out_root=tmp_path), build_user_ids=frozenset({42}))
+    bot.may_build = lambda user: BaseBot.may_build(bot, user)
+
+    async def scenario():
+        first = asyncio.create_task(start_build(bot, who(), Layout(), "a"))
+        await asyncio.to_thread(entered.wait, 5)
+        assert bot.builder.busy
+        assert await start_build(bot, who(), Layout(), "b") is False
+        assert await share_layout(bot, who(), save=True) is False
+        gate.set()
+        assert await first is False
+        return bot.builder.busy
+
+    assert asyncio.run(scenario()) is False  # released once the first request ended
+    assert sum("busy with the game" in t for t in sent) == 2
+    assert sent[-1] == "Can't start yet: stopped for the test"
+
+
+def test_help_explains_the_bot_within_discord_limits(tmp_path):
+    from basebot.bot import BaseBot, help_embed
+
+    for builder, ids in ((None, frozenset()), (BuildService(out_root=tmp_path), frozenset({42}))):
+        bot = BaseBot(None, None, builder, ids)
+        assert {"help", "info", "scan"} <= {c.name for c in bot.tree.get_commands()}
+        for uid in (42, 7):
+            e = help_embed(bot, SimpleNamespace(id=uid))
+            assert len(e) <= 6000 and all(len(f.value) <= 1024 for f in e.fields)
+            text = e.description + " ".join(f.name + f.value for f in e.fields) + (e.footer.text or "")
+            assert "/scan" in text
+            assert ("/resume" in text) == (builder is not None)
+        if builder is not None:
+            assert "You can start builds" in help_embed(bot, SimpleNamespace(id=42)).footer.text
+            assert "limited to the account owner" in help_embed(bot, SimpleNamespace(id=7)).footer.text
+
+
+def test_members_of_a_whitelisted_role_can_build(tmp_path):
+    from basebot.bot import BaseBot
+
+    role = lambda i: SimpleNamespace(id=i)  # noqa: E731
+    bot = BaseBot(None, None, BuildService(out_root=tmp_path), build_role_ids=frozenset({500}))
+    assert bot.builder is not None  # a role alone switches building on
+    assert bot.may_build(SimpleNamespace(id=7, roles=[role(1), role(500)]))
+    assert not bot.may_build(SimpleNamespace(id=7, roles=[role(1)]))
+    assert not bot.may_build(SimpleNamespace(id=7))  # in DMs there are no roles
+    both = BaseBot(None, None, BuildService(out_root=tmp_path), frozenset({42}), frozenset({500}))
+    assert both.may_build(SimpleNamespace(id=42, roles=[]))
+    assert not BaseBot(None, None, None, frozenset(), frozenset({500})).may_build(
+        SimpleNamespace(id=7, roles=[role(500)]))  # building switched off
+
+
+def test_accounts_config():
+    from basebot.config import _accounts
+
+    assert _accounts("") == ()
+    assert _accounts("main=mumu:0, alt = 127.0.0.1:16416;third=mumu:2") == (
+        ("main", "mumu:0"), ("alt", "127.0.0.1:16416"), ("third", "mumu:2"))
+    with pytest.raises(SystemExit):
+        _accounts("a=mumu:0,a=mumu:1")
+
+
+def test_pool_keeps_each_account_apart(tmp_path):
+    from basebot.remote_build import BuildPool
+
+    one = BuildPool.from_accounts([("main", "mumu:0")], out_root=tmp_path / "builds")
+    assert one.services[0].out_root == tmp_path / "builds"  # a single account keeps the old folders
+    pool = BuildPool.from_accounts([("main", "mumu:0"), ("alt", "mumu:1")], out_root=tmp_path / "builds",
+                                   data_root=tmp_path / "accounts")
+    main, alt = pool.services
+    assert pool.multi and pool.get("alt") is alt and pool.get("nope") is None
+    assert main.out_root != alt.out_root and main.ref_frame != alt.ref_frame
+
+    assert pool.reserve_free() is main and pool.reserve_free() is alt  # a free account each time
+    assert pool.busy and pool.reserve_free() is None
+    main.release()
+    assert not pool.busy and pool.reserve_free() is main
+
+    def run(svc, name, finished):
+        d = svc.out_root / name
+        d.mkdir(parents=True)
+        Layout(buildings=[Building("wall", 1, 1), Building("wall", 2, 1)]).save(d / "layout.json")
+        (d / "build.log").write_text("[1/2] wall -> (1, 1): placed\n")
+        (d / "start.png").write_bytes(b"")
+        if finished:
+            (d / "report.json").write_text(json.dumps({"steps": []}))
+
+    run(main, "20260101-000000", False)
+    run(alt, "20260102-000000", True)
+    svc, stopped = pool.last_stopped()  # alt's newer build finished, so main's is the one to carry on
+    assert svc is main and stopped.run_dir.name == "20260101-000000"
+    assert pool.last_built() is alt  # /share's default: the newest build
+
+
+def test_builds_go_to_a_free_account(tmp_path):
+    from basebot.bot import BaseBot, accounts_text, busy_message, help_embed, start_build
+    from basebot.remote_build import BuildPool
+
+    started = []
+
+    class Service(BuildService):
+        def preflight(self):
+            started.append(self.name)
+            raise BuildNotReady("stopped for the test")
+
+    sent = []
+
+    class Response:
+        async def send_message(self, text, ephemeral=False):
+            sent.append(text)
+
+        async def defer(self, **kw):
+            pass
+
+    class Followup:
+        async def send(self, text, ephemeral=False):
+            sent.append(text)
+
+    def who():
+        return SimpleNamespace(user=SimpleNamespace(id=42), response=Response(), followup=Followup())
+
+    main, alt = Service(out_root=tmp_path / "a", name="main"), Service(out_root=tmp_path / "b", name="alt")
+    bot = BaseBot(None, None, BuildPool([main, alt]), frozenset({42}))
+    assert {"accounts", "share", "resume"} <= {c.name for c in bot.tree.get_commands()}
+    assert main.reserve()  # main is busy with something else
+    assert asyncio.run(start_build(bot, who(), Layout(), "x")) is False
+    assert started == ["alt"] and sent[-1] == "Can't start yet (account alt): stopped for the test"
+    assert not alt.busy  # released after the failed setup
+    assert "**main**: busy" in accounts_text(bot) and "**alt**: free" in accounts_text(bot)
+    assert alt.reserve()
+    assert asyncio.run(start_build(bot, who(), Layout(), "y")) is False
+    assert sent[-1].startswith("All 2 accounts are busy")
+    assert "on account main" in busy_message(bot, main)
+    text = " ".join(f.name + f.value for f in help_embed(bot, SimpleNamespace(id=42)).fields)
+    assert "/accounts" in text and "One job per account" in text
+
+
+def test_resume_and_share_name_an_unknown_account(tmp_path):
+    from basebot.bot import BaseBot, resume_build
+    from basebot.remote_build import BuildPool
+
+    sent = []
+
+    class Response:
+        async def send_message(self, text, ephemeral=False):
+            sent.append(text)
+
+    bot = BaseBot(None, None, BuildPool([BuildService(out_root=tmp_path / "a", name="main"),
+                                         BuildService(out_root=tmp_path / "b", name="alt")]), frozenset({42}))
+    who = SimpleNamespace(user=SimpleNamespace(id=42), response=Response())
+    assert asyncio.run(resume_build(bot, who, "nope")) is False
+    assert sent == ["No account called 'nope'. Accounts: main, alt."]
+
+
+def test_cancel_stops_a_build_before_its_next_piece(tmp_path, edit_mode, grid, blank_editor):
+    from basebot.autobuild import BuildCancelled
+
+    blank, tray = blank_editor
+    lib = make_library(tmp_path / "icons", edit_mode, LABELS)
+    editor = FakeEditor(blank, grid, tray, {i: LABELS.get(i, "unknown") for i in range(len(tray.cards))},
+                        drop={1: (-1.4, -0.9), 0: (-1.4, -1.45)})
+    layout = Layout(buildings=[Building("town_hall", 20, 20), Building("x_bow", 14, 12), Building("x_bow", 28, 16)])
+    service = BuildService(icons_dir=tmp_path / "icons", out_root=tmp_path / "builds", device_factory=lambda: editor)
+    assert not service.cancel()  # nothing running
+
+    def on_line(line):
+        if line.startswith("[1/"):
+            assert service.cancel()
+
+    with pytest.raises(BuildCancelled):
+        service.build(layout, on_line=on_line, prepared=(editor, lib, grid, blank))
+    assert len(editor.placed) == 1 and not service.busy  # no fill pass either
+    stopped = service.last_stopped()  # /resume can carry on from it
+    assert stopped is not None and len(stopped.done) == 1
+    assert service.reserve() and not service.cancelling  # a new request starts uncancelled
+    service.release()
+
+
+def test_cancel_button_is_for_builders_only(tmp_path):
+    from basebot.bot import BaseBot, CancelView
+
+    sent = []
+
+    class Response:
+        async def send_message(self, text, ephemeral=False):
+            sent.append(text)
+
+        async def edit_message(self, **kw):
+            sent.append(("edited", kw["view"].children[0].label))
+
+    class Followup:
+        async def send(self, text, ephemeral=False):
+            sent.append(text)
+
+    svc = BuildService(out_root=tmp_path)
+    bot = BaseBot(None, None, svc, frozenset({42}))
+
+    async def press(uid):
+        view = CancelView(bot, svc)
+        await view.cancel.callback(SimpleNamespace(user=SimpleNamespace(id=uid), response=Response(),
+                                                   followup=Followup()))
+        return view
+
+    asyncio.run(press(7))
+    assert sent[-1] == "Only the account owner can cancel builds."
+    asyncio.run(press(42))
+    assert sent[-1] == "That build has already finished."
+    assert svc.reserve()
+    view = asyncio.run(press(42))
+    assert svc.cancelling and view.cancelled_by.id == 42 and ("edited", "Cancelling…") in sent
+    svc.release()
+
+
+def test_rescan_button_scans_again(tmp_path):
+    from basebot.bot import BaseBot, RescanModal, ScanView, send_scan
+    from basebot.grid import GridNotFound
+
+    scanned = []
+
+    class Scanner:
+        corner_model = None
+
+        def scan(self, path, title):
+            scanned.append((path.suffix, title))
+            raise GridNotFound("no grid")
+
+    class Attachment:
+        def __init__(self, name):
+            self.filename, self.size = name, 10
+
+        async def read(self):
+            return b"png"
+
+    sent = []
+
+    class Followup:
+        async def send(self, text, view=None, **kw):
+            sent.append((text, view))
+
+    class Response:
+        async def defer(self, **kw):
+            pass
+
+    for builder in (None, BuildService(out_root=tmp_path)):
+        bot = BaseBot(Scanner(), None, builder, frozenset({42}) if builder else frozenset())
+        labels = [c.label for c in ScanView(bot, Attachment("a.png"), "t", Layout()).children]
+        assert labels == (["Build it", "Rescan", "layout.json"] if builder else ["Rescan", "layout.json"])
+    assert [c.label for c in ScanView(bot, Attachment("a.png"), "t").children] == ["Rescan"]  # failed scan
+
+    who = SimpleNamespace(response=Response(), followup=Followup())
+    asyncio.run(send_scan(bot, who, Attachment("a.png"), "first"))
+    text, view = sent[-1]
+    assert "Couldn't find the village grid" in text and [c.label for c in view.children] == ["Rescan"]
+
+    modal = RescanModal(bot, Attachment("a.png"), "first")
+    asyncio.run(modal.on_submit(who))  # nothing uploaded: the same file again
+    modal.upload._values = [Attachment("b.webp")]  # noqa: SLF001
+    modal.name._value = "second"  # noqa: SLF001
+    asyncio.run(modal.on_submit(who))
+    assert scanned == [(".png", "first"), (".png", "first"), (".webp", "second")]  # the title is kept unless changed
+
+
+def test_scan_whitelist_and_button_owner():
+    from basebot.bot import BaseBot, ScanView
+    from basebot.whitelist import Grant, Whitelist
+
+    role = lambda i: SimpleNamespace(id=i)  # noqa: E731
+    open_bot = BaseBot(None, None)
+    assert open_bot.may_scan(SimpleNamespace(id=7))  # nothing set up: anyone
+
+    wl = Whitelist(None)
+    wl.add(Grant("member", 8, "alt"))
+    wl.add(Grant("server", 900))
+    bot = BaseBot(None, None, None, frozenset({42}), frozenset({500}), frozenset({1}), wl)
+    assert bot.may_scan(SimpleNamespace(id=42))
+    assert bot.may_scan(SimpleNamespace(id=1))  # admin
+    assert bot.may_scan(SimpleNamespace(id=7, roles=[role(500)]))
+    assert bot.may_scan(SimpleNamespace(id=8))  # granted on one account is enough
+    assert bot.may_scan(SimpleNamespace(id=7, roles=[], guild=SimpleNamespace(id=900)))
+    assert not bot.may_scan(SimpleNamespace(id=7, roles=[role(3)], guild=SimpleNamespace(id=901)))
+    assert not bot.may_scan(SimpleNamespace(id=7))
+
+    sent = []
+
+    class Response:
+        async def send_message(self, text, **kw):
+            sent.append(text)
+
+    view = ScanView(bot, SimpleNamespace(filename="a.png"), "t", Layout(), owner=42)
+    check = lambda uid: asyncio.run(view.interaction_check(  # noqa: E731
+        SimpleNamespace(user=SimpleNamespace(id=uid), response=Response())))
+    assert check(42) and check(1)  # the scanner, an admin
+    assert not check(8) and "Only whoever ran this scan" in sent[-1]  # whitelisted, but not theirs
+
+
+def test_commands_only_work_in_each_servers_allowed_channel():
+    import discord
+
+    from basebot.bot import BaseBot
+
+    sent = []
+
+    class Response:
+        async def send_message(self, text, ephemeral=False):
+            sent.append((text, ephemeral))
+
+    def used_in(guild_id, channel_id, parent_id=None, user_id=7):
+        return SimpleNamespace(user=SimpleNamespace(id=user_id), guild_id=guild_id, channel_id=channel_id,
+                               channel=SimpleNamespace(parent_id=parent_id), response=Response(),
+                               type=discord.InteractionType.application_command)
+
+    async def run():
+        # Server 10 allows channel 100, server 20 allows 200; server 30 has none listed.
+        bot = BaseBot(None, None, allowed_channel_ids=frozenset({100, 200, 999}), admin_ids=frozenset({1}))
+        servers = {100: 10, 200: 20}  # 999: a channel the bot can't see
+        bot.get_channel = lambda c: SimpleNamespace(guild=SimpleNamespace(id=servers[c])) if c in servers else None
+        check = bot.tree.interaction_check
+        assert await check(used_in(10, 100))
+        assert await check(used_in(20, 200))
+        assert await check(used_in(10, 555, parent_id=100))  # a thread in the allowed channel
+        assert await check(used_in(30, 300))  # no channel listed for this server
+        assert await check(used_in(None, None))  # DM
+        assert await check(used_in(10, 101, user_id=1))  # admins: anywhere
+        assert not sent
+        assert not await check(used_in(10, 101))
+        assert not await check(used_in(10, 200))  # another server's channel doesn't count
+        assert sent == [("Use me in <#100>.", True)] * 2
+        assert await BaseBot(None, None).tree.interaction_check(used_in(10, 101))  # no limit set
+        await bot.close()
+
+    asyncio.run(run())

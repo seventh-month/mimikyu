@@ -1,0 +1,111 @@
+"""Top-down base map: one square per tile, buildings colour-coded with name + level."""
+
+from __future__ import annotations
+
+import io
+import textwrap
+
+from PIL import Image, ImageDraw, ImageFont
+
+from .catalogue import GRID_SIZE, get_type
+from .layout import Layout
+
+COLOURS = {
+    "defense": "#d64045",
+    "resource": "#3a86d4",
+    "army": "#a347ba",
+    "townhall": "#f0b429",
+    "builder": "#3f7f68",
+    "wall": "#dfe6ea",
+    "trap": "#e07a1f",
+    "other": "#5f6b73",
+}
+BG = "#121916"
+GRID_LINE = "#1d2723"
+BORDER = "#3c7a5e"
+TEXT_LIGHT = "#ffffff"
+TEXT_DARK = "#1b1b1b"
+
+
+def _font(size: int) -> ImageFont.ImageFont:
+    for name in ("arial.ttf", "DejaVuSans.ttf", "LiberationSans-Regular.ttf"):
+        try:
+            return ImageFont.truetype(name, size)
+        except OSError:
+            continue
+    return ImageFont.load_default(size=size)
+
+
+def render_layout(layout: Layout, cell: int = 36, margin: int = 80) -> Image.Image:
+    size = GRID_SIZE * cell + 2 * margin
+    img = Image.new("RGB", (size, size + 40), BG)
+    d = ImageDraw.Draw(img)
+    ox, oy = margin, margin + 40
+
+    for i in range(GRID_SIZE + 1):
+        d.line([(ox + i * cell, oy), (ox + i * cell, oy + GRID_SIZE * cell)], fill=GRID_LINE)
+        d.line([(ox, oy + i * cell), (ox + GRID_SIZE * cell, oy + i * cell)], fill=GRID_LINE)
+    d.rectangle([ox, oy, ox + GRID_SIZE * cell, oy + GRID_SIZE * cell], outline=BORDER, width=2)
+
+    if layout.title:
+        d.text((margin - 20, 24), layout.title, font=_font(22), fill="#e6e6e6")
+
+    label_font = _font(max(9, cell // 3))
+    # Walls first so buildings draw over any overlapping detections.
+    for b in sorted(layout.buildings, key=lambda b: b.type != "wall"):
+        t = get_type(b.type)
+        x0 = ox + b.x * cell
+        y0 = oy + b.y * cell
+        x1 = x0 + t.size * cell
+        y1 = y0 + t.size * cell
+        fill = COLOURS.get(t.category, COLOURS["other"])
+        d.rectangle([x0 + 1, y0 + 1, x1 - 1, y1 - 1], fill=fill, outline="#e8eef0" if t.category != "wall" else None)
+        if t.category == "wall":
+            continue
+        name = t.name.upper() if t.key != "unknown" else b.type
+        level = f"L{b.level}" if b.level is not None else "L?"
+        width_chars = max(4, int(t.size * cell / (label_font.size * 0.62)))
+        lines = textwrap.wrap(name, width=width_chars) + [level]
+        line_h = label_font.size + 1
+        ty = (y0 + y1) / 2 - len(lines) * line_h / 2
+        colour = TEXT_DARK if t.category == "townhall" else TEXT_LIGHT
+        for line in lines:
+            tw = d.textlength(line, font=label_font)
+            d.text(((x0 + x1) / 2 - tw / 2, ty), line, font=label_font, fill=colour)
+            ty += line_h
+    return img
+
+
+def render_png_bytes(layout: Layout, **kwargs) -> bytes:
+    buf = io.BytesIO()
+    render_layout(layout, **kwargs).save(buf, format="PNG", optimize=True)
+    return buf.getvalue()
+
+
+def _hex(c: str) -> tuple[int, int, int]:
+    return tuple(int(c[i: i + 2], 16) for i in (1, 3, 5))
+
+
+def read_blueprint(img: Image.Image, cell: int = 36, margin: int = 80) -> dict[tuple[int, int], str]:
+    """Read a blueprint made by ``render_layout`` (same cell/margin) back into tiles.
+
+    Returns {(x, y): category} for every tile that isn't empty lawn, where category is
+    "wall" or the building category its colour stands for. Building names are drawn as
+    text, so their types can't be read back; walls can, exactly.
+    """
+    import numpy as np
+
+    a = np.asarray(img.convert("RGB")).astype(int)
+    ox, oy = margin, margin + 40
+    if a.shape[1] < ox + GRID_SIZE * cell or a.shape[0] < oy + GRID_SIZE * cell:
+        raise ValueError("image is smaller than a blueprint; was it resized?")
+    cats = {k: np.array(_hex(v)) for k, v in COLOURS.items()}
+    out: dict[tuple[int, int], str] = {}
+    for x in range(GRID_SIZE):
+        for y in range(GRID_SIZE):
+            # median over the tile's inside: label text is thin, so the fill colour wins
+            px = np.median(a[oy + y * cell + 3: oy + (y + 1) * cell - 3, ox + x * cell + 3: ox + (x + 1) * cell - 3].reshape(-1, 3), axis=0)
+            best = min(cats, key=lambda k: np.abs(cats[k] - px).sum())
+            if np.abs(cats[best] - px).sum() < 40:
+                out[(x, y)] = best
+    return out

@@ -1,0 +1,82 @@
+1 inferno_tower (single)
+2 inferno_tower (multi)
+3 x_bow (ground_and_air)
+4 elixir_collector
+5 bomb_tower
+6 x_bow (ground)
+7 elixir_storage
+8 spell_tower
+9 bobs_hut
+10 mortar (same as 68)
+11 spell_tower
+12 builders_hut
+13 gold_mine
+14 multi_mortar (same as 70)
+15 hero_banner (king)
+16 monolith (same as 69)
+17 laboratory
+18 air_defense
+19 gold_storage
+20 hero_banner (queen)
+21 multi_gear_tower (same as 71)
+22 hidden_tesla
+23 barracks
+24 spell_factory
+25 hero_banner
+26 air_defense
+27 air_sweeper
+28 multi_archer_tower
+29 dark_barracks
+30 hero_banner
+31 army_camp
+32 firespitter
+33 ricochet_cannon
+34 blacksmith
+35 
+36 
+37 clan_castle
+38 helper_hut
+39 super_wizard_tower
+40 pet_house
+41 
+42 dark_elixir_storage
+43 seasonal_defense
+44 dark_spell_factory
+45 
+46 dark_elixir_drill
+47 squad_barracks
+48 
+49 hero_hall
+50 
+51 town_hall
+52 
+53 
+54 
+55 
+56 
+57 
+58
+59
+60 builders_hut
+61
+62 x_bow (ground_and_air)
+63
+64 skip (broken cut-out; ruins 77 is better)
+65 skip (broken cut-out; ruins 80 is better)
+66 wizard_tower
+67 revenge_tower
+68 mortar
+69 monolith
+70 multi_mortar
+71 multi_gear_tower
+72 hero_banner (grand_warden)
+73 hero_banner (royal_champion)
+74 multi_gear_tower
+75 spiky_tower
+76 x_bow (ground_and_air)
+77 air_defense
+78 multi_archer_tower
+79 hidden_tesla
+80 ricochet_cannon
+81 builders_hut
+82 firecracker_tower

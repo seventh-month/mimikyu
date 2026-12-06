@@ -1,0 +1,71 @@
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+
+@dataclass(frozen=True)
+class Config:
+    discord_token: str
+    dev_guild_id: int | None
+    detector_model: Path | None
+    corner_model: Path | None
+    # Discord user IDs allowed to start auto-builds on the attached emulator. Empty: building off.
+    build_user_ids: frozenset[int] = field(default_factory=frozenset)
+    # Discord role IDs whose members may do the same (in a server; not in DMs).
+    build_role_ids: frozenset[int] = field(default_factory=frozenset)
+    adb_serial: str | None = None
+    adb_path: str | None = None
+    # Game accounts to build on, one emulator instance each: (name, ADB serial or "mumu:N").
+    # Empty: the one emulator found automatically (or ADB_SERIAL).
+    build_accounts: tuple[tuple[str, str], ...] = ()
+    # Shown under the build progress message while it runs: a direct .gif link or a local file.
+    build_gif: str | None = None
+    # Discord user IDs who may use /whitelist (and build on every account).
+    whitelist_admins: frozenset[int] = field(default_factory=frozenset)
+    # Channel IDs the commands work in (threads in them too), in the servers they belong to.
+    # Servers with none listed, and DMs: every channel.
+    allowed_channel_ids: frozenset[int] = field(default_factory=frozenset)
+
+
+def _ids(text: str) -> frozenset[int]:
+    return frozenset(int(t) for t in text.replace(",", " ").split() if t.strip().isdigit())
+
+
+def _accounts(text: str) -> tuple[tuple[str, str], ...]:
+    """``main=mumu:0, alt=127.0.0.1:16416`` -> (("main", "mumu:0"), ("alt", "127.0.0.1:16416"))."""
+    out = []
+    for item in text.replace(";", ",").split(","):
+        if "=" not in item:
+            continue
+        name, serial = (t.strip() for t in item.split("=", 1))
+        if not name or not serial:
+            continue
+        if any(name == n for n, _ in out):
+            raise SystemExit(f"BUILD_ACCOUNTS: the name {name!r} is used twice")
+        out.append((name, serial))
+    return tuple(out)
+
+
+def load_config() -> Config:
+    load_dotenv()
+    guild = os.getenv("DEV_GUILD_ID", "").strip()
+    model = os.getenv("DETECTOR_MODEL", "").strip()
+    corners = os.getenv("CORNER_MODEL", "").strip()
+    return Config(
+        discord_token=os.getenv("DISCORD_TOKEN", "").strip(),
+        dev_guild_id=int(guild) if guild else None,
+        detector_model=Path(model) if model else None,
+        corner_model=Path(corners) if corners else None,
+        build_user_ids=_ids(os.getenv("BUILD_USER_IDS", "")),
+        build_role_ids=_ids(os.getenv("BUILD_ROLE_IDS", "")),
+        adb_serial=os.getenv("ADB_SERIAL", "").strip() or None,
+        adb_path=os.getenv("ADB_PATH", "").strip() or None,
+        build_accounts=_accounts(os.getenv("BUILD_ACCOUNTS", "")),
+        build_gif=os.getenv("BUILD_GIF", "").strip() or None,
+        whitelist_admins=_ids(os.getenv("WHITELIST_ADMINS", "")),
+        allowed_channel_ids=_ids(os.getenv("ALLOWED_CHANNEL_IDS", "")),
+    )

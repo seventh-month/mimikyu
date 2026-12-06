@@ -1,0 +1,651 @@
+"""Run the auto-builder on request (from the Discord bot): checks, one build at a time,
+a folder per run, and a short summary of what's left to do by hand.
+
+The emulator must be attached to the machine the bot runs on (see basebot/device.py), sitting
+in Village Edit Mode on a spare, cleared layout. The builder never presses Save.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import threading
+import time
+from collections import Counter
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+from typing import Callable
+
+import cv2
+import numpy as np
+
+from .autobuild import AutoBuilder, BuildCancelled, BuildReport, StepResult, camera_transform, draw_plan, frame_view, read_build_log
+from .catalogue import CATALOGUE, get_type
+from .device import Device, DeviceError
+from .grid import GridNotFound, VillageGrid, _fit_diamond, checker_grid
+from .layout import Layout
+from .tray import IconLibrary, TrayNotFound, find_tray, tray_dimmed
+
+PROGRESS = re.compile(r"^\[(\d+)/(\d+)\]")
+# The latest empty-lawn screenshot and its grid: the reference for getting the camera back to
+# the same view and finding the grid when the lawn is covered.
+REF_FRAME = Path("data/autobuild_grid.png")
+REF_GRID = Path("data/autobuild_grid.json")
+
+
+class BuildNotReady(Exception):
+    """The emulator isn't in a state the builder can start from; the message says what to do."""
+
+
+@dataclass
+class Progress:
+    done: int = 0
+    total: int = 0
+    placed: int = 0
+    problems: int = 0
+    last: str = ""
+    finished: bool = False
+
+    def line(self) -> str:
+        if not self.total:
+            return "starting…"
+        pct = 100 * self.done // self.total
+        return f"{self.done}/{self.total} ({pct}%) · {self.placed} on target · {self.problems} to check"
+
+
+@dataclass
+class Resume:
+    """A build that stopped part way (or finished with pieces left over), ready to carry on."""
+    run_dir: Path
+    layout: Layout
+    done: list[tuple[str, int, int, tuple[int, int]]]
+    log_text: str
+    finished: bool = False  # it ran to the end, but left pieces another go may build
+
+
+@dataclass
+class BuildOutcome:
+    report: BuildReport
+    summary: str
+    out_dir: Path
+    final_png: bytes
+    overlay_png: bytes
+    minutes: float
+    left_by_hand: list[str] = field(default_factory=list)
+    filled: list = field(default_factory=list)  # StepResults of the fill pass
+
+
+class BuildService:
+    def __init__(self, icons_dir: str | Path = "data/tray_icons", out_root: str | Path = "out/builds",
+                 ref_frame: str | Path = REF_FRAME, ref_grid: str | Path = REF_GRID,
+                 serial: str | None = None, adb: str | None = None, device_factory=None, fill: bool = True,
+                 navigate: bool = False, name: str = "", wall_check_every: int = 4):
+        self.name = name  # the game account (emulator instance) this service builds on
+        # Check one wall in this many where it landed (1: every wall); see AutoBuilder.
+        self.wall_check_every = wall_check_every
+        self.icons_dir = Path(icons_dir)
+        # Before a new build, get the game into Village Edit Mode on the spare slot and empty it
+        # (from the village, the Layout Editor or another slot's edit mode). Off: the user does it.
+        self.navigate = navigate
+        self.fill = fill  # after a build, put what's left in the tray down in free space
+        self.out_root = Path(out_root)
+        self.ref_frame, self.ref_grid = Path(ref_frame), Path(ref_grid)
+        self.device_factory = device_factory or (lambda: Device(serial, adb))
+        self._lock = threading.Lock()
+        # Held from the moment a Discord request is accepted until it's completely done, so the
+        # setup before a build (navigating, Remove All, lining up the view) counts as busy too.
+        self._reserved = threading.Lock()
+        self.current: Progress | None = None
+        self._cancel = threading.Event()  # set by cancel(); the running build stops before its next piece
+
+    @property
+    def busy(self) -> bool:
+        return self._lock.locked() or self._reserved.locked()
+
+    def reserve(self) -> bool:
+        """Claim the emulator for one request (False if something else has it). Pair with
+        ``release`` when that request has finished, however it finished."""
+        if not self._reserved.acquire(blocking=False):
+            return False
+        self._cancel.clear()
+        return True
+
+    def cancel(self) -> bool:
+        """Stop the build being set up or running, before its next piece (the piece being
+        dragged finishes). False if nothing is running."""
+        if not self.busy:
+            return False
+        self._cancel.set()
+        return True
+
+    @property
+    def cancelling(self) -> bool:
+        return self._cancel.is_set()
+
+    def release(self) -> None:
+        if self._reserved.locked():
+            self._reserved.release()
+
+    # ---- sharing ----------------------------------------------------------
+    SHARE_SLOT = 3  # the spare layout slot the user builds into; never share or save any other
+
+    def share(self, save: bool = False) -> str:
+        """The share link of the spare layout slot. With ``navigate`` the bot gets to the Layout
+        Editor itself (from the village, reloading if disconnected); with ``save`` the game must
+        be in Village Edit Mode on that slot (as a build leaves it), and it saves first."""
+        from .share import ShareError, save_layout, share_link
+
+        if not self._lock.acquire(blocking=False):
+            raise RuntimeError("a build is running")
+        try:
+            try:
+                device = self.device_factory()
+            except DeviceError as e:
+                raise BuildNotReady(f"Can't reach the emulator: {e}") from e
+            try:
+                if save:
+                    if self.navigate:  # reloads if disconnected; keeps the edit mode (and draft) that's open
+                        from .navigate import open_spare_layout
+                        open_spare_layout(device, self.SHARE_SLOT, clear=False, leave_other=False,
+                                          log=lambda m: None)
+                    save_layout(device, log=lambda m: None)
+                elif self.navigate:  # from the village (or after a disconnect) to the Layout Editor
+                    from .navigate import open_layout_editor
+                    open_layout_editor(device, log=lambda m: None)
+                return share_link(device, self.SHARE_SLOT, log=lambda m: None)
+            except ShareError as e:
+                raise BuildNotReady(str(e)) from e
+        finally:
+            self._lock.release()
+
+    # ---- checks ---------------------------------------------------------
+    def preflight(self):
+        """(device, library, grid, first screenshot) if a build can start, else BuildNotReady."""
+        try:
+            device = self.device_factory()
+        except DeviceError as e:
+            raise BuildNotReady(f"Can't reach the emulator: {e}") from e
+        lib = IconLibrary(self.icons_dir)
+        if not lib.entries:
+            raise BuildNotReady("No tray icons are labelled yet. Run `autobuild calibrate` and label them first.")
+        if self.navigate:
+            from .navigate import open_spare_layout
+            from .share import ShareError
+            try:
+                open_spare_layout(device, self.SHARE_SLOT, clear=True, log=lambda m: None)
+            except ShareError as e:
+                raise BuildNotReady(str(e)) from e
+        frame = device.screenshot()
+        try:
+            tray = find_tray(frame)
+        except TrayNotFound as e:
+            raise BuildNotReady("The game isn't showing the building tray. Open Village Edit Mode on a spare layout.") from e
+        ref = self.reference()
+        if ref is not None:  # zoom out and centre the view as last time (the game may have reloaded)
+            frame_view(device, ref[0], ref[1], tray.top, log=lambda m: None)
+            frame = device.screenshot()
+        else:  # first build on this account: zoom out and put the lawn in the middle of the view
+            frame = centre_view(device, tray.top)
+        try:
+            grid = checker_grid(frame, tray.top)
+        except GridNotFound as e:
+            raise BuildNotReady(
+                "The layout isn't empty (or the village isn't fully in view). In Village Edit Mode on a spare "
+                "layout, press Remove All, zoom all the way out, then try again."
+            ) from e
+        self.save_reference(frame, grid)
+        return device, lib, grid, frame
+
+    def reference(self) -> tuple[np.ndarray, VillageGrid] | None:
+        if not (self.ref_frame.exists() and self.ref_grid.exists()):
+            return None
+        img = cv2.imread(str(self.ref_frame))
+        try:
+            c = json.loads(self.ref_grid.read_text())
+            grid = VillageGrid(*(tuple(c[k]) for k in GRID_CORNERS))
+        except (ValueError, KeyError, TypeError):
+            return None
+        return (img, grid) if img is not None else None
+
+    def save_reference(self, frame: np.ndarray, grid: VillageGrid) -> None:
+        self.ref_frame.parent.mkdir(parents=True, exist_ok=True)
+        cv2.imwrite(str(self.ref_frame), frame)
+        h, w = frame.shape[:2]
+        self.ref_grid.write_text(json.dumps({"screen": [w, h], **{k: [float(v) for v in getattr(grid, k)]
+                                                                   for k in GRID_CORNERS}}, indent=2))
+
+    # ---- finishing a layout ---------------------------------------------
+    def finish(self, on_line: Callable[[str], None] | None = None) -> BuildOutcome:
+        """Put everything left in the tray down in free space on the layout that's open, however
+        it was built. Free tiles are the ones that still look like the empty lawn did."""
+        if not self._lock.acquire(blocking=False):
+            raise RuntimeError("a build is already running")
+        try:
+            try:
+                device = self.device_factory()
+            except DeviceError as e:
+                raise BuildNotReady(f"Can't reach the emulator: {e}") from e
+            lib = IconLibrary(self.icons_dir)
+            ref = self.reference()
+            if ref is None:
+                raise BuildNotReady("No empty-lawn screenshot to work from yet: run one build first.")
+            frame = device.screenshot()
+            try:
+                tray = find_tray(frame)
+            except TrayNotFound as e:
+                if tray_dimmed(frame):
+                    raise BuildNotReady("A popup is open in the game. Close it, then try again.") from e
+                raise BuildNotReady("Nothing left in the tray, or Village Edit Mode isn't open.") from e
+            grid = frame_view(device, ref[0], ref[1], tray.top, log=lambda m: None)
+            if grid is None:
+                raise BuildNotReady("Can't line the view up with the saved empty lawn (different scenery?).")
+            return self._finish(device, lib, grid, ref[0], on_line)
+        finally:
+            self._lock.release()
+
+    def _finish(self, device, lib, grid: VillageGrid, empty: np.ndarray, on_line) -> BuildOutcome:
+        out = self.out_root / (datetime.now().strftime("%Y%m%d-%H%M%S") + "-finish")
+        out.mkdir(parents=True, exist_ok=True)
+        lines: list[str] = []
+        progress = self.current = Progress()
+
+        def log(line: str) -> None:
+            lines.append(line)
+            progress.last = line
+            if on_line:
+                on_line(line)
+
+        started = time.time()
+        builder = AutoBuilder(device, lib, grid, log=log, debug_dir=out / "debug")
+        frame = device.screenshot()
+        tray = find_tray(frame)
+        # Taken: tiles that no longer look like the empty lawn, except plain grass (the ring a
+        # building's grass patch puts round its footprint, which can be built on).
+        M = camera_transform(empty, frame, self.reference()[1], tray.top)
+        if M is not None:  # the empty lawn as it would look in this exact view
+            empty = cv2.warpAffine(empty, M, (frame.shape[1], frame.shape[0]), borderMode=cv2.BORDER_REPLICATE)
+        taken = builder.changed_tiles(empty, frame, tray.top) & ~grass_tiles(builder.grid, frame)
+        builder.base_occupied |= taken
+        builder.occupied |= taken
+        builder.planned |= taken
+        try:
+            filled = builder.fill()
+        finally:
+            (out / "build.log").write_text("\n".join(lines) + "\n", encoding="utf-8")
+            progress.finished = True
+        final = device.screenshot()
+        cv2.imwrite(str(out / "final.png"), final)
+        minutes = (time.time() - started) / 60
+        layout = Layout(buildings=[], title="finish")
+        summary, left = summarise(layout, BuildReport(), lib, minutes, filled, finishing=True)
+        (out / "summary.txt").write_text(summary, encoding="utf-8")
+        return BuildOutcome(BuildReport(), summary, out, _png(final), _png(final), minutes, left, filled)
+
+    # ---- resuming -------------------------------------------------------
+    def last_stopped(self) -> Resume | None:
+        """The newest build, if it hasn't been resumed yet and either stopped part way (no
+        report.json) or finished but left pieces it could have built (failed drops, a type
+        given up on); else None. Pieces with no labelled tray icon don't count: another go
+        can't build those. Older builds never count: a newer build has been started on the
+        game since, so carrying them on would mix two layouts."""
+        if not self.out_root.exists():
+            return None
+        runs = sorted(d for d in self.out_root.iterdir() if d.is_dir() and (d / "layout.json").exists())
+        if not runs:
+            return None
+        d = runs[-1]
+        if (d / "resumed.txt").exists() or not (d / "start.png").exists() or not (d / "build.log").exists():
+            return None
+        finished = (d / "report.json").exists()
+        if finished:
+            try:
+                steps = json.loads((d / "report.json").read_text(encoding="utf-8"))["steps"]
+            except (ValueError, KeyError):
+                return None
+            if not any(s["status"] in ("failed", "not_found") and s.get("note") != "no labelled icon" for s in steps):
+                return None
+        log_text = (d / "build.log").read_text(encoding="utf-8")
+        return Resume(d, Layout.load(d / "layout.json"), read_build_log(log_text), log_text, finished)
+
+    def preflight_resume(self, resume: Resume):
+        """Like ``preflight``, for a half-built layout: the grid comes from the stopped run's
+        first screenshot (an empty lawn) moved to wherever the camera is now."""
+        try:
+            device = self.device_factory()
+        except DeviceError as e:
+            raise BuildNotReady(f"Can't reach the emulator: {e}") from e
+        lib = IconLibrary(self.icons_dir)
+        if not lib.entries:
+            raise BuildNotReady("No tray icons are labelled yet. Run `autobuild calibrate` and label them first.")
+        if self.navigate:  # reload if disconnected and get back into slot 3's edit mode, keeping the draft
+            from .navigate import open_spare_layout
+            from .share import ShareError
+            try:
+                open_spare_layout(device, self.SHARE_SLOT, clear=False, leave_other=False, log=lambda m: None)
+            except ShareError as e:
+                raise BuildNotReady(str(e)) from e
+        frame = device.screenshot()
+        try:
+            tray = find_tray(frame)
+        except TrayNotFound as e:
+            if tray_dimmed(frame):
+                raise BuildNotReady("A popup is open in the game (e.g. a hero banner's hero picker). "
+                                    "Tap outside it to close it, then try again.") from e
+            raise BuildNotReady("The game isn't showing the building tray. Open Village Edit Mode on the "
+                                "layout the build stopped on.") from e
+        start = cv2.imread(str(resume.run_dir / "start.png"))
+        grid0 = start_grid(resume.run_dir)
+        grid = frame_view(device, start, grid0, tray.top, log=lambda m: None)
+        if grid is None:
+            raise BuildNotReady("The view has changed since the build stopped and I can't line it up with it. "
+                                "Zoom all the way out with the village in the middle, then try again.")
+        return device, lib, grid, device.screenshot()
+
+    # ---- build ----------------------------------------------------------
+    def build(self, layout: Layout, on_line: Callable[[str], None] | None = None, prepared=None,
+              resume: Resume | None = None) -> BuildOutcome:
+        """Build ``layout`` (carrying on from ``resume`` if given). Raises BuildNotReady, or
+        RuntimeError if a build is already running."""
+        if not self._lock.acquire(blocking=False):
+            raise RuntimeError("a build is already running")
+        try:
+            device, lib, grid, frame = prepared or (self.preflight_resume(resume) if resume else self.preflight())
+            for attempt in range(1 + (self.RELOAD_RETRIES if self.navigate else 0)):
+                try:
+                    return self._build(device, lib, grid, frame, layout, on_line, resume)
+                except BuildCancelled:
+                    raise
+                except Exception:
+                    # The game disconnected part way ("Anyone there?"): reload, get back into the
+                    # layout and carry on from where it got to. Anything else stops the build.
+                    if not self.navigate or attempt == self.RELOAD_RETRIES or not self._reloaded(device):
+                        raise
+                    resume = self.last_stopped()
+                    if resume is None:
+                        raise
+                    layout = resume.layout
+                    if on_line:
+                        on_line(f"--- the game disconnected; reloaded it, carrying on after {len(resume.done)} ---")
+                    device, lib, grid, frame = self.preflight_resume(resume)
+        finally:
+            self._lock.release()
+
+    RELOAD_RETRIES = 3
+
+    @staticmethod
+    def _reloaded(device) -> bool:
+        from .navigate import reload_if_disconnected
+        from .share import ShareError
+        try:
+            return reload_if_disconnected(device, log=lambda m: None)
+        except (ShareError, DeviceError):
+            return False
+
+    def _build(self, device, lib: IconLibrary, grid: VillageGrid, frame, layout: Layout, on_line,
+               resume: Resume | None = None) -> BuildOutcome:
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        out, n = self.out_root / stamp, 1
+        while out.exists():  # two runs in the same second
+            n += 1
+            out = self.out_root / f"{stamp}-{n}"
+        out.mkdir(parents=True)
+        layout.save(out / "layout.json")
+        progress = self.current = Progress()
+        log_file = (out / "build.log").open("w", encoding="utf-8")
+        if resume:
+            # Keep the first run's screenshot and grid (a later resume lines the view up with
+            # them) and the earlier log (so a later resume knows everything placed so far).
+            cv2.imwrite(str(out / "start.png"), cv2.imread(str(resume.run_dir / "start.png")))
+            save_grid(out / "grid.json", start_grid(resume.run_dir))
+            cv2.imwrite(str(out / "resume_start.png"), frame)
+            if resume.log_text.strip():
+                log_file.write(resume.log_text.rstrip("\n") + "\n")
+            log_file.write(f"--- resumed from {resume.run_dir.name} after {len(resume.done)} buildings ---\n")
+            log_file.flush()
+            (resume.run_dir / "resumed.txt").write_text(f"resumed in {stamp}\n", encoding="utf-8")
+        else:
+            cv2.imwrite(str(out / "start.png"), frame)
+            save_grid(out / "grid.json", grid)
+
+        def log(line: str) -> None:
+            log_file.write(line + "\n")
+            log_file.flush()
+            m = PROGRESS.match(line)
+            if m:
+                progress.done, progress.total = int(m.group(1)), int(m.group(2))
+                if ": placed" in line:  # "placed", or "placed (not checked)" for a skipped wall check
+                    progress.placed += 1
+                else:
+                    progress.problems += 1
+            elif line.startswith("[recheck]"):  # an unchecked wall counted as placed didn't go down
+                progress.placed = max(0, progress.placed - 1)
+                progress.problems += 1
+            progress.last = line
+            if on_line:
+                on_line(line)
+
+        started = time.time()
+        try:
+            builder = AutoBuilder(device, lib, grid, log=log, debug_dir=out / "debug",
+                                  cancelled=self._cancel.is_set, wall_check_every=self.wall_check_every)
+            if resume:
+                builder.resume(resume.done)
+            report = builder.build(layout)
+            # Then everything left in the tray (traps, pieces the scan missed) into free space,
+            # so the layout editor will save it.
+            if self.fill:
+                log("--- filling free space with what's left in the tray ---")
+            filled = builder.fill() if self.fill else []
+        except BuildCancelled:
+            log("--- cancelled ---")
+            raise
+        finally:
+            log_file.close()
+            progress.finished = True
+        (out / "report.json").write_text(report.to_json())
+        final = device.screenshot()
+        overlay = draw_plan(final, builder.grid, layout)
+        cv2.imwrite(str(out / "final.png"), final)
+        cv2.imwrite(str(out / "final_overlay.png"), overlay)
+        minutes = (time.time() - started) / 60
+        summary, left = summarise(layout, report, lib, minutes, filled)
+        (out / "summary.txt").write_text(summary, encoding="utf-8")
+        (out / "filled.json").write_text(json.dumps([f.__dict__ for f in filled], indent=1))
+        return BuildOutcome(report, summary, out, _png(final), _png(overlay), minutes, left, filled)
+
+
+class BuildPool:
+    """Several game accounts, each in its own emulator instance with its own BuildService.
+    A new build goes to the first free one; saving, sharing and resuming go to the account
+    that built the layout. Each account keeps its own run folders and empty-lawn reference
+    (sceneries can differ between accounts)."""
+
+    def __init__(self, services: list[BuildService]):
+        if not services:
+            raise ValueError("no accounts")
+        self.services = services
+
+    @classmethod
+    def from_accounts(cls, accounts, adb: str | None = None, navigate: bool = True,
+                      out_root: str | Path = "out/builds", data_root: str | Path = "data/accounts",
+                      **kwargs) -> "BuildPool":
+        """``accounts``: (name, serial) pairs. One account keeps the old single-account folders."""
+        accounts = list(accounts)
+        if len(accounts) <= 1:
+            name, serial = accounts[0] if accounts else ("", None)
+            return cls([BuildService(serial=serial, adb=adb, navigate=navigate, name=name, out_root=out_root,
+                                     **kwargs)])
+        return cls([BuildService(serial=serial, adb=adb, navigate=navigate, name=name,
+                                 out_root=Path(out_root) / name,
+                                 ref_frame=Path(data_root) / name / "autobuild_grid.png",
+                                 ref_grid=Path(data_root) / name / "autobuild_grid.json", **kwargs)
+                    for name, serial in accounts])
+
+    def install_helpers(self, log: Callable[[str], None] = print) -> None:
+        """Put the share-catcher app on every account's emulator now, so sharing never meets
+        a share sheet without it. Instances that aren't running are skipped (sharing checks
+        again before it starts)."""
+        from .share import ShareError, ensure_helper
+
+        for s in self.services:
+            name = s.name or "the emulator"
+            try:
+                ensure_helper(s.device_factory())
+                log(f"share helper ready on {name}")
+            except (DeviceError, ShareError) as e:
+                log(f"couldn't install the share helper on {name} yet: {e}")
+
+    def adopt_reference(self, frame: str | Path = REF_FRAME, grid: str | Path = REF_GRID) -> None:
+        """Switching from one account to several: the first account (the one that was used
+        alone) keeps the empty-lawn reference it already had."""
+        import shutil
+        first = self.services[0]
+        if Path(frame).exists() and Path(grid).exists() and not first.ref_frame.exists():
+            first.ref_frame.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(frame, first.ref_frame)
+            shutil.copyfile(grid, first.ref_grid)
+
+    @property
+    def multi(self) -> bool:
+        return len(self.services) > 1
+
+    @property
+    def busy(self) -> bool:
+        """Every account is busy."""
+        return all(s.busy for s in self.services)
+
+    def get(self, name: str) -> BuildService | None:
+        return next((s for s in self.services if s.name == name), None)
+
+    def reserve_free(self) -> BuildService | None:
+        """Claim the first free account (``release`` it when done), or None if all are busy."""
+        return next((s for s in self.services if s.reserve()), None)
+
+    def last_stopped(self) -> tuple[BuildService, Resume] | None:
+        """The newest build (across accounts) that can be carried on."""
+        found = [(s, r) for s in self.services if (r := s.last_stopped()) is not None]
+        return max(found, key=lambda sr: sr[1].run_dir.name) if found else None
+
+    def last_built(self) -> BuildService:
+        """The account with the newest build (the one /share means by default)."""
+        def newest(s: BuildService) -> str:
+            if not s.out_root.exists():
+                return ""
+            runs = [d.name for d in s.out_root.iterdir() if d.is_dir() and (d / "layout.json").exists()]
+            return max(runs, default="")
+        return max(self.services, key=newest)
+
+
+GRID_CORNERS = ("top", "right", "bottom", "left")
+
+
+def centre_view(device, tray_top: int) -> np.ndarray:
+    """Zoom all the way out and pan so the empty lawn sits in the middle of the space above
+    the tray (some sceneries don't zoom out as far, leaving a corner at the screen's edge).
+    Returns a screenshot of the result; leaves the view alone if the lawn can't be found."""
+    from .device import pinch_out
+
+    try:
+        pinch_out(device, rounds=2)
+    except Exception:  # noqa: BLE001 - no touchscreen (tests, images)
+        pass
+    frame = device.screenshot()
+    for _ in range(2):
+        try:
+            grid = checker_grid(frame, tray_top)
+        except GridNotFound:
+            return frame
+        w = frame.shape[1]
+        dx = w / 2 - (grid.left[0] + grid.right[0]) / 2
+        dy = tray_top / 2 - (grid.top[1] + grid.bottom[1]) / 2
+        if np.hypot(dx, dy) < 15:
+            break
+        # Drag on scenery left of the village, which doesn't react to touches.
+        p = np.array([0.08 * w, 0.65 * frame.shape[0]])
+        q = p + (dx, dy)
+        device.drag_path([p, p + (q - p) * 0.3, p + (q - p) * 0.7, q, q], step=0.2)
+        time.sleep(0.8)
+        frame = device.screenshot()
+    return frame
+
+
+def save_grid(path: Path, grid: VillageGrid) -> None:
+    path.write_text(json.dumps({k: [float(v) for v in getattr(grid, k)] for k in GRID_CORNERS}))
+
+
+def start_grid(run_dir: Path) -> VillageGrid:
+    """The village grid as it was on a run's first screenshot. BuildNotReady if unreadable."""
+    try:
+        if (run_dir / "grid.json").exists():
+            c = json.loads((run_dir / "grid.json").read_text())
+            # re-fitted: grids saved before the covered-corner fix may be skewed
+            return VillageGrid(*_fit_diamond(*(tuple(c[k]) for k in GRID_CORNERS)))
+        start = cv2.imread(str(run_dir / "start.png"))  # runs from before grid.json was saved
+        return checker_grid(start, find_tray(start).top)
+    except (GridNotFound, TrayNotFound, ValueError, KeyError, TypeError) as e:
+        raise BuildNotReady(f"Can't read the village grid from {run_dir.name}/start.png.") from e
+
+
+def grass_tiles(grid: VillageGrid, frame: np.ndarray) -> np.ndarray:
+    """44x44 bool: tiles whose middle shows plain green grass (no building or wall on them)."""
+    from .catalogue import GRID_SIZE
+
+    u = np.array([0.3, 0.5, 0.7])
+    tx, ty, du, dv = np.meshgrid(np.arange(GRID_SIZE), np.arange(GRID_SIZE), u, u, indexing="ij")
+    pts = grid.to_px(np.stack([tx + du, ty + dv], axis=-1).reshape(-1, 2)).reshape(GRID_SIZE, GRID_SIZE, 9, 2)
+    h, w = frame.shape[:2]
+    hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
+    px = hsv[pts[..., 1].astype(int).clip(0, h - 1), pts[..., 0].astype(int).clip(0, w - 1)]
+    green = (px[..., 0] >= 30) & (px[..., 0] <= 55) & (px[..., 1] >= 70) & (px[..., 2] >= 100)
+    return green.mean(axis=2) >= 0.8
+
+
+def _png(img: np.ndarray, max_width: int = 1600) -> bytes:
+    if img.shape[1] > max_width:
+        f = max_width / img.shape[1]
+        img = cv2.resize(img, None, fx=f, fy=f, interpolation=cv2.INTER_AREA)
+    ok, buf = cv2.imencode(".png", img)
+    return buf.tobytes() if ok else b""
+
+
+def summarise(layout: Layout, report: BuildReport, lib: IconLibrary, minutes: float,
+              filled: list | None = None, finishing: bool = False) -> tuple[str, list[str]]:
+    counts = report.counts()
+    total = len(report.steps)
+    if finishing:
+        lines = [f"Finished the layout in {minutes:.0f} min."]
+    else:
+        lines = [f"Built in {minutes:.0f} min: {counts.get('placed', 0) + counts.get('corrected', 0)} of {total} on target."]
+    left: list[str] = []
+    refilled = Counter(f.type for f in (filled or []) if f.status in ("placed", "misplaced"))
+    for s in report.steps:
+        if s.status in ("not_found", "failed") and refilled[s.type] > 0:
+            refilled[s.type] -= 1  # it went down in free space instead of its own spot
+            left.append(f"{get_type(s.type).name} (meant for ({s.x}, {s.y})): put in free space, move it")
+            continue
+        if s.status in ("not_found", "failed"):
+            left.append(f"{get_type(s.type).name} at ({s.x}, {s.y})" + (f": {s.note}" if s.note else ""))
+    unlabelled = sorted({s.type for s in report.steps if s.note == "no labelled icon"})
+    if unlabelled:
+        lines.append("No labelled tray icon for: " + ", ".join(CATALOGUE[k].name for k in unlabelled) + ".")
+    if not finishing and not any(b.type == "town_hall" for b in layout.buildings):
+        lines.append("The layout has no Town Hall: place it yourself.")
+    if left:
+        lines.append(f"Place by hand ({len(left)}):")
+        grouped = Counter(left)
+        lines += [f"• {k}" + (f" ×{n}" if n > 1 else "") for k, n in grouped.items()]
+    if filled:
+        put = Counter(get_type(f.type).name for f in filled if f.status in ("placed", "misplaced"))
+        if put:
+            lines.append("Put down in free space from what was left in the tray: "
+                         + ", ".join(f"{k} ×{n}" if n > 1 else k for k, n in put.items()) + ".")
+        stuck = Counter(get_type(f.type).name for f in filled if f.status == "not_found")
+        if stuck:
+            lines.append("No room left for: " + ", ".join(stuck) + ".")
+    flagged = [s for s in report.steps if s.status == "misplaced"]
+    if flagged:
+        lines.append(f"{len(flagged)} flagged as possibly a tile off (often just hard to read in crowded spots): "
+                     "compare with the outlines on the overlay.")
+    lines.append("Nothing has been saved in the game: check it, then press Save.")
+    return "\n".join(lines), left
