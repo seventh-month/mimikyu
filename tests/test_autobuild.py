@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from basebot.autobuild import AutoBuilder, build_order
-from basebot.catalogue import get_type
+from basebot.catalogue import GRID_SIZE, get_type
 from basebot.frames import load_image
 from basebot.grid import detect_grid
 from basebot.layout import Building, Layout
@@ -380,6 +380,20 @@ def test_skips_the_first_drop_onto_a_taken_tile(tmp_path, edit_mode, grid, blank
     assert editor.drops == 1  # only the retry tried it
 
 
+def test_game_display_finds_the_games_window():
+    from basebot.device import game_display
+
+    other_window = (
+        "Display #2 (activities from top to bottom):\nDisplay #0 (activities from top to bottom):\n"
+        "Display #3 (activities from top to bottom):\n"
+        "  ResumedActivity: ActivityRecord{1 u0 com.supercell.clashofclans/com.supercell.titan.GameApp t18}\n")
+    main = ("Display #0 (activities from top to bottom):\n"
+            "  ResumedActivity: ActivityRecord{2 u0 com.supercell.clashofclans/com.supercell.titan.GameApp t9}\n")
+    assert game_display(other_window) == 3
+    assert game_display(main) == 0
+    assert game_display("Display #0 (activities from top to bottom):\n") is None
+
+
 def test_raw_screencap_decodes_like_png():
     import struct
 
@@ -615,6 +629,43 @@ def test_removes_misplaced_pieces_and_drops_them_again(tmp_path, edit_mode, grid
     assert all(s.status in ("placed", "misplaced") for s in report.steps), report.to_json()
     assert len(report.steps) == len(LAYOUT.buildings)
     assert sorted(tuple(b) for b in editor.placed) == sorted((b.type, b.x, b.y) for b in LAYOUT.buildings)
+
+
+def test_remove_trusts_the_tray_over_the_lawn(tmp_path, edit_mode, grid, blank_editor):
+    # 2026-12-07: Remove took a wall standing behind an Inferno Tower. The wall's tiles showed no
+    # change (the tower's sprite covers them) but the tower's did, so the builder decided the
+    # tower had gone, queued it again and looked for its card for a minute. The wall's card
+    # count going up in the tray says what really went.
+    blank, tray = blank_editor
+    lib = make_library(tmp_path, edit_mode, LABELS)
+    editor = RemovingEditor(blank, grid, tray, {i: LABELS.get(i, "unknown") for i in range(len(tray.cards))})
+    editor.placed = [["x_bow", 20, 20], ["wall", 19, 18]]
+    editor.used = {0: 2, 5: 1}
+    b = AutoBuilder(editor, lib, grid, log=lambda m: None)
+    b.mark_patch("x_bow", 20, 20)
+    b.mark_patch("wall", 19, 18)
+    before = editor.screenshot()
+    misread = np.zeros((GRID_SIZE, GRID_SIZE), bool)
+    misread[20:23, 20:23] = True  # the lawn says: the x_bow's tiles emptied, the wall's didn't
+    b.changed_tiles = lambda *a: misread
+    removed = b.remove_piece("wall", (19, 18), before, find_tray(before), (5.0, 5.0))
+    assert editor.removed == [("wall", 19, 18)]
+    assert removed == ("wall", 19, 18)
+    assert ("x_bow", 20, 20) in b.pieces and not b.requeue
+
+
+def test_returned_types_reads_the_card_that_went_up(tmp_path, edit_mode, grid, blank_editor):
+    blank, tray = blank_editor
+    lib = make_library(tmp_path, edit_mode, LABELS)
+    editor = FakeEditor(blank, grid, tray, {i: LABELS.get(i, "unknown") for i in range(len(tray.cards))})
+    editor.used = {0: 2, 5: 1}
+    b = AutoBuilder(editor, lib, grid, log=lambda m: None)
+    before = editor.screenshot()
+    assert b.returned_types(before, before) is None  # nothing changed: can't say
+    editor.used[5] = 0
+    assert b.returned_types(before, editor.screenshot()) == {"x_bow"}
+    editor.used[0] = 1  # two cards changed at once: too much to read
+    assert b.returned_types(before, editor.screenshot()) is None
 
 
 def test_forest_scenery_lawn_and_tray():

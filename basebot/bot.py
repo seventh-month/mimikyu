@@ -430,6 +430,12 @@ async def start_build(bot: BaseBot, interaction: discord.Interaction, layout: La
         where = f" (account {svc.name})" if accounts.multi and svc.name else ""
         await interaction.followup.send(f"Can't start yet{where}: {e}", ephemeral=True)
         return False
+    except Exception as e:  # noqa: BLE001 - say so, rather than leave Discord "thinking" for ever
+        svc.release()
+        log.exception("getting %s ready for a build failed", svc.name or "the emulator")
+        where = f" (account {svc.name})" if accounts.multi and svc.name else ""
+        await interaction.followup.send(f"Couldn't get the game ready{where}: {e}", ephemeral=True)
+        return False
     except BaseException:
         svc.release()
         raise

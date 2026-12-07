@@ -85,6 +85,9 @@ REFUSED = "refused: the spot is taken"
 UNCHECKED = "(not checked)"
 TRAY_UNCHANGED = "the tray didn't change"  # a trap the game refused
 WALL_ALERT = 8  # walls checked one by one after a checked wall went wrong
+# Where to tap a piece to select it for Remove, as a fraction of its footprint from its back
+# corner (0.5 is the middle): towards the back, away from taller sprites in front of it.
+REMOVE_TAP = 0.35
 # Pause between the finger's moves when dragging a card onto the village (it makes four).
 DROP_STEP = 0.12
 # Where a dropped building's footprint centre lands relative to the finger, in tiles
@@ -877,7 +880,9 @@ class AutoBuilder:
         from .share import _find
 
         size = get_type(key).size
-        lc = self.tile_px(landed[0] + size / 2, landed[1] + size / 2)
+        # Tap the back of the footprint (the top of its diamond on screen), not the middle: a
+        # taller piece in front draws its sprite up over the middle, and the tap would select it.
+        lc = self.tile_px(landed[0] + size * REMOVE_TAP, landed[1] + size * REMOVE_TAP)
         self.screen.tap(*lc)
         button = None
         for _ in range(3):
@@ -891,17 +896,40 @@ class AutoBuilder:
         time.sleep(0.6)
         self.screen.tap(*desel)
         after = self.close_popup(self.screen.screenshot(), avoid_x=lc[0])
+        try:  # a card coming back into the tray can make the others slide along: wait for them
+            after, _ = still_frame(self.screen, prev=after)
+        except TrayNotFound:
+            pass
         gone = self.changed_tiles(before, after, tray.top)
 
         def emptied(p):
             s = get_type(p[0]).size
             return float(gone[p[1]: p[1] + s, p[2]: p[2] + s].mean())
 
-        candidates = [p for p in self.pieces if emptied(p) > 0.5]
-        if not candidates:
+        mine = (key, *landed)
+        # The tray says which type went back (its card's count went up). The lawn can't always:
+        # a wall behind a tall tower changes nothing on screen when it goes, while the tower's
+        # tiles do change, and an Inferno Tower was once "removed" three times that way while
+        # it stood where it belonged (2026-12-07).
+        returned = self.returned_types(before, after)
+        pool = self.pieces if returned is None else [p for p in self.pieces if p[0] in returned]
+        candidates = [p for p in pool if emptied(p) > 0.5]
+        if returned is not None and key in returned and mine in self.pieces:
+            removed = mine
+        elif candidates:
+            removed = max(candidates, key=lambda p: (p == mine, emptied(p)))
+        elif returned is not None and pool:  # hidden when it went: the one of that type nearest the tap
+            def dist(p):
+                s = get_type(p[0]).size
+                return float(np.hypot(p[1] + s / 2 - (landed[0] + size / 2), p[2] + s / 2 - (landed[1] + size / 2)))
+            near = min(pool, key=dist)
+            if dist(near) > size / 2 + 2.5:
+                self.log("  pressed Remove but can't tell what went back to the tray")
+                return None
+            removed = near
+        else:
             self.log("  pressed Remove but can't tell what went back to the tray")
             return None
-        removed = max(candidates, key=lambda p: (p == (key, *landed), emptied(p)))
         self.unmark(*removed)
         target = self.targets.pop(removed, None)
         if removed != (key, *landed):
@@ -909,6 +937,29 @@ class AutoBuilder:
             if target is not None:
                 self.requeue.append(target)
         return removed
+
+    def returned_types(self, before: np.ndarray, after: np.ndarray) -> set[str] | None:
+        """Types a piece went back into the tray as, between two still screenshots: the cards
+        whose count changed, or a card that turned up. None when the tray can't say (not found,
+        nothing visible changed, or it changed too much to read: it scrolled)."""
+        from collections import Counter
+
+        try:
+            tb = self.library.label_tray(before, find_tray(before))
+            ta = self.library.label_tray(after, find_tray(after))
+        except TrayNotFound:
+            return None
+        lb = [c.label for c in tb.cards]
+        la = [c.label for c in ta.cards]
+        same_cards = lb == la and all(abs(a.x0 - b.x0) <= 4 for a, b in zip(ta.cards, tb.cards))
+        if same_cards:
+            changed = [c.label for c in ta.cards if card_changed(before, after, c)]
+        else:  # a card came back (the others slid along)
+            changed = list((Counter(la) - Counter(lb)).elements())
+        changed = [t for t in changed if t and t != IGNORE]
+        if not changed or len(changed) > 1:
+            return None
+        return set(changed)
 
     def clear_blockers(self, b: Building, frame: np.ndarray, tray: Tray, desel) -> None:
         """A drop at ``b`` was refused. If a piece this run put down in the wrong place is in the

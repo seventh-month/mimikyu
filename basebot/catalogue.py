@@ -47,7 +47,7 @@ _TYPES = [
     _b("workshop", "Workshop", 4, "army"),
     _b("pet_house", "Pet House", 3, "army"),
     _b("blacksmith", "Blacksmith", 3, "army"),
-    _b("hero_hall", "Hero Hall", 3, "army"),
+    _b("hero_hall", "Hero Hall", 4, "army"),
     _b("hero_banner", "Hero Banner", 2, "army"),
     # builders
     _b("builders_hut", "Builder's Hut", 2, "builder"),

@@ -150,6 +150,7 @@ class Device:
         self._shell: _Shell | None = None
         self._shell_lock = threading.Lock()
         self._raw = True  # screenshots as raw pixels (no PNG to encode on the device); off if unsupported
+        self._display: list[str] = []  # ["-d", id] for screencap once several displays turn up
         self.settle = settle  # seconds to wait after an input for the game to redraw
         # drag_path: seconds to hold still after pressing (so the game sees a grab, not a tap)
         # and before letting go (so what's dragged doesn't trail behind the finger). Were 0.3.
@@ -178,13 +179,23 @@ class Device:
             raise DeviceError(f"{' '.join(args)} failed: {res.stderr.decode(errors='replace').strip()}")
         return res
 
+    def _screencap(self, *args: str) -> bytes:
+        """``screencap`` output. With several displays (a MuMu app opened in its own window)
+        screencap puts a warning in front of the image: then check the game is on the main
+        display and name that display from now on."""
+        out = self._run("exec-out", "screencap", *self._display, *args).stdout
+        if self._display or not out.startswith(b"[Warning] Multiple displays"):
+            return out
+        self._display = ["-d", main_display_id(self)]
+        return self._run("exec-out", "screencap", *self._display, *args).stdout
+
     def screenshot(self) -> np.ndarray:
         if self._raw:
-            img = decode_raw_screencap(self._run("exec-out", "screencap").stdout)
+            img = decode_raw_screencap(self._screencap())
             if img is not None:
                 return img
             self._raw = False  # some other format: PNG from now on
-        png = self._run("exec-out", "screencap", "-p").stdout
+        png = self._screencap("-p")
         img = cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_COLOR)
         if img is None:
             raise DeviceError("screencap returned no image")
@@ -261,6 +272,42 @@ class Device:
             self.tap(*tap)
             return
         time.sleep(self.settle)
+
+
+GAME_PACKAGE = "com.supercell.clashofclans"
+
+
+def game_display(activities: str) -> int | None:
+    """The display (logical number) the game is the resumed app on, from ``dumpsys activity
+    activities``; None if it isn't resumed anywhere."""
+    import re
+
+    display = None
+    for line in activities.splitlines():
+        if m := re.match(r"\s*Display #(\d+)", line):
+            display = int(m.group(1))
+        elif "ResumedActivity" in line and GAME_PACKAGE in line and display is not None:
+            return display
+    return None
+
+
+def main_display_id(device: "Device") -> str:
+    """The screencap id of display 0, after checking the game is on it (taps and zooming only
+    reach display 0). DeviceError if the game is open in a window of its own."""
+    import re
+
+    activities = device._run("shell", "dumpsys", "activity", "activities", check=False).stdout.decode(errors="replace")
+    where = game_display(activities)
+    if where not in (None, 0):
+        raise DeviceError(
+            "the game is open in a window of its own (display {}), not on the emulator's main screen, so the "
+            "bot can't see or tap it. In MuMu, close that window, then open the game from the emulator's home "
+            "screen.".format(where))
+    ids = device._run("shell", "dumpsys", "SurfaceFlinger", "--display-id", check=False).stdout.decode(errors="replace")
+    m = re.search(r"Display (\d+) \(HWC display 0\)", ids) or re.search(r"Display (\d+)", ids)
+    if not m:
+        raise DeviceError("the emulator has several displays and their ids can't be read")
+    return m.group(1)
 
 
 def _touchscreen(device: "Device") -> tuple[str, int, int] | None:
