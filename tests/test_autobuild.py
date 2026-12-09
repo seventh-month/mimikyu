@@ -557,6 +557,33 @@ def test_fill_puts_leftovers_inside_the_walls(tmp_path, edit_mode, grid, blank_e
         assert not (x < 19 and 15 < x + s and y < 19 and 15 < y + s)
 
 
+def test_fill_spots_used_up_cards_without_sweeping_for_each(tmp_path, edit_mode, grid, blank_editor):
+    # A card leaves the tray when its last piece goes down. The fill used to sweep the whole tray
+    # (40-100 s in the game) each time a size ran out, to be sure; now it notes the card going
+    # and checks them all in one sweep at the end.
+    blank, tray = blank_editor
+    labels = {0: "wall", 3: "town_hall", 6: "bomb", 7: "giant_bomb"}
+    lib = make_library(tmp_path, edit_mode, labels)
+
+    class Counting(FakeEditor):
+        sweeps = 0
+
+        def drag(self, x1, y1, x2, y2, ms=700):
+            if abs(y2 - y1) < 20 and y1 > self.tray.y0:  # sliding the tray
+                self.sweeps += 1
+                return
+            super().drag(x1, y1, x2, y2, ms)
+
+    editor = Counting(blank, grid, tray, {i: labels.get(i, "unknown") for i in range(len(tray.cards))},
+                      counts={0: 0, 3: 0, 6: 3, 7: 2})
+    builder = AutoBuilder(editor, lib, grid, log=lambda m: None)
+    filled = builder.fill()
+    assert sorted(b[0] for b in editor.placed) == ["bomb"] * 3 + ["giant_bomb"] * 2, [r.__dict__ for r in filled]
+    # the opening look at the whole tray and the closing check: one sweep (both ways) each.
+    # Before: another for every size that ran out.
+    assert editor.sweeps <= 4, editor.sweeps
+
+
 def test_missed_pieces_free_their_tiles_for_the_fill():
     """A 3x3 that never went down used to keep its spot reserved, so a leftover mortar found
     "no room" with gaps on the lawn."""

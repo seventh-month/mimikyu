@@ -565,11 +565,14 @@ class AutoBuilder:
         self.tray_labels |= {c.label for c in tray.cards if c.label}
         return frame, tray
 
-    def find_card(self, wanted: set[str]) -> tuple[Card, np.ndarray, Tray] | None:
+    def find_card(self, wanted: set[str], start: tuple[np.ndarray, Tray] | None = None
+                  ) -> tuple[Card, np.ndarray, Tray] | None:
+        """A card of a ``wanted`` type, scrolling the tray both ways if needed. ``start``: a
+        labelled still frame of the tray just read, so it needn't be read again."""
         if self.cancelled is not None and self.cancelled():  # before every piece, building or filling
             raise BuildCancelled()
         ends = 0
-        frame, tray = self.read_tray()
+        frame, tray = start or self.read_tray()
         for _ in range(60):
             for c in tray.cards:
                 if c.label in wanted:
@@ -1045,18 +1048,37 @@ class AutoBuilder:
         self.find_card(set())
         gave_up |= fillable - self.tray_labels
         sizes = sorted({get_type(k).size for k in fillable}, reverse=True)
+        # Cards that left the tray when their last piece went down. Most are used up, but a card
+        # misread once would leave a piece in the tray (and the layout unsaveable), so they're
+        # all looked for in one sweep at the end. Finding out by sweeping the whole tray for
+        # each size as it ran out cost 40-100 s a time (2026-12-06/07 fills).
+        gone: set[str] = set()
+        last: str | None = None  # the type just put down from a card on the tray as it is now
         for _ in range(500):
             # Biggest pieces first: small ones fit in the gaps big ones can't use.
             t0 = time.perf_counter()
             found = None
+            start = None
+            if last is not None:
+                start = self.read_tray()
+                if last not in {c.label for c in start[1].cards}:
+                    gone.add(last)
+                last = None
             for sz in sizes:
-                want = {k for k in fillable - gave_up if get_type(k).size == sz}
+                want = {k for k in fillable - gave_up - gone if get_type(k).size == sz}
                 if not want:
                     continue
-                found = self.find_card(want)
+                found = self.find_card(want, start)
+                start = None  # find_card may have scrolled
                 if found is not None:
                     break
                 gave_up |= want  # a whole sweep of the tray found none of these: they're used up
+            if found is None and gone:
+                found = self.find_card(gone, start)  # the one sweep that checks they're all used up
+                if found is None:
+                    gave_up |= gone
+                else:
+                    gone.discard(found[0].label)
             if found is None:
                 break
             card, before, tray = found
@@ -1095,6 +1117,7 @@ class AutoBuilder:
             else:
                 self.failures[key] = 0
                 placed.append(spot)
+                last = key
         self.wait_for_debug()
         self.log_timing("fill", len(out))
         return out
