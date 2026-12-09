@@ -54,6 +54,11 @@ where the emulator runs (set up as in "Auto-building a layout" below). Then:
   screenshot in the pop-up, or leave it empty to rescan the same file.
 * **Cancel build** (on the build's progress message) stops it after the piece being
   placed. Nothing is saved; `/resume` carries on from there, or a new build clears slot 3.
+* **Save & share** also keeps the built layout with its link (`data/saved_layouts.db`). When
+  anyone later scans the same base (at least 90% of the pieces on the same tiles, give or
+  take one), the scan reply says **Already built** with the link and an **Open saved layout**
+  button, so it needn't be built again (**Build again** is still there). Saving the same base
+  again replaces its link.
 
 Only the listed users (or members with a listed role) can start a build, one at a time. Before starting, the bot
 checks the emulator is in Village Edit Mode on an empty layout and says what to fix

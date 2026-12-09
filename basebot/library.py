@@ -1,0 +1,117 @@
+"""Saved layouts: every layout the bot built and saved, with its share link, so a later scan of
+the same base can hand out the link straight away instead of building it again.
+
+**Save & share** under a finished build records (layout, link). A new scan is compared with
+every saved layout: buildings of the same type within a tile of each other count as the same
+piece (scans of one base differ by a tile here and there), and a saved layout matches when at
+least ``MATCH`` of the larger one's pieces pair up. Saving a layout that matches one already kept
+replaces it, so each base is kept once with its newest link.
+
+Kept in a small SQLite file (``data/saved_layouts.db``).
+"""
+from __future__ import annotations
+
+import sqlite3
+import time
+from collections import defaultdict
+from dataclasses import dataclass
+from pathlib import Path
+
+from .layout import Layout
+
+DEFAULT_PATH = Path("data/saved_layouts.db")
+MATCH = 0.9  # share of pieces that must pair up for two scans to be the same base
+
+
+@dataclass
+class Saved:
+    id: int
+    layout: Layout
+    link: str
+    title: str
+    saved_by: int | None
+    saved_at: float
+    score: float = 1.0  # how closely it matched the scan it was looked up for
+
+
+def similarity(a: Layout, b: Layout) -> float:
+    """0..1: the share of pieces (of the layout with more) that have a piece of the same type at
+    the same tile, or failing that one tile away, in the other."""
+    if not a.buildings or not b.buildings:
+        return 0.0
+    left: dict[str, dict[tuple[int, int], int]] = defaultdict(lambda: defaultdict(int))
+    for p in b.buildings:
+        left[p.type][(p.x, p.y)] += 1
+    unpaired = []
+    paired = 0
+    for p in a.buildings:  # exact tiles first, so a near miss never takes another piece's exact twin
+        spots = left[p.type]
+        if spots.get((p.x, p.y), 0):
+            spots[(p.x, p.y)] -= 1
+            paired += 1
+        else:
+            unpaired.append(p)
+    for p in unpaired:
+        spots = left[p.type]
+        for dx in (-1, 0, 1):
+            hit = next(((p.x + dx, p.y + dy) for dy in (-1, 0, 1) if spots.get((p.x + dx, p.y + dy), 0)), None)
+            if hit:
+                spots[hit] -= 1
+                paired += 1
+                break
+    return paired / max(len(a.buildings), len(b.buildings))
+
+
+class LayoutLibrary:
+    """Saved layouts and their links. ``path=None`` keeps them in memory only (tests)."""
+
+    def __init__(self, path: str | Path | None = DEFAULT_PATH):
+        if path is not None:
+            Path(path).parent.mkdir(parents=True, exist_ok=True)
+        self.db = sqlite3.connect(str(path) if path is not None else ":memory:", check_same_thread=False)
+        self.db.execute("""CREATE TABLE IF NOT EXISTS saved (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            layout_json TEXT NOT NULL,
+            pieces INTEGER NOT NULL,
+            link TEXT NOT NULL,
+            title TEXT NOT NULL DEFAULT '',
+            saved_by INTEGER,
+            saved_at REAL NOT NULL)""")
+        self.db.commit()
+
+    def __len__(self) -> int:
+        return self.db.execute("SELECT COUNT(*) FROM saved").fetchone()[0]
+
+    def find(self, layout: Layout, threshold: float = MATCH) -> Saved | None:
+        """The saved layout most like ``layout``, if one matches at least ``threshold``."""
+        n = len(layout.buildings)
+        if not n:
+            return None
+        # A match needs at least threshold * the larger piece count paired, so sizes can't differ much.
+        rows = self.db.execute(
+            "SELECT id, layout_json, link, title, saved_by, saved_at FROM saved WHERE pieces BETWEEN ? AND ?",
+            (int(n * threshold), int(n / threshold) + 1))
+        best: Saved | None = None
+        for id_, text, link, title, by, at in rows:
+            saved = Layout.from_json(text)
+            score = similarity(layout, saved)
+            if score >= threshold and (best is None or score > best.score):
+                best = Saved(id_, saved, link, title, by, at, score)
+        return best
+
+    def save(self, layout: Layout, link: str, title: str = "", saved_by: int | None = None,
+             now: float | None = None) -> Saved:
+        """Keep ``layout`` with ``link``, replacing a saved layout of the same base if there is one."""
+        now = time.time() if now is None else now
+        text = layout.to_json(indent=None)
+        old = self.find(layout)
+        if old is not None:
+            self.db.execute("UPDATE saved SET layout_json=?, pieces=?, link=?, title=?, saved_by=?, saved_at=? "
+                            "WHERE id=?", (text, len(layout.buildings), link, title, saved_by, now, old.id))
+            id_ = old.id
+        else:
+            id_ = self.db.execute(
+                "INSERT INTO saved (layout_json, pieces, link, title, saved_by, saved_at) VALUES (?,?,?,?,?,?)",
+                (text, len(layout.buildings), link, title, saved_by, now)).lastrowid
+        self.db.commit()
+        return Saved(id_, layout, link, title, saved_by, now)

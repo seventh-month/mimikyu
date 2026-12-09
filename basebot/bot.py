@@ -56,6 +56,7 @@ from .frames import IMAGE_EXTS, VIDEO_EXTS
 from .grid import GridNotFound
 from .pipeline import Scanner, ScanResult
 from .layout import Layout
+from .library import LayoutLibrary, Saved
 from .remote_build import BuildNotReady, BuildPool, BuildService, Resume
 from .render import render_png_bytes
 from .updates import OFF, UpdateChannels, pick_channel
@@ -85,8 +86,10 @@ class BaseBot(discord.Client):
                  builder: BuildPool | BuildService | None = None,
                  build_user_ids: frozenset[int] = frozenset(), build_role_ids: frozenset[int] = frozenset(),
                  admin_ids: frozenset[int] = frozenset(), whitelist: Whitelist | None = None,
-                 allowed_channel_ids: frozenset[int] = frozenset(), updates: UpdateChannels | None = None):
+                 allowed_channel_ids: frozenset[int] = frozenset(), updates: UpdateChannels | None = None,
+                 library: LayoutLibrary | None = None):
         super().__init__(intents=discord.Intents.default())
+        self.library = library or LayoutLibrary(None)  # built and saved layouts with their links
         self.allowed_channel_ids = allowed_channel_ids
         self.updates = updates or UpdateChannels(None)  # where each server wants update posts
         self.tree = ChannelLimitedTree(self)
@@ -219,15 +222,20 @@ class ScanView(discord.ui.View):
     Only ``owner`` (whoever ran the scan) and whitelist admins can press them."""
 
     def __init__(self, bot: BaseBot, images, title: str, layout: Layout | None = None,
-                 owner: int | None = None):
+                 owner: int | None = None, saved: Saved | None = None):
         super().__init__(timeout=6 * 3600)
         self.images = _as_list(images)  # the screenshot(s) scanned
         self.image = self.images[0]
         self.bot, self.title, self.layout, self.owner = bot, title, layout, owner
         if layout is None or bot.builder is None:
             self.remove_item(self.build_it)
+        elif saved is not None:
+            self.build_it.label = "Build again"
         if layout is None:
             self.remove_item(self.get_json)
+        if saved is not None and saved.link.startswith(("http://", "https://")):
+            # a link button: anyone can open it, the owner-only check never sees it
+            self.add_item(discord.ui.Button(label="Open saved layout", url=saved.link, emoji="\N{LINK SYMBOL}"))
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if self.owner is None or interaction.user.id == self.owner or self.bot.is_admin(interaction.user):
@@ -315,9 +323,10 @@ async def send_scan(bot: BaseBot, interaction: discord.Interaction, images, titl
     png = await asyncio.to_thread(render_png_bytes, result.layout)
     # how the screenshots went together, and any left out
     notes = [n for n in result.notes if n.startswith(("Read ", "Screenshot "))] if len(images) > 1 else []
-    view = ScanView(bot, images, title, result.layout, owner)
+    saved = await asyncio.to_thread(bot.library.find, result.layout)  # built and saved before?
+    view = ScanView(bot, images, title, result.layout, owner, saved)
     name = discord.utils.escape_markdown(title or Path(images[0].filename).stem)
-    embed = looks.scan_embed(result.layout, name, notes, can_build=bot.builder is not None)
+    embed = looks.scan_embed(result.layout, name, notes, can_build=bot.builder is not None, saved=saved)
     await interaction.followup.send(embed=embed, file=discord.File(io.BytesIO(png), filename="blueprint.png"),
                                     view=view)
 
@@ -561,20 +570,23 @@ async def _run_build(bot: BaseBot, svc: BuildService, status: discord.Message, l
              discord.File(io.BytesIO(outcome.final_png), filename="result.png"),
              discord.File(io.BytesIO(outcome.summary.encode()), filename="summary.txt")]
     await status.channel.send(user.mention, embed=looks.result_embed(name, outcome, account), files=files,
-                              view=SaveShareView(bot, svc))
+                              view=SaveShareView(bot, svc, layout, title))
 
 
 class SaveShareView(discord.ui.View):
     """The "Save & share" button under a finished build: saves the layout (on the account that
-    built it) and posts its link."""
+    built it) and posts its link. The layout is kept with its link (``bot.library``), so later
+    scans of the same base get the link without building it again."""
 
-    def __init__(self, bot: BaseBot, svc: BuildService | None = None):
+    def __init__(self, bot: BaseBot, svc: BuildService | None = None, layout: Layout | None = None,
+                 title: str = ""):
         super().__init__(timeout=6 * 3600)
-        self.bot, self.svc = bot, svc
+        self.bot, self.svc, self.layout, self.title = bot, svc, layout, title
 
     @discord.ui.button(label="Save & share", emoji="\N{LINK SYMBOL}", style=discord.ButtonStyle.success)
     async def save_share(self, interaction: discord.Interaction, button: discord.ui.Button):
-        if await share_layout(self.bot, interaction, save=True, service=self.svc):
+        if await share_layout(self.bot, interaction, save=True, service=self.svc, layout=self.layout,
+                              title=self.title):
             button.disabled = True
             button.label = "Saved"
             try:
@@ -584,9 +596,11 @@ class SaveShareView(discord.ui.View):
 
 
 async def share_layout(bot: BaseBot, interaction: discord.Interaction, save: bool,
-                       service: BuildService | None = None) -> bool:
+                       service: BuildService | None = None, layout: Layout | None = None,
+                       title: str = "") -> bool:
     """Save (optionally) and share slot 3 on ``service``'s account (default: the account with
-    the newest build)."""
+    the newest build). With ``save`` and ``layout`` (what was built there) the link is kept for
+    later scans of the same base."""
     accounts = pool(bot)
     allowed = usable(bot, interaction.user)
     if not allowed:
@@ -607,6 +621,12 @@ async def share_layout(bot: BaseBot, interaction: discord.Interaction, save: boo
         return False
     finally:
         svc.release()
+    library = getattr(bot, "library", None)
+    if save and layout is not None and layout.buildings and library is not None:
+        try:
+            await asyncio.to_thread(library.save, layout, link, title, interaction.user.id)
+        except Exception:  # noqa: BLE001 - the link still goes out; only remembering it failed
+            log.exception("couldn't keep the saved layout's link")
     where = f"Account {svc.name} · layout slot {svc.SHARE_SLOT}" if accounts.multi and svc.name \
         else f"Layout slot {svc.SHARE_SLOT}"
     view = discord.ui.View()
@@ -1142,7 +1162,8 @@ def main() -> None:
         log.info("auto-building on for %d user(s), %d role(s), %d whitelist admin(s) and %d whitelist grant(s)",
                  len(cfg.build_user_ids), len(cfg.build_role_ids), len(cfg.whitelist_admins), len(whitelist.grants))
     bot = BaseBot(scanner, cfg.dev_guild_id, builder, cfg.build_user_ids, cfg.build_role_ids,
-                  cfg.whitelist_admins, whitelist, cfg.allowed_channel_ids, UpdateChannels())
+                  cfg.whitelist_admins, whitelist, cfg.allowed_channel_ids, UpdateChannels(), LayoutLibrary())
+    log.info("%d saved layout(s) with links", len(bot.library))
     bot.build_gif = cfg.build_gif
     if cfg.build_gif and not cfg.build_gif.startswith(("http://", "https://")) and not Path(cfg.build_gif).is_file():
         log.warning("BUILD_GIF %s isn't a link or an existing file; builds will show no GIF", cfg.build_gif)

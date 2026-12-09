@@ -72,7 +72,8 @@ def _names(counts: Counter, limit: int = 12) -> str:
 # ---- /scan ----------------------------------------------------------------
 
 def scan_embed(layout: Layout, title: str, notes: list[str] | None = None, can_build: bool = False,
-               image: str = "blueprint.png") -> discord.Embed:
+               image: str = "blueprint.png", saved=None) -> discord.Embed:
+    """``saved``: a layout built and saved before that matches this scan (``library.Saved``)."""
     counts = Counter(get_type(b.type).category for b in layout.buildings)
     has_th = counts.get("townhall", 0) > 0
     e = discord.Embed(
@@ -87,9 +88,16 @@ def scan_embed(layout: Layout, title: str, notes: list[str] | None = None, can_b
             e.add_field(name=name, value=f"**{n}**" if n else "none", inline=True)
     if notes:
         e.add_field(name="\N{FRAME WITH PICTURE} Screenshots", value=_clip("\n".join(notes)), inline=False)
+    if saved is not None:
+        e.add_field(name="\N{LINK SYMBOL} Already built", inline=False, value=(
+            f"This base was built <t:{int(saved.saved_at)}:R> ({round(saved.score * 100)}% match): "
+            f"[open it in Clash of Clans]({saved.link})\n`{saved.link}`"))
     e.set_image(url=f"attachment://{image}")
     tip = "Something misread? Rescan with a clearer screenshot, or add close-ups (up to 4)."
-    e.set_footer(text=("Check it, then press Build it. " if can_build else "") + tip)
+    if saved is not None:
+        e.set_footer(text="No need to build it: use the saved link. " + tip)
+    else:
+        e.set_footer(text=("Check it, then press Build it. " if can_build else "") + tip)
     return e
 
 
