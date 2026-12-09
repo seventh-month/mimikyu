@@ -47,6 +47,7 @@ from pathlib import Path
 import discord
 from discord import app_commands
 
+from . import looks
 from .autobuild import BuildCancelled
 from .config import load_config
 from .frames import IMAGE_EXTS, VIDEO_EXTS
@@ -294,31 +295,27 @@ async def send_scan(bot: BaseBot, interaction: discord.Interaction, images, titl
             else "Right now only the classic green scenery can be read (best in edit mode). "
             "Other sceneries need the corner model: see training/README.md."
         )
-        await interaction.followup.send(f"\N{CROSS MARK} Couldn't find the village grid ({e}).\n{hint}\n"
-                                        "**Rescan** with a better screenshot.", view=view)
+        await interaction.followup.send(embed=looks.error_embed(
+            "Couldn't find the village grid", f"{e}\n\n{hint}\n**Rescan** with a better screenshot."), view=view)
         return
     except ValueError as e:
-        await interaction.followup.send(f"\N{CROSS MARK} {e}", view=view)
+        await interaction.followup.send(embed=looks.error_embed("Can't read that", str(e)), view=view)
         return
 
     if not result.layout.buildings:
-        await interaction.followup.send(
-            "\N{CROSS MARK} Found the village but couldn't read any buildings. Without a trained building model "
-            "only walls in Village Edit Mode can be read (see training/README.md).", view=view
-        )
+        await interaction.followup.send(embed=looks.error_embed(
+            "No buildings found",
+            "Found the village but couldn't read any buildings. Without a trained building model only walls "
+            "in Village Edit Mode can be read (see training/README.md)."), view=view)
         return
     png = await asyncio.to_thread(render_png_bytes, result.layout)
-    text = f"Blueprint: {len(result.layout.buildings)} objects read."
-    if not any(b.type == "town_hall" for b in result.layout.buildings):
-        text += " (No Town Hall found.)"
-    if len(images) > 1:  # how the screenshots went together, and any left out
-        text += "".join(f"\n{n}" for n in result.notes if n.startswith(("Read ", "Screenshot ")))
+    # how the screenshots went together, and any left out
+    notes = [n for n in result.notes if n.startswith(("Read ", "Screenshot "))] if len(images) > 1 else []
     view = ScanView(bot, images, title, result.layout, owner)
-    if bot.builder is not None:
-        text += "\nCheck the blueprint, then **Build it** to rebuild it on the account (allowed users only)."
-    text += ("\nSomething misread? **Rescan** with a clearer screenshot, or add close-ups of the part it got "
-             "wrong (up to 4 screenshots, the first zoomed out).")
-    await interaction.followup.send(text, file=discord.File(io.BytesIO(png), filename="blueprint.png"), view=view)
+    name = discord.utils.escape_markdown(title or Path(images[0].filename).stem)
+    embed = looks.scan_embed(result.layout, name, notes, can_build=bot.builder is not None)
+    await interaction.followup.send(embed=embed, file=discord.File(io.BytesIO(png), filename="blueprint.png"),
+                                    view=view)
 
 
 class CancelView(discord.ui.View):
@@ -343,21 +340,24 @@ class CancelView(discord.ui.View):
         await interaction.followup.send("Stopping after the piece it's placing now.", ephemeral=True)
 
 
-def build_gif(bot) -> dict:
-    """send()/edit() arguments that put BUILD_GIF under the progress message (none if unset)."""
+def build_gif(bot) -> tuple[str | None, dict]:
+    """BUILD_GIF for the progress card: (its image url, send() arguments that attach it)."""
     src = getattr(bot, "build_gif", None)
     if not src:
-        return {}
-    embed = discord.Embed(colour=discord.Colour.gold())
+        return None, {}
     if src.startswith(("http://", "https://")):
-        embed.set_image(url=src)
-        return {"embed": embed}
-    embed.set_image(url="attachment://building.gif")
-    return {"embed": embed, "file": discord.File(src, filename="building.gif")}
+        return src, {}
+    return "attachment://building.gif", {"file": discord.File(src, filename="building.gif")}
 
 
 # Ends a build's progress message: no Cancel button, no GIF.
-DONE = {"view": None, "embed": None, "attachments": []}
+DONE = {"view": None, "attachments": []}
+
+
+def account_name(svc: BuildService, bot) -> str:
+    """The account's name for a card's footer when the bot has several, else ""."""
+    p = pool(bot)
+    return svc.name if p and p.multi and svc.name else ""
 
 
 def pool(bot) -> BuildPool | None:
@@ -413,14 +413,31 @@ async def start_build(bot: BaseBot, interaction: discord.Interaction, layout: La
     if service is not None and service not in allowed:
         await interaction.response.send_message(not_yours(service), ephemeral=True)
         return False
-    # Held until run_build finishes, so setup counts as busy too.
-    svc = (service if service.reserve() else None) if service else next((s for s in allowed if s.reserve()), None)
-    if svc is None:
-        await interaction.response.send_message(f"{busy_message(bot, service, allowed)} Try again when it's done.",
-                                                ephemeral=True)
-        return False
+    deferred = False
+    if service is None and len(allowed) > 1:
+        # Several accounts: send the build to one whose emulator is on with the game open,
+        # not just the first one the bot isn't using (an emulator that's off fails the build).
+        if all(s.busy for s in allowed):
+            await interaction.response.send_message(f"{busy_message(bot, None, allowed)} Try again when it's done.",
+                                                    ephemeral=True)
+            return False
+        await interaction.response.defer(ephemeral=True, thinking=True)  # the checks take a few seconds
+        deferred = True
+        checks = await check_accounts(bot, allowed)
+        svc = next((s for s in allowed if checks.get(s, ("",))[0] == "online" and s.reserve()), None)
+        if svc is None:
+            await interaction.followup.send(not_ready_message(allowed, checks), ephemeral=True)
+            return False
+    else:
+        # Held until run_build finishes, so setup counts as busy too.
+        svc = (service if service.reserve() else None) if service else next((s for s in allowed if s.reserve()), None)
+        if svc is None:
+            await interaction.response.send_message(f"{busy_message(bot, service, allowed)} Try again when it's done.",
+                                                    ephemeral=True)
+            return False
     try:
-        await interaction.response.defer(ephemeral=True, thinking=True)
+        if not deferred:
+            await interaction.response.defer(ephemeral=True, thinking=True)
         if resume:
             prepared = await asyncio.to_thread(svc.preflight_resume, resume)
         else:
@@ -446,11 +463,13 @@ async def start_build(bot: BaseBot, interaction: discord.Interaction, layout: La
     else:
         what = "starting"
     cancel = CancelView(bot, svc)
+    gif, gif_file = build_gif(bot)
     try:
         status = await interaction.channel.send(
-            f"\N{HAMMER} Building **{discord.utils.escape_markdown(title)}**{on_account(svc, bot)} for "
-            f"{interaction.user.mention}: {what} ({left} pieces to go, about {left * 5.5 / 60:.0f} min)",
-            view=cancel, **build_gif(bot),
+            embed=looks.progress_embed(
+                discord.utils.escape_markdown(title), None, interaction.user, account_name(svc, bot), gif,
+                what=f"{what[0].upper()}{what[1:]}: {left} pieces to go, about {left * 4.5 / 60 + looks.FILL_MINUTES:.0f} min."),
+            view=cancel, **gif_file,
         )
         await interaction.followup.send("Started. Leave the emulator alone until it's finished.", ephemeral=True)
     except BaseException:
@@ -493,23 +512,21 @@ async def run_build(bot: BaseBot, status: discord.Message, layout: Layout, title
 async def _run_build(bot: BaseBot, svc: BuildService, status: discord.Message, layout: Layout, title: str,
                      prepared, user: discord.abc.User, resume: Resume | None = None,
                      cancel: "CancelView | None" = None) -> None:
-    name = discord.utils.escape_markdown(title) + on_account(svc, bot)
+    name = discord.utils.escape_markdown(title)
+    account = account_name(svc, bot)
     again = f"/resume {svc.name}" if pool(bot).multi and svc.name else "/resume"
+    gif = build_gif(bot)[0]  # already attached to the status message, if it's a file
 
     async def keep_posting() -> None:
-        shown = ""
-        while True:
+        while True:  # the card shows elapsed time, so it changes every time
             await asyncio.sleep(20)
             p = svc.current
             if p is None or p.finished or svc.cancelling:
                 continue
-            line = p.line()
-            if line != shown:
-                shown = line
-                try:
-                    await status.edit(content=f"\N{HAMMER} Building **{name}** for {user.mention}: {line}")
-                except discord.HTTPException:
-                    pass
+            try:
+                await status.edit(embed=looks.progress_embed(name, p, user, account, gif))
+            except discord.HTTPException:
+                pass
 
     ticker = asyncio.create_task(keep_posting())
     try:
@@ -518,30 +535,29 @@ async def _run_build(bot: BaseBot, svc: BuildService, status: discord.Message, l
         p = svc.current
         got = f" after {p.done} of {p.total} pieces" if p is not None and p.total else ""
         by = f" by {cancel.cancelled_by.mention}" if cancel is not None and cancel.cancelled_by else ""
-        await status.edit(**DONE, content=(
-            f"\N{OCTAGONAL SIGN} Build of **{name}** cancelled{by}{got}. Nothing was saved: what's placed stays "
-            f"in the layout until the next build clears it. `{again}` carries on from where it stopped."))
+        await status.edit(**DONE, embed=looks.stopped_embed(name, (
+            f"Cancelled{by}{got}. Nothing was saved: what's placed stays in the layout until the next build "
+            f"clears it.\n`{again}` carries on from where it stopped.")))
         return
     except RuntimeError as e:
-        await status.edit(content=f"Build of **{name}** didn't start: {e}", **DONE)
+        await status.edit(**DONE, embed=looks.stopped_embed(name, f"Didn't start: {e}", cancelled=False))
         return
     except Exception as e:  # noqa: BLE001 - report anything to the channel
         log.exception("build failed")
-        await status.edit(**DONE, content=f"Build of **{name}** stopped: {e}. Sort that out in the game, then use "
-                                             f"`{again}` to carry on from where it got to.")
+        await status.edit(**DONE, embed=looks.stopped_embed(name, (
+            f"{e}\n\nSort that out in the game, then use `{again}` to carry on from where it got to."),
+            cancelled=False))
         return
     finally:
         ticker.cancel()
-    await status.edit(**DONE,
-                      content=f"\N{WHITE HEAVY CHECK MARK} Built **{name}** in {outcome.minutes:.0f} min. Details below.")
-    summary = outcome.summary
+    await status.edit(**DONE, embed=discord.Embed(
+        title=f"\N{WHITE HEAVY CHECK MARK} Built {name}", colour=looks.GOOD,
+        description=f"Done in {looks.minutes(outcome.minutes * 60)}. Results below \N{DOWNWARDS BLACK ARROW}"))
     files = [discord.File(io.BytesIO(outcome.overlay_png), filename="result_with_targets.png"),
-             discord.File(io.BytesIO(outcome.final_png), filename="result.png")]
-    if len(summary) > 1800:
-        files.append(discord.File(io.BytesIO(summary.encode()), filename="summary.txt"))
-        summary = summary[:1700] + "\n(full list in summary.txt)"
-    summary += "\nCheck it in the game, then **Save & share** to save slot 3 and post its link."
-    await status.channel.send(f"{user.mention}\n{summary}", files=files, view=SaveShareView(bot, svc))
+             discord.File(io.BytesIO(outcome.final_png), filename="result.png"),
+             discord.File(io.BytesIO(outcome.summary.encode()), filename="summary.txt")]
+    await status.channel.send(user.mention, embed=looks.result_embed(name, outcome, account), files=files,
+                              view=SaveShareView(bot, svc))
 
 
 class SaveShareView(discord.ui.View):
@@ -587,25 +603,73 @@ async def share_layout(bot: BaseBot, interaction: discord.Interaction, save: boo
         return False
     finally:
         svc.release()
-    done = "Saved. " if save else ""
-    where = f"account {svc.name}, slot {svc.SHARE_SLOT}" if accounts.multi and svc.name else f"slot {svc.SHARE_SLOT}"
-    await interaction.followup.send(f"\N{LINK SYMBOL} {done}Layout link ({where}): {link}")
+    where = f"Account {svc.name} · layout slot {svc.SHARE_SLOT}" if accounts.multi and svc.name \
+        else f"Layout slot {svc.SHARE_SLOT}"
+    view = discord.ui.View()
+    if link.startswith(("http://", "https://")):  # a button straight into the game
+        view.add_item(discord.ui.Button(label="Open in Clash of Clans", url=link, emoji="\N{CROSSED SWORDS}"))
+    await interaction.followup.send(embed=looks.link_embed(link, where, save), view=view)
     return True
 
 
-def accounts_text(bot: BaseBot) -> str:
+def accounts_text(bot: BaseBot, checks: dict | None = None) -> str:
     """One line per account: its name and what it's doing."""
     lines = []
+    for name, state, p in account_rows(bot, checks):
+        if state == "building":
+            state = f"building: {p.line()}" if p is not None else "building"
+        elif state == "busy":
+            state = "busy (setting up, saving or sharing)"
+        elif state in ("offline", "no_game"):
+            state = f"{'offline' if state == 'offline' else 'game closed'} ({p})"
+        lines.append(f"\N{BULLET} **{discord.utils.escape_markdown(name)}**: {state}")
+    return "\n".join(lines)
+
+
+def not_ready_message(allowed: list[BuildService], checks: dict) -> str:
+    """Why no account could take a new build: each one busy, offline or with the game closed."""
+    why = []
+    for s in allowed:
+        name = f"**{discord.utils.escape_markdown(s.name or 'main')}**"
+        state, reason = checks.get(s, ("busy", ""))
+        if s.busy or state == "busy":
+            why.append(f"{name} is busy")
+        elif state == "no_game":
+            why.append(f"{name} has the game closed")
+        elif state == "offline":
+            why.append(f"{name} is offline ({reason})" if reason else f"{name} is offline")
+        else:  # was ready a moment ago, but another build took it first
+            why.append(f"{name} was just taken")
+    return ("No account is ready for a build right now: " + "; ".join(why) + ". Start an emulator with the "
+            "game open (or wait for a build to finish), then try again. `/accounts` shows each one.")
+
+
+async def check_accounts(bot: BaseBot, services: list[BuildService] | None = None) -> dict:
+    """{service: (state, reason)} from a quick look at each idle account's emulator (of
+    ``services``, default all), all at once. Accounts in use are skipped: they're plainly up,
+    and the look would only get in the way."""
+    idle = [s for s in (services if services is not None else pool(bot).services) if not s.busy]
+    results = await asyncio.gather(*(asyncio.to_thread(s.probe) for s in idle), return_exceptions=True)
+    return {s: (r if isinstance(r, tuple) else ("offline", "couldn't check it"))
+            for s, r in zip(idle, results)}
+
+
+def account_rows(bot: BaseBot, checks: dict | None = None) -> list[tuple[str, str, object]]:
+    """(name, state, detail) for every account. State: building (detail: its progress), busy,
+    free, or with ``checks`` (from check_accounts) offline / no_game (detail: why)."""
+    rows = []
     for s in pool(bot).services:
         p = s.current
+        name = s.name or "main"
         if p is not None and not p.finished:
-            state = f"building: {p.line()}"
+            rows.append((name, "building", p))
         elif s.busy:
-            state = "busy (setting up, saving or sharing)"
+            rows.append((name, "busy", None))
+        elif checks and s in checks and checks[s][0] != "online":
+            rows.append((name, checks[s][0], checks[s][1]))
         else:
-            state = "free"
-        lines.append(f"\N{BULLET} **{discord.utils.escape_markdown(s.name or 'main')}**: {state}")
-    return "\n".join(lines)
+            rows.append((name, "free", None))
+    return rows
 
 
 def help_embed(bot: BaseBot, user: discord.abc.User) -> discord.Embed:
@@ -734,7 +798,9 @@ def _register_commands(bot: BaseBot) -> None:
         if bot.builder is None:
             await interaction.response.send_message("Building isn't switched on for this bot.", ephemeral=True)
             return
-        await interaction.response.send_message(accounts_text(bot), ephemeral=True)
+        await interaction.response.defer(ephemeral=True, thinking=True)  # the checks take a few seconds
+        checks = await check_accounts(bot)
+        await interaction.followup.send(embed=looks.accounts_embed(account_rows(bot, checks)), ephemeral=True)
 
     _register_whitelist(bot)
 

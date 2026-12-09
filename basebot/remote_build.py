@@ -22,7 +22,7 @@ import numpy as np
 
 from .autobuild import AutoBuilder, BuildCancelled, BuildReport, StepResult, camera_transform, draw_plan, frame_view, read_build_log
 from .catalogue import CATALOGUE, get_type
-from .device import Device, DeviceError
+from .device import Device, DeviceError, probe as probe_device
 from .grid import GridNotFound, VillageGrid, _fit_diamond, checker_grid
 from .layout import Layout
 from .tray import IconLibrary, TrayNotFound, find_tray, tray_dimmed
@@ -46,6 +46,9 @@ class Progress:
     problems: int = 0
     last: str = ""
     finished: bool = False
+    stage: str = "buildings"  # buildings | walls | fill (traps and leftovers into free space)
+    filled: int = 0  # pieces put down in free space so far
+    started: float = field(default_factory=time.time)
 
     def line(self) -> str:
         if not self.total:
@@ -80,7 +83,7 @@ class BuildService:
     def __init__(self, icons_dir: str | Path = "data/tray_icons", out_root: str | Path = "out/builds",
                  ref_frame: str | Path = REF_FRAME, ref_grid: str | Path = REF_GRID,
                  serial: str | None = None, adb: str | None = None, device_factory=None, fill: bool = True,
-                 navigate: bool = False, name: str = "", wall_check_every: int = 4):
+                 navigate: bool = False, name: str = "", wall_check_every: int = 4, probe=None):
         self.name = name  # the game account (emulator instance) this service builds on
         # Check one wall in this many where it landed (1: every wall); see AutoBuilder.
         self.wall_check_every = wall_check_every
@@ -92,6 +95,8 @@ class BuildService:
         self.out_root = Path(out_root)
         self.ref_frame, self.ref_grid = Path(ref_frame), Path(ref_grid)
         self.device_factory = device_factory or (lambda: Device(serial, adb))
+        # (state, reason): is the emulator up with the game open? See device.probe. For /accounts.
+        self.probe = probe or (lambda: probe_device(serial, adb))
         self._lock = threading.Lock()
         # Held from the moment a Discord request is accepted until it's completely done, so the
         # setup before a build (navigating, Remove All, lining up the view) counts as busy too.
@@ -412,7 +417,12 @@ class BuildService:
             log_file.write(line + "\n")
             log_file.flush()
             m = PROGRESS.match(line)
+            if line.startswith("--- filling"):
+                progress.stage = "fill"
+            elif line.startswith("[fill "):
+                progress.filled += 1
             if m:
+                progress.stage = "walls" if " wall -> " in line else "buildings"
                 progress.done, progress.total = int(m.group(1)), int(m.group(2))
                 if ": placed" in line:  # "placed", or "placed (not checked)" for a skipped wall check
                     progress.placed += 1

@@ -80,6 +80,37 @@ def resolve_serial(serial: str | None) -> str | None:
     return running[index]
 
 
+ONLINE, NO_GAME, OFFLINE = "online", "no_game", "offline"
+
+
+def probe(serial: str | None, adb: str | None = None, timeout: float = 8) -> tuple[str, str]:
+    """A quick look at whether a build could start, without taking over the device: (state,
+    reason) with state ONLINE (emulator up, the game running), NO_GAME (emulator up, game
+    closed) or OFFLINE (emulator off or ADB can't reach it)."""
+    try:
+        exe = find_adb(adb)
+        if serial and serial.lower().startswith("mumu:"):
+            index = int(serial.split(":", 1)[1])
+            running = mumu_instances()
+            if index not in running:
+                return OFFLINE, f"MuMu instance {index} isn't running"
+            serial = running[index]
+        if serial and ":" in serial:
+            subprocess.run([exe, "connect", serial], capture_output=True, timeout=timeout)
+        base = [exe] + (["-s", serial] if serial else [])
+        state = subprocess.run(base + ["get-state"], capture_output=True, timeout=timeout)
+        if state.stdout.decode(errors="replace").strip() != "device":
+            return OFFLINE, "the emulator isn't reachable over ADB"
+        pid = subprocess.run(base + ["shell", "pidof", GAME_PACKAGE], capture_output=True, timeout=timeout)
+        if not pid.stdout.strip():
+            return NO_GAME, "the game isn't open"
+        return ONLINE, ""
+    except (DeviceError, ValueError) as e:
+        return OFFLINE, str(e)
+    except (subprocess.SubprocessError, OSError):
+        return OFFLINE, "the emulator didn't answer"
+
+
 def find_adb(explicit: str | None = None) -> str:
     for cand in [explicit, os.getenv("ADB_PATH"), shutil.which("adb"), *_KNOWN_ADB]:
         if cand and Path(cand).exists():

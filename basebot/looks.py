@@ -1,0 +1,222 @@
+"""How the bot's Discord messages look: embeds (cards with a colour bar, fields and a picture)
+for scans, a build's live progress, its result, saved links and the accounts list.
+
+Pure functions from data to ``discord.Embed``, so they can be tested without Discord.
+"""
+
+from __future__ import annotations
+
+import time
+from collections import Counter
+
+import discord
+
+from .catalogue import get_type
+from .layout import Layout
+
+# One colour per kind of message, so a channel reads at a glance.
+SCAN = discord.Colour.from_rgb(88, 166, 255)  # blue: a blueprint
+WORKING = discord.Colour.from_rgb(245, 179, 66)  # amber: building now
+GOOD = discord.Colour.from_rgb(67, 181, 129)  # green: built, little or nothing left to do
+CHECK = discord.Colour.from_rgb(240, 140, 50)  # orange: built, a fair bit to fix by hand
+BAD = discord.Colour.from_rgb(237, 66, 69)  # red: failed
+QUIET = discord.Colour.from_rgb(128, 132, 142)  # grey: cancelled
+
+# A build left with at most this many pieces to place by hand counts as a clean result.
+CLEAN = 5
+# Minutes the fill (traps and leftovers into free space) usually takes after the layout itself.
+FILL_MINUTES = 7
+
+STAGES = {
+    "buildings": "\N{HOUSE BUILDING} Buildings",
+    "walls": "\N{BRICK} Walls",
+    "fill": "\N{BOMB} Traps & leftovers",
+}
+
+# Catalogue categories, grouped and named the way a player thinks of them.
+GROUPS = [
+    ("\N{CROWN} Town Hall", {"townhall"}),
+    ("\N{SHIELD} Defences", {"defense"}),
+    ("\N{BRICK} Walls", {"wall"}),
+    ("\N{MONEY BAG} Resources", {"resource"}),
+    ("\N{CROSSED SWORDS} Army", {"army"}),
+    ("\N{HAMMER AND WRENCH} Builders", {"builder"}),
+    ("\N{BOMB} Traps", {"trap"}),
+]
+
+
+def bar(fraction: float, width: int = 14) -> str:
+    """A text progress bar, e.g. ``▰▰▰▰▱▱▱▱``."""
+    fraction = min(1.0, max(0.0, fraction))
+    full = round(fraction * width)
+    return "▰" * full + "▱" * (width - full)
+
+
+def minutes(seconds: float) -> str:
+    m = max(0, round(seconds / 60))
+    return "under a minute" if m == 0 else f"{m} min" if m < 60 else f"{m // 60} h {m % 60:02d} min"
+
+
+def _clip(text: str, limit: int = 1024) -> str:
+    """Field values are capped at 1024 characters by Discord."""
+    return text if len(text) <= limit else text[: limit - 2].rstrip() + " …"
+
+
+def _names(counts: Counter, limit: int = 12) -> str:
+    """``Wall ×11 · Hero Hall · …``, biggest first."""
+    parts = [f"{k} ×{n}" if n > 1 else k for k, n in counts.most_common()]
+    more = len(parts) - limit
+    return " · ".join(parts[:limit]) + (f" · and {more} more" if more > 0 else "")
+
+
+# ---- /scan ----------------------------------------------------------------
+
+def scan_embed(layout: Layout, title: str, notes: list[str] | None = None, can_build: bool = False,
+               image: str = "blueprint.png") -> discord.Embed:
+    counts = Counter(get_type(b.type).category for b in layout.buildings)
+    has_th = counts.get("townhall", 0) > 0
+    e = discord.Embed(
+        title=f"\N{TRIANGULAR RULER} {title or 'Blueprint'}",
+        colour=SCAN,
+        description=f"Read **{len(layout.buildings)}** buildings and walls."
+        + ("" if has_th else "\n\N{WARNING SIGN} **No Town Hall found**: check the blueprint."),
+    )
+    for name, cats in GROUPS:
+        n = sum(counts.get(c, 0) for c in cats)
+        if n or cats == {"townhall"}:
+            e.add_field(name=name, value=f"**{n}**" if n else "none", inline=True)
+    if notes:
+        e.add_field(name="\N{FRAME WITH PICTURE} Screenshots", value=_clip("\n".join(notes)), inline=False)
+    e.set_image(url=f"attachment://{image}")
+    tip = "Something misread? Rescan with a clearer screenshot, or add close-ups (up to 4)."
+    e.set_footer(text=("Check it, then press Build it. " if can_build else "") + tip)
+    return e
+
+
+def error_embed(title: str, text: str) -> discord.Embed:
+    return discord.Embed(title=f"\N{CROSS MARK} {title}", description=text, colour=BAD)
+
+
+# ---- a build in progress --------------------------------------------------
+
+def eta_seconds(p, now: float | None = None) -> float | None:
+    """Rough time left: the pace so far over what's left of the layout, plus the fill."""
+    now = time.time() if now is None else now
+    if p.stage == "fill":
+        return None
+    if not p.total or p.done < 5:
+        return None
+    pace = (now - p.started) / p.done
+    return (p.total - p.done) * pace + FILL_MINUTES * 60
+
+
+def progress_embed(title: str, p, who: discord.abc.User | None = None, account: str = "",
+                   gif: str | None = None, what: str = "", now: float | None = None) -> discord.Embed:
+    """The live status card of a build (``p``: remote_build.Progress, or None before it starts)."""
+    now = time.time() if now is None else now
+    e = discord.Embed(title=f"\N{HAMMER} Building {title}", colour=WORKING)
+    if p is None or not p.total:
+        e.description = f"{bar(0)}  **0%**\nGetting the game ready…" + (f"\n{what}" if what else "")
+    else:
+        frac = p.done / p.total if p.stage != "fill" else 1.0
+        e.description = f"{bar(frac)}  **{round(100 * frac)}%**\n**{p.done}** of {p.total} pieces placed"
+        if p.stage == "fill":
+            e.description += f"\nNow filling free space: **{p.filled}** traps and leftovers down"
+        e.add_field(name="\N{WHITE HEAVY CHECK MARK} On target", value=f"**{p.placed}**", inline=True)
+        e.add_field(name="\N{WARNING SIGN} To check", value=f"**{p.problems}**", inline=True)
+        e.add_field(name="\N{CONSTRUCTION SIGN} Stage", value=STAGES.get(p.stage, p.stage), inline=True)
+        e.add_field(name="\N{STOPWATCH} Elapsed", value=minutes(now - p.started), inline=True)
+        left = eta_seconds(p, now)
+        e.add_field(name="\N{HOURGLASS WITH FLOWING SAND} Left",
+                    value=f"about {minutes(left)}" if left is not None else
+                    ("a few minutes" if p.stage == "fill" else "working it out…"), inline=True)
+    if who is not None:
+        e.set_author(name=f"for {getattr(who, 'display_name', None) or who.name}",
+                     icon_url=getattr(getattr(who, "display_avatar", None), "url", None))
+    e.set_footer(text=(f"Account {account} · " if account else "") + "Leave the emulator alone until it's done")
+    if gif:
+        e.set_image(url=gif)
+    return e
+
+
+def stopped_embed(title: str, text: str, cancelled: bool = True) -> discord.Embed:
+    head = "\N{OCTAGONAL SIGN} Cancelled" if cancelled else "\N{CROSS MARK} Stopped"
+    return discord.Embed(title=f"{head}: {title}", description=text, colour=QUIET if cancelled else BAD)
+
+
+# ---- a finished build -----------------------------------------------------
+
+def _item_name(line: str) -> str:
+    """"Wall at (3, 4): refused" -> "Wall"; "Hero Hall (meant for (1, 2)): …" -> "Hero Hall"."""
+    return line.split(" at (")[0].split(" (meant for")[0].strip()
+
+
+def result_embed(title: str, outcome, account: str = "", image: str = "result_with_targets.png") -> discord.Embed:
+    """The card under a finished build: how it went, what's left to do by hand, and the
+    screenshot with the planned outlines."""
+    steps = outcome.report.steps
+    counts = outcome.report.counts()
+    good = counts.get("placed", 0) + counts.get("corrected", 0)
+    left = list(outcome.left_by_hand)
+    e = discord.Embed(title=f"\N{WHITE HEAVY CHECK MARK} Built {title}",
+                      colour=GOOD if len(left) <= CLEAN else CHECK)
+    if steps:
+        frac = good / len(steps)
+        e.description = (f"{bar(frac)}  **{round(100 * frac)}%**\n**{good}** of {len(steps)} on target "
+                         f"in **{minutes(outcome.minutes * 60)}**")
+    else:
+        e.description = f"Finished the layout in **{minutes(outcome.minutes * 60)}**."
+    if left:
+        e.add_field(name=f"\N{HAMMER AND WRENCH} Place by hand ({len(left)})",
+                    value=_clip(_names(Counter(_item_name(s) for s in left))
+                                + "\nSpots and reasons are in summary.txt."), inline=False)
+    else:
+        e.add_field(name="\N{HAMMER AND WRENCH} Place by hand", value="Nothing \N{PARTY POPPER}", inline=False)
+    flagged = sum(1 for s in steps if s.status == "misplaced")
+    if flagged:
+        e.add_field(name=f"\N{LEFT-POINTING MAGNIFYING GLASS} Worth a look ({flagged})",
+                    value="May be a tile off (often just hard to read in a crowded spot): compare with the "
+                          "outlines on the picture.", inline=False)
+    filled = [f for f in (outcome.filled or []) if f.status in ("placed", "misplaced")]
+    if filled:
+        put = Counter(get_type(f.type).name for f in filled)
+        e.add_field(name=f"\N{PACKAGE} Put in free space ({len(filled)})", value=_clip(_names(put, limit=8)),
+                    inline=False)
+    stuck = Counter(get_type(f.type).name for f in (outcome.filled or []) if f.status == "not_found")
+    if stuck:
+        e.add_field(name="\N{NO ENTRY SIGN} No room left for", value=_clip(_names(stuck)), inline=False)
+    e.set_image(url=f"attachment://{image}")
+    e.set_footer(text=(f"Account {account} · " if account else "")
+                 + "Not saved yet: check it in the game, then press Save & share")
+    return e
+
+
+def link_embed(link: str, where: str, saved: bool) -> discord.Embed:
+    e = discord.Embed(title="\N{LINK SYMBOL} " + ("Layout saved and shared" if saved else "Layout link"),
+                      colour=GOOD, description=f"[Open the layout in Clash of Clans]({link})\n`{link}`")
+    e.set_footer(text=where)
+    return e
+
+
+# ---- /accounts ------------------------------------------------------------
+
+def accounts_embed(rows: list[tuple[str, str, object]]) -> discord.Embed:
+    """``rows``: (name, state, detail): state free | building (detail: its progress) | busy |
+    offline | no_game (detail: why)."""
+    e = discord.Embed(title="\N{VIDEO GAME} Accounts", colour=SCAN)
+    for name, state, p in rows:
+        if state == "building" and p is not None and getattr(p, "total", 0):
+            frac = p.done / p.total
+            value = f"\N{HAMMER} Building\n{bar(frac, 10)} {round(100 * frac)}%"
+        elif state == "building":
+            value = "\N{HAMMER} Building\ngetting ready…"
+        elif state == "busy":
+            value = "\N{LARGE YELLOW CIRCLE} Busy\nsetting up, saving or sharing"
+        elif state == "offline":
+            value = f"\N{LARGE RED CIRCLE} Offline\n{p or 'the emulator is off'}"
+        elif state == "no_game":
+            value = f"\N{LARGE ORANGE CIRCLE} Game closed\n{p or 'open Clash of Clans on it'}"
+        else:
+            value = "\N{LARGE GREEN CIRCLE} Free"
+        e.add_field(name=name, value=value, inline=True)
+    return e

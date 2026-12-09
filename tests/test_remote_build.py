@@ -326,7 +326,9 @@ def test_builds_go_to_a_free_account(tmp_path):
     def who():
         return SimpleNamespace(user=SimpleNamespace(id=42), response=Response(), followup=Followup())
 
-    main, alt = Service(out_root=tmp_path / "a", name="main"), Service(out_root=tmp_path / "b", name="alt")
+    online = lambda: ("online", "")  # noqa: E731 - both emulators up, as far as the bot can tell
+    main = Service(out_root=tmp_path / "a", name="main", probe=online)
+    alt = Service(out_root=tmp_path / "b", name="alt", probe=online)
     bot = BaseBot(None, None, BuildPool([main, alt]), frozenset({42}))
     assert {"accounts", "share", "resume"} <= {c.name for c in bot.tree.get_commands()}
     assert main.reserve()  # main is busy with something else
@@ -441,8 +443,8 @@ def test_rescan_button_scans_again(tmp_path):
     sent = []
 
     class Followup:
-        async def send(self, text, view=None, **kw):
-            sent.append((text, view))
+        async def send(self, text=None, view=None, embed=None, **kw):
+            sent.append((text or embed.title, view))  # errors come as a card (embed) now
 
     class Response:
         async def defer(self, **kw):
@@ -536,3 +538,86 @@ def test_commands_only_work_in_each_servers_allowed_channel():
         await bot.close()
 
     asyncio.run(run())
+
+
+def test_accounts_check_each_emulator(tmp_path):
+    from basebot.bot import BaseBot, account_rows, accounts_text, check_accounts
+    from basebot.remote_build import BuildPool
+
+    up = BuildService(out_root=tmp_path / "a", name="up", probe=lambda: ("online", ""))
+    off = BuildService(out_root=tmp_path / "b", name="off", probe=lambda: ("offline", "MuMu instance 1 isn't running"))
+    closed = BuildService(out_root=tmp_path / "c", name="closed", probe=lambda: ("no_game", "the game isn't open"))
+
+    def boom():
+        raise RuntimeError("adb blew up")
+
+    broken = BuildService(out_root=tmp_path / "d", name="broken", probe=boom)
+    busy = BuildService(out_root=tmp_path / "e", name="busy", probe=boom)  # in use: never checked
+    assert busy.reserve()
+    bot = BaseBot(None, None, BuildPool([up, off, closed, broken, busy]), frozenset({42}))
+    checks = asyncio.run(check_accounts(bot))
+    assert busy not in checks
+    states = {name: state for name, state, _ in account_rows(bot, checks)}
+    assert states == {"up": "free", "off": "offline", "closed": "no_game", "broken": "offline", "busy": "busy"}
+    text = accounts_text(bot, checks)
+    assert "**off**: offline (MuMu instance 1 isn't running)" in text and "**closed**: game closed" in text
+
+
+def test_probe_tells_offline_closed_and_online(monkeypatch):
+    from basebot import device
+
+    monkeypatch.setattr(device, "find_adb", lambda adb=None: "adb")
+    monkeypatch.setattr(device, "mumu_instances", lambda: {0: "127.0.0.1:16384"})
+    answers = {}
+
+    def run(cmd, capture_output=True, timeout=None):
+        return SimpleNamespace(stdout=answers.get(cmd[-1], b""), returncode=0)
+
+    monkeypatch.setattr(device.subprocess, "run", run)
+    assert device.probe("mumu:1")[0] == device.OFFLINE  # that instance isn't running
+    assert device.probe("mumu:0")[0] == device.OFFLINE  # running, but ADB says nothing
+    answers["get-state"] = b"device\n"
+    assert device.probe("mumu:0") == (device.NO_GAME, "the game isn't open")
+    answers[device.GAME_PACKAGE] = b"1234\n"
+    assert device.probe("mumu:0") == (device.ONLINE, "")
+
+
+def test_new_builds_go_to_an_account_that_is_ready(tmp_path):
+    from basebot.bot import BaseBot, start_build
+    from basebot.remote_build import BuildPool
+
+    started, sent = [], []
+
+    class Service(BuildService):
+        def preflight(self):
+            started.append(self.name)
+            raise BuildNotReady("stopped for the test")
+
+    class Response:
+        async def send_message(self, text, ephemeral=False):
+            sent.append(text)
+
+        async def defer(self, **kw):
+            pass
+
+    class Followup:
+        async def send(self, text, ephemeral=False):
+            sent.append(text)
+
+    def who():
+        return SimpleNamespace(user=SimpleNamespace(id=42), response=Response(), followup=Followup())
+
+    state = {"one": ("offline", "MuMu instance 0 isn't running"), "two": ("online", ""),
+             "three": ("no_game", "the game isn't open")}
+    accounts = [Service(out_root=tmp_path / n, name=n, probe=lambda n=n: state[n]) for n in ("one", "two", "three")]
+    bot = BaseBot(None, None, BuildPool(accounts), frozenset({42}))
+    assert asyncio.run(start_build(bot, who(), Layout(), "x")) is False
+    assert started == ["two"]  # skipped "one": its emulator is off
+    assert not any(s.busy for s in accounts)
+
+    state["two"] = ("offline", "MuMu instance 1 isn't running")
+    assert asyncio.run(start_build(bot, who(), Layout(), "y")) is False
+    assert started == ["two"]  # nothing ready: no setup tried
+    assert sent[-1].startswith("No account is ready")
+    assert "**one** is offline (MuMu instance 0 isn't running)" in sent[-1]
+    assert "**three** has the game closed" in sent[-1]
