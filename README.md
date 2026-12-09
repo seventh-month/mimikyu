@@ -30,8 +30,8 @@ cp .env.example .env                              # then fill in DISCORD_TOKEN
 
 Create a bot at <https://discord.com/developers/applications>, copy its token into
 `.env`, and invite it with the `bot` + `applications.commands` scopes and the
-View Channels, Send Messages, Attach Files and Read Message History permissions
-(permissions integer `101376`). Set `DEV_GUILD_ID` to your server's ID so the
+View Channels, Send Messages, Embed Links, Attach Files and Read Message History permissions
+(permissions integer `117760`; Embed Links lets it post its cards). Set `DEV_GUILD_ID` to your server's ID so the
 command appears instantly.
 
 ## Commands
@@ -179,3 +179,12 @@ without touching a device.
 
 Building footprints and categories live in `basebot/catalogue.py`. Add new
 buildings there, then rerun `training/export_classes.py`.
+
+## Update announcements
+
+`/announce` (whitelist admins only) opens a form for a title and the news, shows a preview
+listing every server it will reach, and posts it as a card once you press **Send**. Each
+server gets it in the channel its admins picked with `/updates channel`; otherwise in its
+`ALLOWED_CHANNEL_IDS` channel, otherwise in its system channel, and not at all with
+`/updates off` or where the bot can't post. `/updates status` shows where they go. Choices
+are kept in `data/update_channels.json`.

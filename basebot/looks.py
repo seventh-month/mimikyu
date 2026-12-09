@@ -226,3 +226,11 @@ def accounts_embed(rows: list[tuple[str, str, object]]) -> discord.Embed:
             value = "\N{LARGE GREEN CIRCLE} Free"
         e.add_field(name=name, value=value, inline=True)
     return e
+
+
+# ---- update announcements ---------------------------------------------------
+
+def announcement_embed(title: str, text: str) -> discord.Embed:
+    e = discord.Embed(title=f"\N{CHEERING MEGAPHONE} {title}", description=text[:4000], colour=SCAN)
+    e.set_footer(text="Base Bot update \N{MIDDLE DOT} server admins: /updates channel to move these, /updates off to stop them")
+    return e

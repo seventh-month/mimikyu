@@ -17,6 +17,8 @@ Slash commands:
   /share [account]       posts the share link of layout slot 3 (game on the Layout Editor; the
                          share-catcher helper app in android/sharecatcher receives it)
   /accounts              which game accounts the bot builds on, and what each is doing
+  /updates channel|off|status  (server admins) where this server gets the bot's update news
+  /announce              (WHITELIST_ADMINS only) posts an update to every server, after a preview
   /whitelist add|remove|list
                          (WHITELIST_ADMINS only) lets servers, members or roles build, on one
                          account or any; kept in data/whitelist.json (basebot/whitelist.py)
@@ -56,6 +58,7 @@ from .pipeline import Scanner, ScanResult
 from .layout import Layout
 from .remote_build import BuildNotReady, BuildPool, BuildService, Resume
 from .render import render_png_bytes
+from .updates import OFF, UpdateChannels, pick_channel
 from .whitelist import Grant, Whitelist
 
 log = logging.getLogger("basebot")
@@ -82,9 +85,10 @@ class BaseBot(discord.Client):
                  builder: BuildPool | BuildService | None = None,
                  build_user_ids: frozenset[int] = frozenset(), build_role_ids: frozenset[int] = frozenset(),
                  admin_ids: frozenset[int] = frozenset(), whitelist: Whitelist | None = None,
-                 allowed_channel_ids: frozenset[int] = frozenset()):
+                 allowed_channel_ids: frozenset[int] = frozenset(), updates: UpdateChannels | None = None):
         super().__init__(intents=discord.Intents.default())
         self.allowed_channel_ids = allowed_channel_ids
+        self.updates = updates or UpdateChannels(None)  # where each server wants update posts
         self.tree = ChannelLimitedTree(self)
         self.scanner = scanner
         self.dev_guild_id = dev_guild_id
@@ -138,10 +142,10 @@ class BaseBot(discord.Client):
         return user.id in self.admin_ids
 
     def invite_url(self) -> str:
-        # View Channels, Send Messages, Attach Files, Read Message History
+        # View Channels, Send Messages, Embed Links (the cards), Attach Files, Read Message History
         return (
             f"https://discord.com/oauth2/authorize?client_id={self.application_id}"
-            "&scope=bot+applications.commands&permissions=101376"
+            "&scope=bot+applications.commands&permissions=117760"
         )
 
     async def setup_hook(self) -> None:
@@ -803,6 +807,7 @@ def _register_commands(bot: BaseBot) -> None:
         await interaction.followup.send(embed=looks.accounts_embed(account_rows(bot, checks)), ephemeral=True)
 
     _register_whitelist(bot)
+    _register_updates(bot)
 
 
 def _server_label(bot, guild_id: int) -> str:
@@ -964,6 +969,153 @@ async def resume_build(bot: BaseBot, interaction: discord.Interaction, account: 
     return await start_build(bot, interaction, stopped.layout, title, resume=stopped, service=svc)
 
 
+def update_targets(bot: BaseBot) -> tuple[list[tuple[object, object, str]], list[tuple[object, str]]]:
+    """Where an announcement would go: ([(server, channel, how chosen)], [(server, why skipped)])."""
+    go, skip = [], []
+    for g in sorted(bot.guilds, key=lambda g: g.name.lower()):
+        ch, why = pick_channel(g, bot.updates.get(g.id), bot.channels_in(g.id))
+        if ch is None:
+            skip.append((g, why))
+        else:
+            go.append((g, ch, why))
+    return go, skip
+
+
+async def send_announcement(bot: BaseBot, embed: discord.Embed) -> str:
+    """Post ``embed`` in every server's update channel; returns a report of where it went."""
+    go, skip = update_targets(bot)
+    sent, failed = [], []
+    for g, ch, _ in go:
+        try:
+            await ch.send(embed=embed)
+            sent.append(g)
+        except discord.HTTPException as e:  # permissions changed, channel gone, Discord hiccup
+            failed.append((g, getattr(e, "text", "") or str(e)))
+    lines = [f"\N{WHITE HEAVY CHECK MARK} Sent to **{len(sent)}** server{'s' if len(sent) != 1 else ''}."]
+    if skip:
+        lines.append("Skipped: " + "; ".join(f"{discord.utils.escape_markdown(g.name)} ({why})" for g, why in skip))
+    if failed:
+        lines.append("\N{CROSS MARK} Failed: " + "; ".join(
+            f"{discord.utils.escape_markdown(g.name)} ({why})" for g, why in failed))
+    return looks._clip("\n".join(lines), 1900)
+
+
+class AnnounceModal(discord.ui.Modal, title="Announce an update"):
+    """``/announce``: write the update, then check a preview before it goes to every server."""
+
+    def __init__(self, bot: BaseBot):
+        super().__init__(timeout=30 * 60)
+        self.bot = bot
+        self.heading = discord.ui.TextInput(label="Title", max_length=200, placeholder="Builds are faster")
+        self.body = discord.ui.TextInput(label="What's new", style=discord.TextStyle.paragraph, max_length=3800,
+                                         placeholder="Traps now go down in half the time…")
+        self.add_item(self.heading)
+        self.add_item(self.body)
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        embed = looks.announcement_embed(self.heading.value.strip(), self.body.value.strip())
+        go, skip = update_targets(self.bot)
+        where = "\n".join(f"\N{BULLET} {discord.utils.escape_markdown(g.name)} \N{RIGHTWARDS ARROW} {ch.mention}"
+                          f" ({why})" for g, ch, why in go) or "nowhere: no server has a channel the bot can post in"
+        if skip:
+            where += "\nSkipped: " + "; ".join(f"{discord.utils.escape_markdown(g.name)} ({why})" for g, why in skip)
+        await interaction.response.send_message(
+            looks._clip(f"**Preview.** This will go to {len(go)} server{'s' if len(go) != 1 else ''}:\n{where}", 1900),
+            embed=embed, view=AnnounceView(self.bot, embed, len(go)), ephemeral=True)
+
+
+class AnnounceView(discord.ui.View):
+    """Send / Cancel under an announcement's preview."""
+
+    def __init__(self, bot: BaseBot, embed: discord.Embed, servers: int):
+        super().__init__(timeout=30 * 60)
+        self.bot, self.embed = bot, embed
+        self.send_it.label = f"Send to {servers} server{'s' if servers != 1 else ''}"
+        self.send_it.disabled = servers == 0
+
+    @discord.ui.button(label="Send", emoji="\N{CHEERING MEGAPHONE}", style=discord.ButtonStyle.primary)
+    async def send_it(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if not self.bot.is_admin(interaction.user):
+            await interaction.response.send_message("Only bot admins can send announcements.", ephemeral=True)
+            return
+        self.stop()
+        await interaction.response.edit_message(content="Sending…", view=None)
+        report = await send_announcement(self.bot, self.embed)
+        await interaction.edit_original_response(content=report)
+
+    @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary)
+    async def cancel(self, interaction: discord.Interaction, button: discord.ui.Button):
+        self.stop()
+        await interaction.response.edit_message(content="Cancelled: nothing was sent.", embed=None, view=None)
+
+
+def may_set_updates(bot: BaseBot, interaction: discord.Interaction) -> bool:
+    """Server admins (Manage Server) choose where their server gets updates; bot admins too."""
+    perms = getattr(interaction.user, "guild_permissions", None)
+    return bot.is_admin(interaction.user) or bool(perms and perms.manage_guild)
+
+
+def updates_status(bot: BaseBot, guild) -> str:
+    choice = bot.updates.get(guild.id)
+    ch, why = pick_channel(guild, choice, bot.channels_in(guild.id))
+    if choice == OFF:
+        return "Update posts are **off** in this server. `/updates channel` turns them back on."
+    if ch is None:
+        return (f"Update posts can't go anywhere here right now ({why}). Pick a channel the bot can send "
+                "messages and embed links in with `/updates channel`.")
+    how = {"chosen": "the channel picked for them", "bot channel": "the bot's channel (the default)",
+           "system channel": "the server's system channel (the default)"}[why]
+    return f"Update posts go to {ch.mention}: {how}. Change it with `/updates channel`, or `/updates off`."
+
+
+def _register_updates(bot: BaseBot) -> None:
+    group = app_commands.Group(name="updates", description="Where this server gets news about the bot",
+                               guild_only=True, default_permissions=discord.Permissions(manage_guild=True))
+
+    async def refuse(interaction: discord.Interaction) -> bool:
+        if may_set_updates(bot, interaction):
+            return False
+        await interaction.response.send_message("Only server admins (Manage Server) can change this.", ephemeral=True)
+        return True
+
+    @group.command(name="channel", description="Post the bot's update news in this channel")
+    @app_commands.describe(channel="Where to post (default: this channel)")
+    async def channel(interaction: discord.Interaction, channel: discord.TextChannel | None = None):
+        if await refuse(interaction):
+            return
+        ch = channel or interaction.channel
+        if not hasattr(ch, "permissions_for") or getattr(ch, "guild", None) is None:
+            await interaction.response.send_message("Pick a text channel in this server.", ephemeral=True)
+            return
+        from .updates import can_post
+        bot.updates.set(interaction.guild_id, ch.id)
+        note = "" if can_post(ch, interaction.guild.me) else (
+            "\n\N{WARNING SIGN} The bot can't post there yet: give it **Send Messages** and **Embed Links** "
+            "in that channel.")
+        await interaction.response.send_message(f"Update news will go to {ch.mention}.{note}", ephemeral=True)
+
+    @group.command(name="off", description="Stop the bot's update news in this server")
+    async def off(interaction: discord.Interaction):
+        if await refuse(interaction):
+            return
+        bot.updates.turn_off(interaction.guild_id)
+        await interaction.response.send_message("Update news is off here. `/updates channel` turns it back on.",
+                                                ephemeral=True)
+
+    @group.command(name="status", description="Where this server gets the bot's update news")
+    async def status(interaction: discord.Interaction):
+        await interaction.response.send_message(updates_status(bot, interaction.guild), ephemeral=True)
+
+    bot.tree.add_command(group)
+
+    @bot.tree.command(name="announce", description="Send an update to every server the bot is in (bot admins only)")
+    async def announce(interaction: discord.Interaction):
+        if not bot.is_admin(interaction.user):
+            await interaction.response.send_message("Only bot admins can send announcements.", ephemeral=True)
+            return
+        await interaction.response.send_modal(AnnounceModal(bot))
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     cfg = load_config()
@@ -990,7 +1142,7 @@ def main() -> None:
         log.info("auto-building on for %d user(s), %d role(s), %d whitelist admin(s) and %d whitelist grant(s)",
                  len(cfg.build_user_ids), len(cfg.build_role_ids), len(cfg.whitelist_admins), len(whitelist.grants))
     bot = BaseBot(scanner, cfg.dev_guild_id, builder, cfg.build_user_ids, cfg.build_role_ids,
-                  cfg.whitelist_admins, whitelist, cfg.allowed_channel_ids)
+                  cfg.whitelist_admins, whitelist, cfg.allowed_channel_ids, UpdateChannels())
     bot.build_gif = cfg.build_gif
     if cfg.build_gif and not cfg.build_gif.startswith(("http://", "https://")) and not Path(cfg.build_gif).is_file():
         log.warning("BUILD_GIF %s isn't a link or an existing file; builds will show no GIF", cfg.build_gif)
