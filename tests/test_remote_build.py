@@ -163,6 +163,7 @@ def test_resumes_a_finished_build_that_left_pieces(tmp_path):
 
 def test_summary_reports_the_fill_pass():
     from basebot.autobuild import BuildReport, StepResult
+    from basebot.autobuild import BuildReport
     from basebot.remote_build import summarise
 
     report = BuildReport([StepResult("cannon", 3, 4, "placed"), StepResult("wall", 9, 9, "failed")])
@@ -621,3 +622,12 @@ def test_new_builds_go_to_an_account_that_is_ready(tmp_path):
     assert sent[-1].startswith("No account is ready")
     assert "**one** is offline (MuMu instance 0 isn't running)" in sent[-1]
     assert "**three** has the game closed" in sent[-1]
+
+
+def test_summary_mentions_cards_it_couldnt_name():
+    from basebot.autobuild import BuildReport
+    from basebot.remote_build import summarise
+
+    text, _ = summarise(Layout([Building("town_hall", 20, 20)]), BuildReport(), None, 5.0, unrecognised=2)
+    assert "2 kind(s) of card left in the tray weren't recognised" in text
+    assert "weren't recognised" not in summarise(Layout(), BuildReport(), None, 5.0)[0]

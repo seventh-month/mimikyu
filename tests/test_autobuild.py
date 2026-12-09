@@ -706,3 +706,25 @@ def test_forest_scenery_lawn_and_tray():
     g = checker_grid(img, tray.top)
     for got, want in zip((g.top, g.right, g.bottom, g.left), ((905, 0), (1505, 451), (905, 903), (304, 452))):
         assert np.hypot(got[0] - want[0], got[1] - want[1]) < 8, (got, want)
+
+
+def test_fill_reports_and_saves_cards_it_cant_name(tmp_path, edit_mode, grid, blank_editor):
+    # 2026-12-09: the Skeleton Trap card no longer matched its labelled picture, so the fill
+    # never looked for it and four traps stayed in the tray without a word. Now the cards it
+    # can't name are counted and their pictures saved for labelling (once each).
+    blank, tray = blank_editor
+    labels = {0: "wall", 6: "bomb"}
+    lib = make_library(tmp_path, edit_mode, labels)
+    editor = FakeEditor(blank, grid, tray, {i: labels.get(i, "unknown") for i in range(len(tray.cards))},
+                        counts={6: 2})
+    unnamed = sum(1 for c in tray.cards if lib.classify(c.icon(blank))[0] is None)
+    assert unnamed, "the fixture's tray should have cards with no label"
+    builder = AutoBuilder(editor, lib, grid, log=lambda m: None)
+    builder.fill()
+    assert builder.unrecognised_count >= 1
+    saved = sorted((tmp_path / "_unlabelled").glob("card_*.png"))
+    assert saved and len(saved) == len(builder.unrecognised)
+    again = AutoBuilder(editor, IconLibrary(tmp_path), grid, log=lambda m: None)
+    again.fill()
+    assert again.unrecognised_count == builder.unrecognised_count  # still reported...
+    assert again.unrecognised == [] and sorted((tmp_path / "_unlabelled").glob("card_*.png")) == saved  # ...saved once

@@ -159,7 +159,7 @@ def result_embed(title: str, outcome, account: str = "", image: str = "result_wi
     good = counts.get("placed", 0) + counts.get("corrected", 0)
     left = list(outcome.left_by_hand)
     e = discord.Embed(title=f"\N{WHITE HEAVY CHECK MARK} Built {title}",
-                      colour=GOOD if len(left) <= CLEAN else CHECK)
+                      colour=GOOD if len(left) <= CLEAN and not getattr(outcome, "unrecognised", 0) else CHECK)
     if steps:
         frac = good / len(steps)
         e.description = (f"{bar(frac)}  **{round(100 * frac)}%**\n**{good}** of {len(steps)} on target "
@@ -182,6 +182,12 @@ def result_embed(title: str, outcome, account: str = "", image: str = "result_wi
         put = Counter(get_type(f.type).name for f in filled)
         e.add_field(name=f"\N{PACKAGE} Put in free space ({len(filled)})", value=_clip(_names(put, limit=8)),
                     inline=False)
+    unknown = getattr(outcome, "unrecognised", 0)
+    if unknown:
+        e.add_field(name=f"\N{BLACK QUESTION MARK ORNAMENT} Not recognised ({unknown})",
+                    value=f"{unknown} kind{'s' if unknown > 1 else ''} of card left in the tray: the picture "
+                          "probably changed (an upgrade or a new look). Place them by hand, and label the new "
+                          "pictures (`autobuild calibrate`) so the next build places them.", inline=False)
     stuck = Counter(get_type(f.type).name for f in (outcome.filled or []) if f.status == "not_found")
     if stuck:
         e.add_field(name="\N{NO ENTRY SIGN} No room left for", value=_clip(_names(stuck)), inline=False)

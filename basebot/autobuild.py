@@ -331,6 +331,10 @@ class AutoBuilder:
         self.library = library
         self.bad_tiles = np.zeros((GRID_SIZE, GRID_SIZE), bool)  # under fill drops the game refused
         self.tray_labels: set[str] = set()  # every card label seen in the tray (see survey_tray)
+        # While not None, pictures of tray cards no labelled icon matches (see fill)
+        self.unknown_icons: list[np.ndarray] | None = None
+        self.unrecognised: list[Path] = []  # where the fill saved the cards it couldn't name
+        self.unrecognised_count = 0  # how many different such cards the fill saw
         self.grid0 = grid
         self.grid = grid
         self.verify_walls = verify_walls
@@ -563,6 +567,8 @@ class AutoBuilder:
         tray = self.library.label_tray(frame, tray)
         self.track_camera(frame, tray.top)
         self.tray_labels |= {c.label for c in tray.cards if c.label}
+        if self.unknown_icons is not None:
+            self.unknown_icons += [c.icon(frame) for c in tray.cards if c.label is None]
         return frame, tray
 
     def find_card(self, wanted: set[str], start: tuple[np.ndarray, Tray] | None = None
@@ -1045,8 +1051,13 @@ class AutoBuilder:
         # One sweep of the whole tray says what's left, so sizes with nothing left don't cost a
         # sweep each to find out.
         self.tray_labels = set()
-        self.find_card(set())
+        self.unknown_icons = []
+        try:
+            self.find_card(set())
+        finally:
+            unknown, self.unknown_icons = self.unknown_icons, None
         gave_up |= fillable - self.tray_labels
+        self.note_unrecognised(unknown)
         sizes = sorted({get_type(k).size for k in fillable}, reverse=True)
         # Cards that left the tray when their last piece went down. Most are used up, but a card
         # misread once would leave a piece in the tray (and the layout unsaveable), so they're
@@ -1122,6 +1133,32 @@ class AutoBuilder:
         self.log_timing("fill", len(out))
         return out
 
+    def note_unrecognised(self, icons: list[np.ndarray]) -> None:
+        """Cards in the tray that no labelled icon matches stay there: the builder can't tell
+        what they are. Usually a picture that changed (an upgrade, a seasonal look: Skeleton
+        Traps went unplaced that way on 2026-12-09). Count them, save the new pictures for
+        labelling, and say so, rather than leave them unmentioned."""
+        from .tray import signature, similarity
+
+        distinct: list[tuple[np.ndarray, tuple]] = []
+        for icon in icons:  # the same card seen at two scroll positions counts once
+            sig = signature(icon)
+            if not any(similarity(sig, s) > 0.85 for _, s in distinct):
+                distinct.append((icon, sig))
+        self.unrecognised_count = len(distinct)
+        if not distinct:
+            return
+        where = ""
+        try:
+            store = UnlabelledIcons(self.library)
+            self.unrecognised = [p for icon, _ in distinct if (p := store.add(icon)) is not None]
+            if self.unrecognised:
+                where = f"; new pictures saved to {store.dir}"
+        except OSError as e:  # saving them is a help, not a reason to stop the build
+            self.log(f"  couldn't save the unrecognised tray cards: {e}")
+        self.log(f"  {len(distinct)} tray card(s) not recognised: they'll stay in the tray. Label them "
+                 f"(`autobuild calibrate`) so they get placed{where}")
+
     def place_trap(self, b: Building, card: Card, before: np.ndarray, tray: Tray) -> StepResult:
         """Drop a trap and check it went down. Traps are small and don't redraw much of the lawn,
         so success is read from the tray instead: the card's count drops (or the card goes)."""
@@ -1196,19 +1233,42 @@ def draw_plan(frame: np.ndarray, grid: VillageGrid, layout: Layout, tray: Tray |
 # ---------------------------------------------------------------------------
 
 
+class UnlabelledIcons:
+    """``<icons>/_unlabelled/card_NNN.png``: tray pictures waiting for a label (``autobuild
+    calibrate`` / ``label`` name them). ``add`` saves a picture unless it's like one already
+    labelled or already waiting (the same card again, e.g. with another "xN" count)."""
+
+    def __init__(self, library: IconLibrary):
+        from .tray import UNLABELLED, signature
+
+        self.dir = library.root / UNLABELLED
+        self.known = [sig for _, sig in library.entries]
+        for p in sorted(self.dir.glob("*.png")) if self.dir.exists() else []:
+            img = cv2.imread(str(p))
+            if img is not None:
+                self.known.append(signature(img))
+        self.n = max([int(p.stem.split("_")[-1]) for p in self.dir.glob("card_*.png")
+                      if p.stem.split("_")[-1].isdigit()] + [0]) if self.dir.exists() else 0
+
+    def add(self, icon: np.ndarray) -> Path | None:
+        from .tray import signature, similarity
+
+        sig = signature(icon)
+        if any(similarity(sig, k) > 0.85 for k in self.known):
+            return None
+        self.dir.mkdir(parents=True, exist_ok=True)
+        self.n += 1
+        path = self.dir / f"card_{self.n:03d}.png"
+        cv2.imwrite(str(path), icon)
+        self.known.append(sig)
+        return path
+
+
 def collect_icons(screen: Screen, library: IconLibrary, log: Callable[[str], None] = print) -> list[Path]:
     """Scroll through the whole tray and save every icon not already known to
     ``<icons>/_unlabelled/card_NNN.png``."""
-    from .tray import UNLABELLED, signature, similarity
-
-    unl = library.root / UNLABELLED
-    unl.mkdir(parents=True, exist_ok=True)
-    known = [sig for _, sig in library.entries]
-    for p in sorted(unl.glob("*.png")):
-        img = cv2.imread(str(p))
-        if img is not None:
-            known.append(signature(img))
-    n = max([int(p.stem.split("_")[-1]) for p in unl.glob("card_*.png") if p.stem.split("_")[-1].isdigit()] + [0])
+    store = UnlabelledIcons(library)
+    unl = store.dir
     saved: list[Path] = []
 
     def sweep_to_end(direction: int) -> None:
@@ -1222,14 +1282,8 @@ def collect_icons(screen: Screen, library: IconLibrary, log: Callable[[str], Non
     for _ in range(40):
         frame, tray = still_frame(screen)
         for c in tray.cards:
-            sig = signature(c.icon(frame))
-            if any(similarity(sig, k) > 0.85 for k in known):
-                continue
-            n += 1
-            path = unl / f"card_{n:03d}.png"
-            cv2.imwrite(str(path), c.icon(frame))
-            known.append(sig)
-            saved.append(path)
+            if (path := store.add(c.icon(frame))) is not None:
+                saved.append(path)
         scroll_tray(screen, frame, tray, 1)
         if not tray_changed(frame, still_frame(screen)[0], tray):
             break

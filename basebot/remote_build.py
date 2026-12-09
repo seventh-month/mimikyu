@@ -77,6 +77,7 @@ class BuildOutcome:
     minutes: float
     left_by_hand: list[str] = field(default_factory=list)
     filled: list = field(default_factory=list)  # StepResults of the fill pass
+    unrecognised: int = 0  # different tray cards the fill couldn't name (left in the tray)
 
 
 class BuildService:
@@ -283,9 +284,11 @@ class BuildService:
         cv2.imwrite(str(out / "final.png"), final)
         minutes = (time.time() - started) / 60
         layout = Layout(buildings=[], title="finish")
-        summary, left = summarise(layout, BuildReport(), lib, minutes, filled, finishing=True)
+        summary, left = summarise(layout, BuildReport(), lib, minutes, filled, finishing=True,
+                                  unrecognised=builder.unrecognised_count)
         (out / "summary.txt").write_text(summary, encoding="utf-8")
-        return BuildOutcome(BuildReport(), summary, out, _png(final), _png(final), minutes, left, filled)
+        return BuildOutcome(BuildReport(), summary, out, _png(final), _png(final), minutes, left, filled,
+                            builder.unrecognised_count)
 
     # ---- resuming -------------------------------------------------------
     def last_stopped(self) -> Resume | None:
@@ -459,10 +462,11 @@ class BuildService:
         cv2.imwrite(str(out / "final.png"), final)
         cv2.imwrite(str(out / "final_overlay.png"), overlay)
         minutes = (time.time() - started) / 60
-        summary, left = summarise(layout, report, lib, minutes, filled)
+        summary, left = summarise(layout, report, lib, minutes, filled, unrecognised=builder.unrecognised_count)
         (out / "summary.txt").write_text(summary, encoding="utf-8")
         (out / "filled.json").write_text(json.dumps([f.__dict__ for f in filled], indent=1))
-        return BuildOutcome(report, summary, out, _png(final), _png(overlay), minutes, left, filled)
+        return BuildOutcome(report, summary, out, _png(final), _png(overlay), minutes, left, filled,
+                            builder.unrecognised_count)
 
 
 class BuildPool:
@@ -620,7 +624,7 @@ def _png(img: np.ndarray, max_width: int = 1600) -> bytes:
 
 
 def summarise(layout: Layout, report: BuildReport, lib: IconLibrary, minutes: float,
-              filled: list | None = None, finishing: bool = False) -> tuple[str, list[str]]:
+              filled: list | None = None, finishing: bool = False, unrecognised: int = 0) -> tuple[str, list[str]]:
     counts = report.counts()
     total = len(report.steps)
     if finishing:
@@ -653,6 +657,10 @@ def summarise(layout: Layout, report: BuildReport, lib: IconLibrary, minutes: fl
         stuck = Counter(get_type(f.type).name for f in filled if f.status == "not_found")
         if stuck:
             lines.append("No room left for: " + ", ".join(stuck) + ".")
+    if unrecognised:
+        lines.append(f"{unrecognised} kind(s) of card left in the tray weren't recognised (an upgrade or a new "
+                     "look can change a card's picture): place them by hand, and label the new pictures "
+                     "(`autobuild calibrate`) so the next build places them.")
     flagged = [s for s in report.steps if s.status == "misplaced"]
     if flagged:
         lines.append(f"{len(flagged)} flagged as possibly a tile off (often just hard to read in crowded spots): "

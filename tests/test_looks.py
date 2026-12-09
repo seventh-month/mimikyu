@@ -84,3 +84,11 @@ def test_accounts_card_shows_offline_and_closed_games():
     f = fields(e)
     assert "Offline" in f["main"] and "isn't running" in f["main"]
     assert "Game closed" in f["alt"] and "Free" in f["third"]
+
+
+def test_result_card_mentions_cards_it_couldnt_name():
+    outcome = BuildOutcome(BuildReport([StepResult("wall", 1, 1, "placed")]), "", None, b"", b"", 20.0,
+                           [], [], unrecognised=1)
+    e = looks.result_embed("Base", outcome)
+    assert "\N{BLACK QUESTION MARK ORNAMENT} Not recognised (1)" in fields(e)
+    assert e.colour == looks.CHECK  # something's left to do by hand
