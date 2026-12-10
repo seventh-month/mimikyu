@@ -3,6 +3,8 @@ opencv-python-headless>=4.10
 numpy>=2.0
 pillow>=10.1
 python-dotenv>=1.0
+# The /buy shop (STRIPE_KEY)
+stripe>=10
 pytest>=8.0
 # Runs the building and corner models (DETECTOR_MODEL / CORNER_MODEL). The default pip
 # install is CPU-only PyTorch, which is fine for scanning one screenshot at a time.

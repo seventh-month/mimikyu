@@ -9,7 +9,8 @@ given back.
 
 Being given tokens (even if they run out) is what lets a member use the bot: members without
 a /whitelist grant or a .env entry need them. Whitelisted members, BUILD_USER_IDS,
-BUILD_ROLE_IDS and WHITELIST_ADMINS never spend any.
+BUILD_ROLE_IDS and WHITELIST_ADMINS never spend any, nor do members with a season pass (bought
+with /buy) until it ends.
 """
 from __future__ import annotations
 
@@ -31,13 +32,44 @@ class Tokens:
         self.path = Path(path) if path else None
         self.balances: dict[int, int] = {}
         self.history: list[dict] = []
+        self.passes: dict[int, datetime] = {}  # member -> when their season pass ends
         if self.path and self.path.exists():
             try:
                 raw = json.loads(self.path.read_text(encoding="utf-8"))
                 self.balances = {int(u): max(0, int(n)) for u, n in raw.get("balances", {}).items()}
+                self.passes = {int(u): datetime.fromisoformat(t) for u, t in raw.get("passes", {}).items()}
                 self.history = [h for h in raw.get("history", []) if isinstance(h, dict)][-HISTORY:]
             except (ValueError, TypeError, AttributeError) as e:
                 raise SystemExit(f"{self.path} is broken ({e}); fix or delete it") from e
+
+    def has_pass(self, user_id: int, now: datetime | None = None) -> bool:
+        """A season pass that hasn't ended: no tokens needed."""
+        end = self.passes.get(user_id)
+        return end is not None and (now or datetime.now(timezone.utc)) < end
+
+    def give_pass(self, user_id: int, until: datetime, by: int | None = None) -> None:
+        """A season pass until ``until`` (a later end wins over an earlier one). Makes them known."""
+        self.balances.setdefault(user_id, 0)
+        old = self.passes.get(user_id)
+        self.passes[user_id] = max(until, old) if old else until
+        self._log(user_id, 0, by, f"pass until {self.passes[user_id].isoformat(timespec='minutes')}")
+        self._save()
+
+    def end_pass(self, user_id: int, by: int | None = None, why: str = "pass ended") -> bool:
+        if self.passes.pop(user_id, None) is None:
+            return False
+        self._log(user_id, 0, by, why)
+        self._save()
+        return True
+
+    def move_passes(self, old_end: datetime, new_end: datetime) -> int:
+        """The season's end changed: passes that ended with it end at ``new_end`` now."""
+        moved = [u for u, end in self.passes.items() if end == old_end]
+        for u in moved:
+            self.passes[u] = new_end
+        if moved:
+            self._save()
+        return len(moved)
 
     def known(self, user_id: int) -> bool:
         """Has been given tokens (and not removed): may use the bot while they last."""
@@ -59,6 +91,7 @@ class Tokens:
         if user_id not in self.balances:
             return False
         before = self.balances.pop(user_id)
+        self.passes.pop(user_id, None)
         self._log(user_id, -before, by, "removed")
         self._save()
         return True
@@ -97,6 +130,7 @@ class Tokens:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_suffix(".tmp")
         tmp.write_text(json.dumps({"balances": {str(u): n for u, n in sorted(self.balances.items())},
+                                   "passes": {str(u): t.isoformat() for u, t in sorted(self.passes.items())},
                                    "history": self.history}, indent=2), encoding="utf-8")
         os.replace(tmp, self.path)  # never leaves a half-written file behind
 

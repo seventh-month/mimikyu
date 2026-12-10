@@ -43,6 +43,7 @@ training/*.log
 data/bases.db
 data/whitelist.json
 data/tokens.json
+data/shop.json
 data/saved_layouts.db
 
 # --- Android share-catcher build output ---------------------------------------

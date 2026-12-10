@@ -29,10 +29,22 @@ class Config:
     # Channel IDs the commands work in (threads in them too), in the servers they belong to.
     # Servers with none listed, and DMs: every channel.
     allowed_channel_ids: frozenset[int] = field(default_factory=frozenset)
+    # Stripe shop (/buy): a restricted key, what each price gives, where /buy works, the
+    # category customer channels go in, and who the welcome message says to ping.
+    stripe_key: str | None = None
+    stripe_prices: str = ""
+    buy_channel_id: int | None = None
+    shop_category: str = "Mimikyu"
+    support_user_id: int | None = None
 
 
 def _ids(text: str) -> frozenset[int]:
     return frozenset(int(t) for t in text.replace(",", " ").split() if t.strip().isdigit())
+
+
+def _one_id(text: str) -> int | None:
+    ids = _ids(text)
+    return next(iter(ids)) if ids else None
 
 
 def _accounts(text: str) -> tuple[tuple[str, str], ...]:
@@ -68,4 +80,9 @@ def load_config() -> Config:
         build_gif=os.getenv("BUILD_GIF", "").strip() or None,
         whitelist_admins=_ids(os.getenv("WHITELIST_ADMINS", "")),
         allowed_channel_ids=_ids(os.getenv("ALLOWED_CHANNEL_IDS", "")),
+        stripe_key=os.getenv("STRIPE_KEY", "").strip() or None,
+        stripe_prices=os.getenv("STRIPE_PRICES", "").strip(),
+        buy_channel_id=_one_id(os.getenv("BUY_CHANNEL_ID", "")),
+        shop_category=os.getenv("SHOP_CATEGORY", "").strip() or "Mimikyu",
+        support_user_id=_one_id(os.getenv("SUPPORT_USER_ID", "")),
     )

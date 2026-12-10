@@ -22,6 +22,7 @@ Slash commands:
   /whitelist add|remove|list
                          (WHITELIST_ADMINS only) lets servers, members or roles build, on one
                          account or any; kept in data/whitelist.json (basebot/whitelist.py)
+  /buy, /season, /refund  the Stripe shop (basebot/buy.py), when STRIPE_KEY is set
   /tokens give|take|set|remove|list|balance
                          (WHITELIST_ADMINS, except balance) gives members tokens: one token is one
                          scan + build; kept in data/tokens.json (basebot/tokens.py)
@@ -68,6 +69,7 @@ from .whitelist import Grant, Whitelist
 
 log = logging.getLogger("basebot")
 MAX_UPLOAD = 50 * 1024 * 1024
+SHOP_COMMANDS = ("buy", "help", "info", "tokens", "season")  # these also work in the buy channel
 
 
 class ChannelLimitedTree(app_commands.CommandTree):
@@ -80,8 +82,7 @@ class ChannelLimitedTree(app_commands.CommandTree):
         if bot.channel_allowed(interaction):
             return True
         if interaction.type == discord.InteractionType.application_command:
-            where = ", ".join(f"<#{c}>" for c in sorted(bot.channels_in(interaction.guild_id)))
-            await interaction.response.send_message(f"Use me in {where}.", ephemeral=True)
+            await interaction.response.send_message(bot.where_to_use(interaction), ephemeral=True)
         return False
 
 
@@ -104,6 +105,7 @@ class BaseBot(discord.Client):
         self.whitelist = whitelist or Whitelist(None)
         self.tokens = tokens or Tokens(None)  # scan + build goes left, for members who pay
         self.started_by: dict[BuildService, int] = {}  # account -> who started its newest build
+        self.shop = None  # the Stripe shop (basebot/buy.py), set by main() when STRIPE_KEY is
         on = build_user_ids or build_role_ids or admin_ids or self.whitelist.grants or self.tokens.balances
         self.builder = builder if on else None
         self.build_user_ids = build_user_ids
@@ -131,16 +133,40 @@ class BaseBot(discord.Client):
         return {c for c in self.allowed_channel_ids
                 if getattr(getattr(self.get_channel(c), "guild", None), "id", None) == guild_id}
 
+    def shop_guild_id(self) -> int | None:
+        return getattr(self.shop.guild(), "id", None) if self.shop is not None else None
+
     def channel_allowed(self, interaction: discord.Interaction) -> bool:
         """A server with channels in ALLOWED_CHANNEL_IDS only allows those and threads inside
-        them. Servers without any, DMs, and whitelist admins: anywhere."""
-        if not self.allowed_channel_ids or self.is_admin(interaction.user):
+        them; the shop's server also allows its customer channels, and /buy, /help, /info and
+        /tokens in the buy channel. Other servers, DMs, and whitelist admins: anywhere."""
+        if self.is_admin(interaction.user):
             return True
         here = self.channels_in(interaction.guild_id)
-        if not here:
+        shop_here = interaction.guild_id is not None and interaction.guild_id == self.shop_guild_id()
+        if not here and not shop_here:
             return True
         ids = {interaction.channel_id, getattr(interaction.channel, "parent_id", None)}
-        return bool(ids & here)
+        if ids & here:
+            return True
+        if shop_here:
+            if ids & self.shop.store.channel_ids():
+                return True
+            name = getattr(getattr(interaction, "command", None), "qualified_name", "")
+            if interaction.channel_id == self.shop.buy_channel_id and name.split(" ")[0] in SHOP_COMMANDS:
+                return True
+        return False
+
+    def where_to_use(self, interaction: discord.Interaction) -> str:
+        """Where to go instead, for someone using the bot in the wrong channel."""
+        if self.shop is not None and interaction.guild_id == self.shop_guild_id():
+            mine_ = self.shop.store.channels.get(interaction.user.id)
+            if mine_:
+                return f"Use me in your channel, <#{mine_}>."
+            if not self.channels_in(interaction.guild_id):
+                return f"Use `/buy` in <#{self.shop.buy_channel_id}> to get your own channel."
+        where = ", ".join(f"<#{c}>" for c in sorted(self.channels_in(interaction.guild_id)))
+        return f"Use me in {where}."
 
     def is_admin(self, user: discord.abc.User) -> bool:
         """May change the whitelist (WHITELIST_ADMINS in .env)."""
@@ -180,6 +206,11 @@ class BaseBot(discord.Client):
 
     async def on_ready(self) -> None:
         log.info("logged in as %s", self.user)
+        if self.shop is not None:
+            if self.shop.guild() is None:
+                log.error("BUY_CHANNEL_ID: can't see channel %s; the shop is off", self.shop.buy_channel_id)
+            else:
+                self.shop.start()  # checks Stripe every minute (once, however often Discord reconnects)
         for c in sorted(self.allowed_channel_ids):
             ch = self.get_channel(c)
             if ch is None:
@@ -298,8 +329,9 @@ class RescanModal(discord.ui.Modal, title="Rescan the base"):
 
 
 def out_of_tokens(bot: BaseBot) -> str:
-    return ("You're out of tokens. One token is one scan + build: ask an admin for more "
-            "(`/tokens balance` shows what you have).")
+    more = (f"buy more with `/buy` in <#{bot.shop.buy_channel_id}>" if getattr(bot, "shop", None) is not None
+            else "ask an admin for more")
+    return f"You're out of tokens. One token is one scan + build: {more} (`/tokens balance` shows what you have)."
 
 
 async def pay_for_scan(bot: BaseBot, interaction: discord.Interaction,
@@ -478,7 +510,8 @@ def pays(bot, user: discord.abc.User) -> bool:
     """Scans and new builds cost ``user`` a token: they were given tokens, and aren't allowed
     by .env or the whitelist."""
     tokens = getattr(bot, "tokens", None)
-    return tokens is not None and tokens.known(user.id) and not unlimited(bot, user)
+    return (tokens is not None and tokens.known(user.id) and not unlimited(bot, user)
+            and not tokens.has_pass(user.id))
 
 
 def mine(bot, user: discord.abc.User) -> list[BuildService]:
@@ -892,7 +925,8 @@ def help_embed(bot: BaseBot, user: discord.abc.User) -> discord.Embed:
             "that scan (also for a base that was already built: the scan shows its link). Rescans are free until "
             "it builds; `/build` from a layout.json costs a token; `/resume` and **Save & share** are free. A "
             "scan that can't read the base, or a build that can't start, gives the token back. "
-            "Ask an admin for more."))
+            + (f"Buy more with `/buy` in <#{bot.shop.buy_channel_id}>." if bot.shop is not None
+               else "Ask an admin for more.")))
         e.set_footer(text="You can cancel, resume, save and share your own builds.")
         return e
     e.set_footer(text="You can start builds." if bot.may_build(user)
@@ -974,6 +1008,14 @@ def _register_commands(bot: BaseBot) -> None:
     _register_whitelist(bot)
     _register_tokens(bot)
     _register_updates(bot)
+
+
+def register_shop(bot: BaseBot, shop) -> None:
+    """Switch the Stripe shop on: /buy, /season and /refund."""
+    from . import buy
+
+    bot.shop = shop
+    buy.register(bot)
 
 
 def _server_label(bot, guild_id: int) -> str:
@@ -1147,8 +1189,13 @@ def balance_text(bot: BaseBot, user: discord.abc.User, asker: discord.abc.User) 
     if unlimited(bot, user):
         return f"{who} don't need tokens: unlimited scans and builds." if you else \
             f"{who} doesn't need tokens: unlimited scans and builds."
+    if bot.tokens.has_pass(user.id):
+        end = int(bot.tokens.passes[user.id].timestamp())
+        return f"\N{WHITE MEDIUM STAR} {who} {has} a season pass: unlimited scans and builds until <t:{end}:f>."
+    get_more = (f"Buy some with `/buy` in <#{bot.shop.buy_channel_id}>" if bot.shop is not None
+                else "Ask an admin for some")
     if not bot.tokens.known(user.id):
-        return f"{who} {has} no tokens. Ask an admin for some: one token is one scan + build." if you else \
+        return f"{who} {has} no tokens. {get_more}: one token is one scan + build." if you else \
             f"{who} {has} no tokens."
     n = bot.tokens.balance(user.id)
     return (f"\N{ADMISSION TICKETS} {who} {has} **{n}** token{'s' if n != 1 else ''}. One token is one `/scan` and "
@@ -1400,7 +1447,11 @@ def main() -> None:
     builder = None
     whitelist = Whitelist()
     tokens = Tokens()
-    if cfg.build_user_ids or cfg.build_role_ids or cfg.whitelist_admins or whitelist.grants or tokens.balances:
+    shop_on = bool(cfg.stripe_key and cfg.buy_channel_id and cfg.stripe_prices)
+    if cfg.stripe_key and not shop_on:
+        log.warning("STRIPE_KEY is set but BUY_CHANNEL_ID or STRIPE_PRICES isn't: the shop is off")
+    if (cfg.build_user_ids or cfg.build_role_ids or cfg.whitelist_admins or whitelist.grants or tokens.balances
+            or shop_on):
         accounts = cfg.build_accounts or ((("", cfg.adb_serial),) if cfg.adb_serial else ())
         builder = BuildPool.from_accounts(accounts, adb=cfg.adb_path)
         import threading
@@ -1421,6 +1472,15 @@ def main() -> None:
     log.info("%d saved layout(s) with links", len(bot.library))
     if tokens.balances:
         log.info("%d member(s) with tokens, %d token(s) in all", len(tokens.balances), sum(tokens.balances.values()))
+    if shop_on:
+        from .buy import Shop
+        from .shop import ShopStore, StripeAPI, parse_prices
+
+        if cfg.stripe_key.startswith(("sk_live", "rk_live")):
+            log.warning("STRIPE_KEY is a LIVE key: purchases take real money")
+        register_shop(bot, Shop(bot, StripeAPI(cfg.stripe_key), ShopStore(), parse_prices(cfg.stripe_prices),
+                                cfg.buy_channel_id, cfg.shop_category, cfg.support_user_id))
+        log.info("shop on: /buy in channel %s", cfg.buy_channel_id)
     bot.build_gif = cfg.build_gif
     if cfg.build_gif and not cfg.build_gif.startswith(("http://", "https://")) and not Path(cfg.build_gif).is_file():
         log.warning("BUILD_GIF %s isn't a link or an existing file; builds will show no GIF", cfg.build_gif)
