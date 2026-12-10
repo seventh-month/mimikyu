@@ -22,6 +22,9 @@ Slash commands:
   /whitelist add|remove|list
                          (WHITELIST_ADMINS only) lets servers, members or roles build, on one
                          account or any; kept in data/whitelist.json (basebot/whitelist.py)
+  /tokens give|take|set|remove|list|balance
+                         (WHITELIST_ADMINS, except balance) gives members tokens: one token is one
+                         scan + build; kept in data/tokens.json (basebot/tokens.py)
 
 With several game accounts (BUILD_ACCOUNTS, one emulator instance each) builds run side by
 side: a new build goes to the first free account, and saving, sharing and resuming go to the
@@ -59,6 +62,7 @@ from .layout import Layout
 from .library import LayoutLibrary, Saved
 from .remote_build import BuildNotReady, BuildPool, BuildService, Resume
 from .render import render_png_bytes
+from .tokens import Ticket, Tokens
 from .updates import OFF, UpdateChannels, pick_channel
 from .whitelist import Grant, Whitelist
 
@@ -87,7 +91,7 @@ class BaseBot(discord.Client):
                  build_user_ids: frozenset[int] = frozenset(), build_role_ids: frozenset[int] = frozenset(),
                  admin_ids: frozenset[int] = frozenset(), whitelist: Whitelist | None = None,
                  allowed_channel_ids: frozenset[int] = frozenset(), updates: UpdateChannels | None = None,
-                 library: LayoutLibrary | None = None):
+                 library: LayoutLibrary | None = None, tokens: Tokens | None = None):
         super().__init__(intents=discord.Intents.default())
         self.library = library or LayoutLibrary(None)  # built and saved layouts with their links
         self.allowed_channel_ids = allowed_channel_ids
@@ -98,7 +102,9 @@ class BaseBot(discord.Client):
         if isinstance(builder, BuildService):
             builder = BuildPool([builder])
         self.whitelist = whitelist or Whitelist(None)
-        on = build_user_ids or build_role_ids or admin_ids or self.whitelist.grants
+        self.tokens = tokens or Tokens(None)  # scan + build goes left, for members who pay
+        self.started_by: dict[BuildService, int] = {}  # account -> who started its newest build
+        on = build_user_ids or build_role_ids or admin_ids or self.whitelist.grants or self.tokens.balances
         self.builder = builder if on else None
         self.build_user_ids = build_user_ids
         self.build_role_ids = build_role_ids
@@ -111,16 +117,12 @@ class BaseBot(discord.Client):
 
     def may_scan(self, user: discord.abc.User) -> bool:
         """May use /scan: anyone allowed to build (on any account), whether or not building is
-        switched on. With no BUILD_USER_IDS, BUILD_ROLE_IDS, WHITELIST_ADMINS or grants at all,
-        everyone may."""
-        if not (self.build_user_ids or self.build_role_ids or self.admin_ids or self.whitelist.grants):
+        switched on, and anyone given tokens. With no BUILD_USER_IDS, BUILD_ROLE_IDS,
+        WHITELIST_ADMINS, grants or tokens at all, everyone may."""
+        if not (self.build_user_ids or self.build_role_ids or self.admin_ids or self.whitelist.grants
+                or self.tokens.balances):
             return True
-        if user.id in self.build_user_ids | self.admin_ids:
-            return True
-        roles = {r.id for r in getattr(user, "roles", None) or []}
-        if roles & self.build_role_ids:
-            return True
-        return bool(self.whitelist.accounts_for(user.id, roles, getattr(getattr(user, "guild", None), "id", None)))
+        return unlimited(self, user) or self.tokens.known(user.id)
 
     def channels_in(self, guild_id: int | None) -> set[int]:
         """The ALLOWED_CHANNEL_IDS that belong to this server (those the bot can see)."""
@@ -222,11 +224,12 @@ class ScanView(discord.ui.View):
     Only ``owner`` (whoever ran the scan) and whitelist admins can press them."""
 
     def __init__(self, bot: BaseBot, images, title: str, layout: Layout | None = None,
-                 owner: int | None = None, saved: Saved | None = None):
+                 owner: int | None = None, saved: Saved | None = None, ticket: Ticket | None = None):
         super().__init__(timeout=6 * 3600)
         self.images = _as_list(images)  # the screenshot(s) scanned
         self.image = self.images[0]
         self.bot, self.title, self.layout, self.owner = bot, title, layout, owner
+        self.ticket = ticket or Ticket()  # the token this scan was paid with (covers one build)
         if layout is None or bot.builder is None:
             self.remove_item(self.build_it)
         elif saved is not None:
@@ -246,7 +249,8 @@ class ScanView(discord.ui.View):
 
     @discord.ui.button(label="Build it", emoji="\N{HAMMER}", style=discord.ButtonStyle.primary)
     async def build_it(self, interaction: discord.Interaction, button: discord.ui.Button):
-        if await start_build(self.bot, interaction, self.layout, self.title or Path(self.image.filename).stem):
+        if await start_build(self.bot, interaction, self.layout, self.title or Path(self.image.filename).stem,
+                             ticket=self.ticket):
             button.disabled = True
             button.label = "Building"
             try:
@@ -257,7 +261,8 @@ class ScanView(discord.ui.View):
     @discord.ui.button(label="Rescan", emoji="\N{CLOCKWISE RIGHTWARDS AND LEFTWARDS OPEN CIRCLE ARROWS}",
                        style=discord.ButtonStyle.secondary)
     async def rescan(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await interaction.response.send_modal(RescanModal(self.bot, self.images, self.title, self.owner))
+        await interaction.response.send_modal(RescanModal(self.bot, self.images, self.title, self.owner,
+                                                          self.ticket))
 
     @discord.ui.button(label="layout.json", emoji="\N{PAGE FACING UP}", style=discord.ButtonStyle.secondary)
     async def get_json(self, interaction: discord.Interaction, button: discord.ui.Button):
@@ -270,10 +275,10 @@ class ScanView(discord.ui.View):
 class RescanModal(discord.ui.Modal, title="Rescan the base"):
     """Scan again: new screenshots or recordings if any are attached, else the same ones."""
 
-    def __init__(self, bot: BaseBot, images, title: str, owner: int | None = None):
+    def __init__(self, bot: BaseBot, images, title: str, owner: int | None = None, ticket: Ticket | None = None):
         super().__init__(timeout=15 * 60)
         self.images = _as_list(images)
-        self.bot, self.image, self.owner = bot, self.images[0], owner
+        self.bot, self.image, self.owner, self.ticket = bot, self.images[0], owner, ticket
         self.upload = discord.ui.FileUpload(required=False, max_values=MAX_SHOTS)
         self.add_item(discord.ui.Label(
             text=f"New screenshots or recording (optional, up to {MAX_SHOTS})",
@@ -285,19 +290,70 @@ class RescanModal(discord.ui.Modal, title="Rescan the base"):
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         images = list(self.upload.values) if self.upload.values else self.images
+        paid = await pay_for_scan(self.bot, interaction, self.ticket)
+        if paid is None:
+            return
         await interaction.response.defer(thinking=True)
-        await send_scan(self.bot, interaction, images, (self.name.value or "").strip()[:80], self.owner)
+        await send_scan(self.bot, interaction, images, (self.name.value or "").strip()[:80], self.owner, *paid)
+
+
+def out_of_tokens(bot: BaseBot) -> str:
+    return ("You're out of tokens. One token is one scan + build: ask an admin for more "
+            "(`/tokens balance` shows what you have).")
+
+
+async def pay_for_scan(bot: BaseBot, interaction: discord.Interaction,
+                       ticket: Ticket | None = None) -> tuple[Ticket, bool] | None:
+    """Before a /scan or Rescan: (the ticket it goes on, whether a token was just taken), or
+    None after replying that they're out of tokens. A rescan of a paid scan whose build hasn't
+    started is free; members who don't pay (see ``pays``) never spend any."""
+    user = getattr(interaction, "user", None)
+    if user is None:
+        return ticket or Ticket(), False
+    if ticket is not None and not ticket.built and (ticket.user == user.id or not pays(bot, user)):
+        return ticket, False
+    if not pays(bot, user):
+        return Ticket(), False
+    if not bot.tokens.spend(user.id, "scan"):
+        await interaction.response.send_message(out_of_tokens(bot), ephemeral=True)
+        return None
+    return Ticket(user.id), True
 
 
 async def send_scan(bot: BaseBot, interaction: discord.Interaction, images, title: str,
-                    owner: int | None = None) -> None:
+                    owner: int | None = None, ticket: Ticket | None = None, charged: bool = False) -> None:
     """Scan the screenshot(s) ``images`` and reply (the interaction is already deferred) with
     the blueprint, or with what went wrong; either way with a Rescan button. The buttons belong
-    to ``owner`` (default: whoever started this interaction); a rescan keeps the original scanner."""
+    to ``owner`` (default: whoever started this interaction); a rescan keeps the original scanner.
+    ``charged``: a token was just taken for this scan (``ticket.user``'s), given back unless
+    the scan reads a base."""
+    ok = False
+    try:
+        ok = await _send_scan(bot, interaction, images, title, owner, ticket or Ticket())
+    finally:
+        if charged and ticket is not None:
+            if ok:
+                left = bot.tokens.balance(ticket.user)
+                try:
+                    await interaction.followup.send(
+                        f"\N{ADMISSION TICKETS} Used 1 token: **{left}** left. It also covers **Build it** on "
+                        "this scan, and rescans until then.", ephemeral=True)
+                except discord.HTTPException:
+                    pass
+            else:
+                bot.tokens.refund(ticket.user, "scan failed")
+                try:
+                    await interaction.followup.send("Your token was given back.", ephemeral=True)
+                except discord.HTTPException:
+                    pass
+
+
+async def _send_scan(bot: BaseBot, interaction: discord.Interaction, images, title: str,
+                     owner: int | None, ticket: Ticket) -> bool:
     images = _as_list(images)
     if owner is None:
         owner = getattr(getattr(interaction, "user", None), "id", None)
-    view = ScanView(bot, images, title, owner=owner)
+    view = ScanView(bot, images, title, owner=owner, ticket=ticket)
     try:
         result = await scan_attachment(bot.scanner, images, title)
     except GridNotFound as e:
@@ -309,26 +365,27 @@ async def send_scan(bot: BaseBot, interaction: discord.Interaction, images, titl
         )
         await interaction.followup.send(embed=looks.error_embed(
             "Couldn't find the village grid", f"{e}\n\n{hint}\n**Rescan** with a better screenshot."), view=view)
-        return
+        return False
     except ValueError as e:
         await interaction.followup.send(embed=looks.error_embed("Can't read that", str(e)), view=view)
-        return
+        return False
 
     if not result.layout.buildings:
         await interaction.followup.send(embed=looks.error_embed(
             "No buildings found",
             "Found the village but couldn't read any buildings. Without a trained building model only walls "
             "in Village Edit Mode can be read (see training/README.md)."), view=view)
-        return
+        return False
     png = await asyncio.to_thread(render_png_bytes, result.layout)
     # how the screenshots went together, and any left out
     notes = [n for n in result.notes if n.startswith(("Read ", "Screenshot "))] if len(images) > 1 else []
     saved = await asyncio.to_thread(bot.library.find, result.layout)  # built and saved before?
-    view = ScanView(bot, images, title, result.layout, owner, saved)
+    view = ScanView(bot, images, title, result.layout, owner, saved, ticket)
     name = discord.utils.escape_markdown(title or Path(images[0].filename).stem)
     embed = looks.scan_embed(result.layout, name, notes, can_build=bot.builder is not None, saved=saved)
     await interaction.followup.send(embed=embed, file=discord.File(io.BytesIO(png), filename="blueprint.png"),
                                     view=view)
+    return True
 
 
 class CancelView(discord.ui.View):
@@ -341,8 +398,10 @@ class CancelView(discord.ui.View):
 
     @discord.ui.button(label="Cancel build", emoji="\N{OCTAGONAL SIGN}", style=discord.ButtonStyle.danger)
     async def cancel(self, interaction: discord.Interaction, button: discord.ui.Button):
-        if self.svc not in usable(self.bot, interaction.user):
-            await interaction.response.send_message("Only the account owner can cancel builds.", ephemeral=True)
+        if self.svc not in mine(self.bot, interaction.user):
+            await interaction.response.send_message("Only whoever started it (or the account owner) can cancel "
+                                                    "this build." if usable(self.bot, interaction.user) else
+                                                    "Only the account owner can cancel builds.", ephemeral=True)
             return
         if not self.svc.cancel():
             await interaction.response.send_message("That build has already finished.", ephemeral=True)
@@ -384,21 +443,52 @@ def usable(bot, user: discord.abc.User) -> list[BuildService]:
 
     Everything for BUILD_USER_IDS, WHITELIST_ADMINS and (in a server) members with a role in
     BUILD_ROLE_IDS; otherwise whatever their /whitelist grants name: their own, any role they
-    have here, and this server's."""
+    have here, and this server's. Members with none of those but given tokens: every account
+    (each new build costs a token; see ``pays`` and ``mine``)."""
     accounts = pool(bot)
     if accounts is None:
         return []
     everyone = list(accounts.services)
+    names = _granted(bot, user)
+    if names:
+        return everyone if None in names else [s for s in everyone if s.name in names]
+    tokens = getattr(bot, "tokens", None)
+    return everyone if tokens is not None and tokens.known(user.id) else []
+
+
+def _granted(bot, user: discord.abc.User) -> set[str | None]:
+    """The accounts .env or /whitelist let ``user`` use for free (None in the set: all)."""
     if user.id in getattr(bot, "build_user_ids", frozenset()) | getattr(bot, "admin_ids", frozenset()):
-        return everyone
+        return {None}
     roles = {r.id for r in getattr(user, "roles", None) or []}  # a Member in a server; a plain User in DMs
     if roles & getattr(bot, "build_role_ids", frozenset()):
-        return everyone
+        return {None}
     wl = getattr(bot, "whitelist", None)
     if wl is None:
-        return []
-    names = wl.accounts_for(user.id, roles, getattr(getattr(user, "guild", None), "id", None))
-    return everyone if None in names else [s for s in everyone if s.name in names]
+        return set()
+    return wl.accounts_for(user.id, roles, getattr(getattr(user, "guild", None), "id", None))
+
+
+def unlimited(bot, user: discord.abc.User) -> bool:
+    """Allowed by .env or the whitelist: never spends tokens."""
+    return bool(_granted(bot, user))
+
+
+def pays(bot, user: discord.abc.User) -> bool:
+    """Scans and new builds cost ``user`` a token: they were given tokens, and aren't allowed
+    by .env or the whitelist."""
+    tokens = getattr(bot, "tokens", None)
+    return tokens is not None and tokens.known(user.id) and not unlimited(bot, user)
+
+
+def mine(bot, user: discord.abc.User) -> list[BuildService]:
+    """The accounts ``user`` may cancel, resume, save and share on: all they may use, except
+    that members who pay only get those whose newest build they started."""
+    allowed = usable(bot, user)
+    if not pays(bot, user):
+        return allowed
+    started = getattr(bot, "started_by", {})
+    return [s for s in allowed if started.get(s) == user.id]
 
 
 def not_yours(svc: BuildService) -> str:
@@ -412,9 +502,44 @@ def on_account(svc: BuildService, bot) -> str:
 
 
 async def start_build(bot: BaseBot, interaction: discord.Interaction, layout: Layout, title: str,
-                      resume: Resume | None = None, service: BuildService | None = None) -> bool:
+                      resume: Resume | None = None, service: BuildService | None = None,
+                      ticket: Ticket | None = None, pay: bool = True) -> bool:
     """Checks, then starts a build in the background on the first free account (or carries on
-    with ``resume`` on ``service``, the account it ran on). Replies to the interaction either way."""
+    with ``resume`` on ``service``, the account it ran on). Replies to the interaction either way.
+
+    A new build by a member who pays (``pays``) uses ``ticket`` (the scan it came from) if
+    that's theirs and hasn't built yet, else takes a token, given back if the build doesn't
+    start. Carrying on with ``resume`` is free."""
+    user = interaction.user
+    charged = False
+    if pay and resume is None and pays(bot, user) and pool(bot) is not None and usable(bot, user):
+        covered = ticket is not None and ticket.user == user.id and not ticket.built
+        if not covered:
+            if not bot.tokens.spend(user.id, "build"):
+                await interaction.response.send_message(out_of_tokens(bot), ephemeral=True)
+                return False
+            charged = True
+    ok = False
+    try:
+        ok = await _start_build(bot, interaction, layout, title, resume, service)
+    finally:
+        if charged and not ok:
+            bot.tokens.refund(user.id, "build didn't start")
+    if ok and ticket is not None and resume is None:
+        ticket.built = True
+        if ticket.user is None and charged:
+            ticket.user = user.id
+    if ok and charged:
+        try:
+            await interaction.followup.send(
+                f"\N{ADMISSION TICKETS} Used 1 token: **{bot.tokens.balance(user.id)}** left.", ephemeral=True)
+        except discord.HTTPException:
+            pass
+    return ok
+
+
+async def _start_build(bot: BaseBot, interaction: discord.Interaction, layout: Layout, title: str,
+                       resume: Resume | None = None, service: BuildService | None = None) -> bool:
     accounts = pool(bot)
     if accounts is None:
         await interaction.response.send_message("Building isn't switched on for this bot.", ephemeral=True)
@@ -423,7 +548,7 @@ async def start_build(bot: BaseBot, interaction: discord.Interaction, layout: La
     if not allowed:
         await interaction.response.send_message("Only the account owner can start builds.", ephemeral=True)
         return False
-    if service is not None and service not in allowed:
+    if service is not None and service not in (mine(bot, interaction.user) if resume else allowed):
         await interaction.response.send_message(not_yours(service), ephemeral=True)
         return False
     deferred = False
@@ -488,6 +613,8 @@ async def start_build(bot: BaseBot, interaction: discord.Interaction, layout: La
     except BaseException:
         svc.release()
         raise
+    if not resume:
+        bot.started_by[svc] = interaction.user.id  # who may cancel, resume, save and share it
     asyncio.create_task(run_build(bot, status, layout, title, prepared, interaction.user, resume, svc, cancel))
     return True
 
@@ -602,9 +729,13 @@ async def share_layout(bot: BaseBot, interaction: discord.Interaction, save: boo
     the newest build). With ``save`` and ``layout`` (what was built there) the link is kept for
     later scans of the same base."""
     accounts = pool(bot)
-    allowed = usable(bot, interaction.user)
-    if not allowed:
+    if not usable(bot, interaction.user):
         await interaction.response.send_message("Only the account owner can save and share layouts.", ephemeral=True)
+        return False
+    allowed = mine(bot, interaction.user)
+    if not allowed:
+        await interaction.response.send_message("You can only save and share your own builds, and you haven't "
+                                                "started one.", ephemeral=True)
         return False
     if service is not None and service not in allowed:
         await interaction.response.send_message(not_yours(service), ephemeral=True)
@@ -754,6 +885,16 @@ def help_embed(bot: BaseBot, user: discord.abc.User) -> discord.Embed:
         "• Check the result in the game before pressing Save & share: pieces that couldn't be placed "
         "are listed in the build summary."
     ))
+    if pays(bot, user):
+        n = bot.tokens.balance(user.id)
+        e.add_field(name="Tokens · /tokens balance", inline=False, value=(
+            f"You have **{n}** token{'s' if n != 1 else ''}. One token is one `/scan` plus one **Build it** of "
+            "that scan (also for a base that was already built: the scan shows its link). Rescans are free until "
+            "it builds; `/build` from a layout.json costs a token; `/resume` and **Save & share** are free. A "
+            "scan that can't read the base, or a build that can't start, gives the token back. "
+            "Ask an admin for more."))
+        e.set_footer(text="You can cancel, resume, save and share your own builds.")
+        return e
     e.set_footer(text="You can start builds." if bot.may_build(user)
                  else "Building, saving and sharing are limited to the account owner.")
     return e
@@ -778,11 +919,15 @@ def _register_commands(bot: BaseBot) -> None:
                    image2: discord.Attachment | None = None, image3: discord.Attachment | None = None,
                    image4: discord.Attachment | None = None):
         if not bot.may_scan(interaction.user):
-            await interaction.response.send_message("You aren't on the whitelist for /scan.", ephemeral=True)
+            await interaction.response.send_message("You aren't on the whitelist for /scan, and have no tokens.",
+                                                    ephemeral=True)
+            return
+        paid = await pay_for_scan(bot, interaction)
+        if paid is None:
             return
         await interaction.response.defer(thinking=True)
         images = [a for a in (image, image2, image3, image4) if a is not None]
-        await send_scan(bot, interaction, images, title.strip()[:80])
+        await send_scan(bot, interaction, images, title.strip()[:80], None, *paid)
 
     @bot.tree.command(name="build", description="Build a layout.json on the account attached to the bot")
     @app_commands.describe(layout="A layout.json from /scan (edit it first if something was misread)",
@@ -827,6 +972,7 @@ def _register_commands(bot: BaseBot) -> None:
         await interaction.followup.send(embed=looks.accounts_embed(account_rows(bot, checks)), ephemeral=True)
 
     _register_whitelist(bot)
+    _register_tokens(bot)
     _register_updates(bot)
 
 
@@ -953,6 +1099,113 @@ def _register_whitelist(bot: BaseBot) -> None:
     bot.tree.add_command(group)
 
 
+async def tokens_change(bot: BaseBot, interaction: discord.Interaction, how: str,
+                        member: discord.abc.User, amount: int = 0) -> str:
+    """``/tokens give|take|set|remove``; returns the reply."""
+    if not bot.is_admin(interaction.user):
+        return "Only bot admins can hand out tokens."
+    if getattr(member, "bot", False):
+        return "Bots can't have tokens."
+    who = f"<@{member.id}>"
+    if how == "remove":
+        if not bot.tokens.remove(member.id, interaction.user.id):
+            return f"{who} has no tokens to remove."
+        return f"\N{WASTEBASKET} Removed {who}: no tokens, and no more scanning or building through tokens."
+    if amount < 0:
+        return "The amount can't be negative."
+    if how == "set":
+        left = bot.tokens.set(member.id, amount, interaction.user.id)
+    else:
+        if amount == 0:
+            return "Give or take at least 1."
+        if how == "take" and not bot.tokens.known(member.id):
+            return f"{who} has no tokens."
+        left = bot.tokens.give(member.id, amount if how == "give" else -amount, interaction.user.id)
+    note = ""
+    if unlimited(bot, member):
+        note = "\n(They're on the whitelist or in .env, so they never spend tokens anyway.)"
+    elif bot.builder is None:
+        note = "\n(Building isn't switched on, so tokens only pay for scans.)"
+    return f"\N{ADMISSION TICKETS} {who} now has **{left}** token{'s' if left != 1 else ''}.{note}"
+
+
+def tokens_text(bot: BaseBot) -> str:
+    """What ``/tokens list`` shows: everyone who has (or had) tokens, most first."""
+    if not bot.tokens.balances:
+        return "Nobody has tokens. Give some with `/tokens give`."
+    rows = sorted(bot.tokens.balances.items(), key=lambda kv: (-kv[1], kv[0]))
+    lines = [f"**Tokens** ({len(rows)} member{'s' if len(rows) != 1 else ''}, one token = one scan + build):"]
+    lines += [f"\N{BULLET} <@{u}>: **{n}**" for u, n in rows]
+    text = "\n".join(lines)
+    return text if len(text) <= 1900 else text[:1880] + "\n…"
+
+
+def balance_text(bot: BaseBot, user: discord.abc.User, asker: discord.abc.User) -> str:
+    """What ``/tokens balance`` says about ``user`` (``asker``: who wants to know)."""
+    you = user.id == asker.id
+    who, has = ("You", "have") if you else (f"<@{user.id}>", "has")
+    if unlimited(bot, user):
+        return f"{who} don't need tokens: unlimited scans and builds." if you else \
+            f"{who} doesn't need tokens: unlimited scans and builds."
+    if not bot.tokens.known(user.id):
+        return f"{who} {has} no tokens. Ask an admin for some: one token is one scan + build." if you else \
+            f"{who} {has} no tokens."
+    n = bot.tokens.balance(user.id)
+    return (f"\N{ADMISSION TICKETS} {who} {has} **{n}** token{'s' if n != 1 else ''}. One token is one `/scan` and "
+            "one build of it (rescans are free until it builds). `/build` from a layout.json costs one too; "
+            "`/resume` and Save & share are free.")
+
+
+def _register_tokens(bot: BaseBot) -> None:
+    group = app_commands.Group(name="tokens", description="Scan + build tokens (one token = one scan and its build)")
+
+    @group.command(name="give", description="Give a member tokens (bot admins only)")
+    @app_commands.describe(member="Who gets them", amount="How many (one = one scan + build)")
+    async def give(interaction: discord.Interaction, member: discord.User,
+                   amount: app_commands.Range[int, 1, 10000] = 1):
+        await interaction.response.send_message(await tokens_change(bot, interaction, "give", member, amount),
+                                                ephemeral=True)
+
+    @group.command(name="take", description="Take tokens away from a member (bot admins only)")
+    @app_commands.describe(member="From whom", amount="How many")
+    async def take(interaction: discord.Interaction, member: discord.User,
+                   amount: app_commands.Range[int, 1, 10000] = 1):
+        await interaction.response.send_message(await tokens_change(bot, interaction, "take", member, amount),
+                                                ephemeral=True)
+
+    @group.command(name="set", description="Set how many tokens a member has (bot admins only)")
+    @app_commands.describe(member="Whose", amount="Their new number of tokens")
+    async def set_(interaction: discord.Interaction, member: discord.User,
+                   amount: app_commands.Range[int, 0, 10000]):
+        await interaction.response.send_message(await tokens_change(bot, interaction, "set", member, amount),
+                                                ephemeral=True)
+
+    @group.command(name="remove", description="Take all a member's tokens and their access through them "
+                                              "(bot admins only)")
+    @app_commands.describe(member="Who")
+    async def remove(interaction: discord.Interaction, member: discord.User):
+        await interaction.response.send_message(await tokens_change(bot, interaction, "remove", member),
+                                                ephemeral=True)
+
+    @group.command(name="list", description="Everyone's tokens (bot admins only)")
+    async def list_(interaction: discord.Interaction):
+        if not bot.is_admin(interaction.user):
+            await interaction.response.send_message("Only bot admins can see everyone's tokens.", ephemeral=True)
+            return
+        await interaction.response.send_message(tokens_text(bot), ephemeral=True)
+
+    @group.command(name="balance", description="How many tokens you (or, for admins, someone else) have")
+    @app_commands.describe(member="Whose (bot admins only; default: yours)")
+    async def balance(interaction: discord.Interaction, member: discord.User | None = None):
+        if member is not None and member.id != interaction.user.id and not bot.is_admin(interaction.user):
+            await interaction.response.send_message("You can only see your own tokens.", ephemeral=True)
+            return
+        await interaction.response.send_message(balance_text(bot, member or interaction.user, interaction.user),
+                                                ephemeral=True)
+
+    bot.tree.add_command(group)
+
+
 async def pick_account(bot: BaseBot, interaction: discord.Interaction, name: str):
     """The account called ``name`` (None when no name was given), or False after replying that
     there's no such account."""
@@ -963,7 +1216,7 @@ async def pick_account(bot: BaseBot, interaction: discord.Interaction, name: str
         names = ", ".join(s.name for s in pool(bot).services if s.name) or "none"
         await interaction.response.send_message(f"No account called {name!r}. Accounts: {names}.", ephemeral=True)
         return False
-    if bot.may_build(interaction.user) and svc not in usable(bot, interaction.user):
+    if bot.may_build(interaction.user) and svc not in mine(bot, interaction.user):
         await interaction.response.send_message(not_yours(svc), ephemeral=True)
         return False
     return svc
@@ -973,15 +1226,15 @@ async def resume_build(bot: BaseBot, interaction: discord.Interaction, account: 
     svc = await pick_account(bot, interaction, account)
     if svc is False:
         return False
-    allowed = usable(bot, interaction.user)
-    mine = BuildPool(allowed) if allowed else None  # only the accounts this person may use
+    allowed = mine(bot, interaction.user)
+    ours = BuildPool(allowed) if allowed else None  # only the accounts this person may carry on with
     if svc is not None:
         found = (svc, r) if (r := svc.last_stopped()) is not None else None
     else:
-        found = mine.last_stopped() if mine else None
+        found = ours.last_stopped() if ours else None
     if found is None:
-        if mine is None or (svc or mine).busy:
-            return await start_build(bot, interaction, Layout(), "", service=svc)  # says why it can't build
+        if ours is None or (svc or ours).busy:
+            return await start_build(bot, interaction, Layout(), "", service=svc, pay=False)  # says why it can't
         await interaction.response.send_message("Nothing to carry on with: the last build finished and placed everything it could.", ephemeral=True)
         return False
     svc, stopped = found
@@ -1146,7 +1399,8 @@ def main() -> None:
     scanner = Scanner.default(cfg.detector_model, cfg.corner_model)
     builder = None
     whitelist = Whitelist()
-    if cfg.build_user_ids or cfg.build_role_ids or cfg.whitelist_admins or whitelist.grants:
+    tokens = Tokens()
+    if cfg.build_user_ids or cfg.build_role_ids or cfg.whitelist_admins or whitelist.grants or tokens.balances:
         accounts = cfg.build_accounts or ((("", cfg.adb_serial),) if cfg.adb_serial else ())
         builder = BuildPool.from_accounts(accounts, adb=cfg.adb_path)
         import threading
@@ -1162,8 +1416,11 @@ def main() -> None:
         log.info("auto-building on for %d user(s), %d role(s), %d whitelist admin(s) and %d whitelist grant(s)",
                  len(cfg.build_user_ids), len(cfg.build_role_ids), len(cfg.whitelist_admins), len(whitelist.grants))
     bot = BaseBot(scanner, cfg.dev_guild_id, builder, cfg.build_user_ids, cfg.build_role_ids,
-                  cfg.whitelist_admins, whitelist, cfg.allowed_channel_ids, UpdateChannels(), LayoutLibrary())
+                  cfg.whitelist_admins, whitelist, cfg.allowed_channel_ids, UpdateChannels(), LayoutLibrary(),
+                  tokens)
     log.info("%d saved layout(s) with links", len(bot.library))
+    if tokens.balances:
+        log.info("%d member(s) with tokens, %d token(s) in all", len(tokens.balances), sum(tokens.balances.values()))
     bot.build_gif = cfg.build_gif
     if cfg.build_gif and not cfg.build_gif.startswith(("http://", "https://")) and not Path(cfg.build_gif).is_file():
         log.warning("BUILD_GIF %s isn't a link or an existing file; builds will show no GIF", cfg.build_gif)

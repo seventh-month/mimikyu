@@ -42,6 +42,7 @@ training/*.log
 # Runtime state written by the bot
 data/bases.db
 data/whitelist.json
+data/tokens.json
 data/saved_layouts.db
 
 # --- Android share-catcher build output ---------------------------------------
