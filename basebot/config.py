@@ -36,6 +36,10 @@ class Config:
     buy_channel_id: int | None = None
     shop_category: str = "Mimikyu"
     support_user_id: int | None = None
+    support_role_id: int | None = None  # pinged for help instead of support_user_id, when set
+    # Clash of Clans API key (developer.clashofclans.com, for this PC's IP): the season pass
+    # follows the ranked season.
+    coc_api_token: str | None = None
 
 
 def _ids(text: str) -> frozenset[int]:
@@ -85,4 +89,6 @@ def load_config() -> Config:
         buy_channel_id=_one_id(os.getenv("BUY_CHANNEL_ID", "")),
         shop_category=os.getenv("SHOP_CATEGORY", "").strip() or "Mimikyu",
         support_user_id=_one_id(os.getenv("SUPPORT_USER_ID", "")),
+        support_role_id=_one_id(os.getenv("SUPPORT_ROLE_ID", "")),
+        coc_api_token=os.getenv("COC_API_TOKEN", "").strip() or None,
     )

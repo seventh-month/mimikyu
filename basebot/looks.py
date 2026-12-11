@@ -11,6 +11,7 @@ from collections import Counter
 
 import discord
 
+from .build_queue import FILL_MINUTES
 from .catalogue import get_type
 from .layout import Layout
 
@@ -24,8 +25,6 @@ QUIET = discord.Colour.from_rgb(128, 132, 142)  # grey: cancelled
 
 # A build left with at most this many pieces to place by hand counts as a clean result.
 CLEAN = 5
-# Minutes the fill (traps and leftovers into free space) usually takes after the layout itself.
-FILL_MINUTES = 7
 
 STAGES = {
     "buildings": "\N{HOUSE BUILDING} Buildings",
@@ -233,6 +232,65 @@ def accounts_embed(rows: list[tuple[str, str, object]]) -> discord.Embed:
         else:
             value = "\N{LARGE GREEN CIRCLE} Free"
         e.add_field(name=name, value=value, inline=True)
+    return e
+
+
+# ---- /status: every emulator and the queue ---------------------------------
+
+def _about(seconds: float | None) -> str:
+    if seconds is None:
+        return "unknown"
+    return "now" if seconds < 30 else f"~{minutes(seconds)}"
+
+
+def status_embed(accounts: list[tuple], queue: list[tuple], more: int = 0) -> discord.Embed:
+    """What each emulator is doing, how long until it's free, and who's waiting.
+
+    ``accounts``: (name, state, progress, free_in, wait) per account: state as for
+    ``accounts_embed``; progress a remote_build.Progress while building; free_in seconds until
+    its current job is done (0: free, None: can't build); wait seconds a new build would wait
+    for it once the queue ahead has gone through.
+    ``queue``: (title, pieces, starts_in, account, yours) per waiting request, in order;
+    ``more``: requests left off the end of ``queue``."""
+    waits = [a[4] for a in accounts if a[4] is not None]
+    total = len(queue) + more
+    e = discord.Embed(title="\N{BAR CHART} Build status", colour=SCAN)
+    head = (f"**{total}** build{'s' if total != 1 else ''} waiting" if total else "Nobody waiting")
+    e.description = head + (f" · a new build would start in **{_about(min(waits))}**" if waits
+                            else " · no emulator can build right now")
+    for name, state, p, free_in, wait in accounts:
+        if state == "building" and p is not None and getattr(p, "total", 0):
+            frac = p.done / p.total if p.stage != "fill" else 1.0
+            lines = [f"\N{HAMMER} Building · {STAGES.get(p.stage, p.stage)}",
+                     f"{bar(frac, 10)} {round(100 * frac)}% ({p.done}/{p.total})"]
+        elif state == "building":
+            lines = ["\N{HAMMER} Building", "getting the game ready…"]
+        elif state == "busy":
+            lines = ["\N{LARGE YELLOW CIRCLE} Busy", "setting up, saving or sharing"]
+        elif state == "offline":
+            lines = ["\N{LARGE RED CIRCLE} Offline", str(p or "the emulator is off")]
+        elif state == "no_game":
+            lines = ["\N{LARGE ORANGE CIRCLE} Game closed", str(p or "Clash of Clans isn't open")]
+        else:
+            lines = ["\N{LARGE GREEN CIRCLE} Free"]
+        if state in ("building", "busy"):
+            lines.append(f"\N{HOURGLASS WITH FLOWING SAND} Done in {_about(free_in)}")
+        if wait is not None:
+            lines.append(f"\N{BUSTS IN SILHOUETTE} Wait for a new build: **{_about(wait)}**")
+        e.add_field(name=name, value=_clip("\n".join(lines)), inline=True)
+    if queue:
+        rows = []
+        for i, (title, pieces, starts_in, account, yours) in enumerate(queue, 1):
+            where = f" on {account}" if account else ""
+            when = f"starts {'now' if starts_in is not None and starts_in < 30 else 'in ' + _about(starts_in)}{where}" \
+                if starts_in is not None else "waiting for its emulator to come back"
+            rows.append(f"`#{i}` **{title or 'untitled'}** · {pieces} pieces · {when}"
+                        + (" \N{LEFTWARDS ARROW} **you**" if yours else ""))
+        if more:
+            rows.append(f"…and {more} more")
+        e.add_field(name="\N{TICKET} Queue", value=_clip("\n".join(rows)), inline=False)
+    e.set_footer(text="Times are estimates from each build's pace so far. Builds in the queue start by "
+                      "themselves when an emulator frees up.")
     return e
 
 

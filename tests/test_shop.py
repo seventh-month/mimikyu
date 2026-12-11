@@ -117,6 +117,7 @@ class Member:
 class Channel:
     def __init__(self, cid, name, guild):
         self.id, self.name, self.guild = cid, name, guild
+        self.mention = f"<#{cid}>"
         self.sent, self.perms, self.deleted = [], {}, False
 
     async def send(self, text=None, embed=None, **kw):
@@ -359,3 +360,136 @@ def test_stripe_api_converts_stripe_objects():
     assert api.checkout("cs_9") == {"id": "cs_9"} and api.price("price_a") == {"id": "price_a"}
     assert api.create_checkout(mode="payment")["id"] == "cs_new"
     assert api.refund("pi_1", 100, {})["id"] == "re_1"
+
+
+class Message:
+    def __init__(self, mid, channel, embed=None, view=None):
+        self.id, self.channel, self.embed, self.view, self.pinned = mid, channel, embed, view, False
+
+    async def edit(self, embed=None, view=None):
+        self.embed, self.view = embed, view
+        self.channel.edits += 1
+
+    async def pin(self, reason=None):
+        self.pinned = True
+
+
+class FrontChannel(Channel):
+    def __init__(self, cid, guild):
+        super().__init__(cid, "buy", guild)
+        self.messages, self.edits = {}, 0
+
+    async def send(self, text=None, embed=None, view=None, **kw):
+        m = Message(500 + len(self.messages), self, embed, view)
+        self.messages[m.id] = m
+        return m
+
+    async def fetch_message(self, mid):
+        if mid not in self.messages:
+            raise discord.NotFound(SimpleNamespace(status=404, reason="gone"), "Unknown Message")
+        return self.messages[mid]
+
+
+def test_the_shop_message_stays_up_to_date(tmp_path):
+    bot, shop, api, guild = make_shop(tmp_path)
+    front = guild.channels[BUY] = FrontChannel(BUY, guild)
+
+    asyncio.run(shop.update_front())
+    assert len(front.messages) == 1
+    msg = front.messages[shop.store.shop_message]
+    assert msg.pinned and "Mimikyu" in msg.embed.title
+    buttons = {c.custom_id: c for c in msg.view.children}
+    assert set(buttons) == {f"shop:buy:{TEN}", f"shop:buy:{PASS}", "shop:me"}
+    assert buttons[f"shop:buy:{PASS}"].disabled  # no season running: the pass can't be bought
+    assert msg.view.timeout is None  # persistent: works after restarts
+
+    asyncio.run(shop.update_front())  # nothing changed: left alone
+    assert front.edits == 0 and len(front.messages) == 1
+    shop.store.season_end = datetime.now(timezone.utc) + timedelta(days=9)
+    asyncio.run(shop.update_front())  # a season started: edited in place
+    assert front.edits == 1 and not {c.custom_id: c for c in msg.view.children}[f"shop:buy:{PASS}"].disabled
+    assert any(f.name == "This season ends" for f in msg.embed.fields)
+
+    front.messages.clear()  # someone deleted it: a new one goes up
+    asyncio.run(shop.update_front(force=True))
+    assert len(front.messages) == 1 and shop.store.shop_message in front.messages
+
+
+def test_paying_turns_the_pay_message_into_a_channel_link(tmp_path):
+    from basebot.buy import start_purchase
+
+    bot, shop, api, guild = make_shop(tmp_path)
+    shown = []
+
+    class Followup:
+        async def send(self, text=None, embed=None, view=None, ephemeral=False):
+            shown.append(("sent", embed.title if embed else text, view))
+
+    class Response:
+        async def defer(self, **kw):
+            pass
+
+        async def send_message(self, text, **kw):
+            shown.append(("said", text, None))
+
+    async def edit_original_response(embed=None, view=None):
+        shown.append(("edited", embed.title, view))
+
+    i = SimpleNamespace(user=guild.get_member(ALICE), guild=guild, guild_id=guild.id, response=Response(),
+                        followup=Followup(), edit_original_response=edit_original_response)
+    asyncio.run(start_purchase(shop, i, shop.packs[TEN]))
+    kind, title, view = shown[-1]
+    assert kind == "sent" and "10x Tokens" in title
+    assert [c.label for c in view.children][0] == "Pay £5.00"
+    sid = next(iter(shop.store.pending))
+
+    asyncio.run(shop.poll_pending())  # not paid yet
+    assert shown[-1][0] == "sent"
+    api.pay(sid, 500)
+    asyncio.run(shop.poll_pending())  # paid: picked up without pressing anything
+    kind, title, view = shown[-1]
+    ch = shop.store.channels[ALICE]
+    assert kind == "edited" and "you're in" in title and view.children[0].url.endswith(f"/{ch}")
+    assert bot.tokens.balance(ALICE) == 10 and not shop.waiting
+
+    other = SimpleNamespace(**{**vars(i), "guild_id": 12345})  # some other server
+    asyncio.run(start_purchase(shop, other, shop.packs[TEN]))
+    assert shown[-1] == ("said", f"Buy in <#{BUY}>.", None)
+
+
+def test_no_season_pass_on_sale_hides_seasons(tmp_path, monkeypatch):
+    import basebot.buy as buy
+    from basebot.bot import BaseBot, register_shop
+
+    bot = BaseBot(None, None, None, admin_ids=frozenset({ADMIN}), tokens=Tokens(None))
+    guild = Guild()
+    front = guild.channels[BUY] = FrontChannel(BUY, guild)
+    bot.get_channel = guild.get_channel
+    shop = buy.Shop(bot, FakeAPI(), ShopStore(None), parse_prices(f"{TEN}=10"), BUY, "Mimikyu", 77, "coc-token")
+    register_shop(bot, shop)
+    asyncio.run(shop.load_packs())
+    assert not shop.sells_pass
+    assert "season" not in {c.name for c in bot.tree.get_commands()}
+
+    asked = []
+    monkeypatch.setattr(buy, "ranked_season_end", lambda token: asked.append(token))
+    assert not asyncio.run(shop.refresh_season(force=True)) and not asked  # no pass: no need to know
+
+    shop.store.season_end = datetime.now(timezone.utc) + timedelta(days=9)
+    asyncio.run(shop.update_front())
+    msg = front.messages[shop.store.shop_message]
+    assert not any("season" in f.name.lower() for f in msg.embed.fields)
+    assert {c.custom_id for c in msg.view.children} == {f"shop:buy:{TEN}", "shop:me"}
+    assert "season pass" not in str(buy.welcome_embed(shop, guild.get_member(ALICE), shop.packs[TEN]).to_dict())
+
+
+def test_shop_messages_say_to_ping_the_support_role(tmp_path):
+    from basebot import buy
+
+    bot, shop, api, guild = make_shop(tmp_path)
+    member = guild.get_member(ALICE)
+    assert "<@77>" in str(buy.front_embed(shop).to_dict())  # no role set: the support member
+    shop.support_role_id = 1520801080185983146
+    for e in (buy.front_embed(shop), buy.welcome_embed(shop, member, shop.packs[TEN])):
+        text = str(e.to_dict())
+        assert "<@&1520801080185983146>" in text and "<@77>" not in text

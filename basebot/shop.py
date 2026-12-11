@@ -73,6 +73,8 @@ class ShopStore:
     def __init__(self, path: str | Path | None = DEFAULT_PATH):
         self.path = Path(path) if path else None
         self.season_end: datetime | None = None
+        self.season_manual = False  # season_end was set with /season end (not from the CoC API)
+        self.shop_message: int | None = None  # the shop message in the buy channel
         self.channels: dict[int, int] = {}  # member -> their customer channel (after paying)
         self.pending: dict[str, dict] = {}  # checkout id -> {user, price, channel, expires}
         self.purchases: dict[str, dict] = {}  # checkout id -> what was bought, paid and refunded
@@ -83,6 +85,8 @@ class ShopStore:
                 raw = json.loads(self.path.read_text(encoding="utf-8"))
                 end = raw.get("season_end")
                 self.season_end = datetime.fromisoformat(end) if end else None
+                self.season_manual = bool(raw.get("season_manual", False))
+                self.shop_message = raw.get("shop_message")
                 self.channels = {int(u): int(c) for u, c in raw.get("channels", {}).items()}
                 self.pending = dict(raw.get("pending", {}))
                 self.purchases = dict(raw.get("purchases", {}))
@@ -203,6 +207,8 @@ class ShopStore:
         tmp = self.path.with_suffix(".tmp")
         tmp.write_text(json.dumps({
             "season_end": self.season_end.isoformat() if self.season_end else None,
+            "season_manual": self.season_manual,
+            "shop_message": self.shop_message,
             "channels": {str(u): c for u, c in sorted(self.channels.items())},
             "pending": self.pending, "purchases": self.purchases,
             "events_since": self.events_since, "seen_events": self.seen_events}, indent=2), encoding="utf-8")

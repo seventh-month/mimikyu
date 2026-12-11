@@ -17,6 +17,8 @@ Slash commands:
   /share [account]       posts the share link of layout slot 3 (game on the Layout Editor; the
                          share-catcher helper app in android/sharecatcher receives it)
   /accounts              which game accounts the bot builds on, and what each is doing
+  /status                anyone, in any channel: each emulator's progress, the build queue and
+                         about how long a new build would wait on each one
   /updates channel|off|status  (server admins) where this server gets the bot's update news
   /announce              (WHITELIST_ADMINS only) posts an update to every server, after a preview
   /whitelist add|remove|list
@@ -29,7 +31,8 @@ Slash commands:
 
 With several game accounts (BUILD_ACCOUNTS, one emulator instance each) builds run side by
 side: a new build goes to the first free account, and saving, sharing and resuming go to the
-account that built the layout.
+account that built the layout. When every account someone may use is busy, their build joins
+the queue (basebot/build_queue.py) and starts by itself when one frees up.
 
 Building drives the emulator over ADB (basebot/autobuild.py): it must be running on this
 machine with the game open. A new build opens Layout Editor slot 3 in Village Edit Mode and
@@ -48,6 +51,7 @@ import io
 import json
 import logging
 import tempfile
+import time
 from pathlib import Path
 
 import discord
@@ -55,6 +59,7 @@ from discord import app_commands
 
 from . import looks
 from .autobuild import BuildCancelled
+from .build_queue import BUSY_SECONDS, BuildQueue, Waiting, job_seconds, plan
 from .config import load_config
 from .frames import IMAGE_EXTS, VIDEO_EXTS
 from .grid import GridNotFound
@@ -70,6 +75,8 @@ from .whitelist import Grant, Whitelist
 log = logging.getLogger("basebot")
 MAX_UPLOAD = 50 * 1024 * 1024
 SHOP_COMMANDS = ("buy", "help", "info", "tokens", "season")  # these also work in the buy channel
+GLOBAL_COMMANDS = ("status",)  # these work in every channel, for everyone
+PUMP_EVERY = 10  # seconds between checks for a free account for the queue
 
 
 class ChannelLimitedTree(app_commands.CommandTree):
@@ -105,6 +112,9 @@ class BaseBot(discord.Client):
         self.whitelist = whitelist or Whitelist(None)
         self.tokens = tokens or Tokens(None)  # scan + build goes left, for members who pay
         self.started_by: dict[BuildService, int] = {}  # account -> who started its newest build
+        self.queue = BuildQueue()  # builds waiting for an account
+        self.jobs: dict[BuildService, tuple[int, float]] = {}  # account -> (pieces, when) of its build
+        self._pump_task: asyncio.Task | None = None
         self.shop = None  # the Stripe shop (basebot/buy.py), set by main() when STRIPE_KEY is
         on = build_user_ids or build_role_ids or admin_ids or self.whitelist.grants or self.tokens.balances
         self.builder = builder if on else None
@@ -141,6 +151,8 @@ class BaseBot(discord.Client):
         them; the shop's server also allows its customer channels, and /buy, /help, /info and
         /tokens in the buy channel. Other servers, DMs, and whitelist admins: anywhere."""
         if self.is_admin(interaction.user):
+            return True
+        if getattr(getattr(interaction, "command", None), "qualified_name", "") in GLOBAL_COMMANDS:
             return True
         here = self.channels_in(interaction.guild_id)
         shop_here = interaction.guild_id is not None and interaction.guild_id == self.shop_guild_id()
@@ -180,6 +192,8 @@ class BaseBot(discord.Client):
         )
 
     async def setup_hook(self) -> None:
+        if self.builder is not None and self._pump_task is None:
+            self._pump_task = asyncio.create_task(self._pump_forever())
         if self.dev_guild_id:
             guild = discord.Object(id=self.dev_guild_id)
             self.tree.copy_global_to(guild=guild)
@@ -203,6 +217,17 @@ class BaseBot(discord.Client):
                 self.tree.clear_commands(guild=guild)
         await self.tree.sync()
         log.info("slash commands synced globally. Invite link: %s", self.invite_url())
+
+    async def _pump_forever(self) -> None:
+        """Now and then, give free accounts to the queue (it's also nudged whenever one frees up;
+        this catches emulators that come back online)."""
+        while True:
+            await asyncio.sleep(PUMP_EVERY)
+            if len(self.queue):
+                try:
+                    await pump_queue(self)
+                except Exception:  # noqa: BLE001 - keep the queue moving whatever happened
+                    log.exception("handing an account to the queue failed")
 
     async def on_ready(self) -> None:
         log.info("logged in as %s", self.user)
@@ -584,28 +609,38 @@ async def _start_build(bot: BaseBot, interaction: discord.Interaction, layout: L
     if service is not None and service not in (mine(bot, interaction.user) if resume else allowed):
         await interaction.response.send_message(not_yours(service), ephemeral=True)
         return False
-    deferred = False
-    if service is None and len(allowed) > 1:
+    left = len(layout.buildings) - (len(resume.done) if resume else 0)
+    queue = getattr(bot, "queue", None)
+    if queue is not None and not (layout.buildings or resume):
+        queue = None  # nothing to build (e.g. /resume with nothing stopped): just say why not
+    targets = [service] if service is not None else allowed
+    # Accounts this request may take now: free, and nobody in the queue is waiting for them.
+    open_ = [s for s in targets if not s.busy and not (queue is not None and queue.wanted(s))]
+    deferred = queued = False
+    svc, checks = None, None
+    if service is None and len(allowed) > 1 and open_:
         # Several accounts: send the build to one whose emulator is on with the game open,
         # not just the first one the bot isn't using (an emulator that's off fails the build).
-        if all(s.busy for s in allowed):
-            await interaction.response.send_message(f"{busy_message(bot, None, allowed)} Try again when it's done.",
-                                                    ephemeral=True)
-            return False
         await interaction.response.defer(ephemeral=True, thinking=True)  # the checks take a few seconds
         deferred = True
-        checks = await check_accounts(bot, allowed)
-        svc = next((s for s in allowed if checks.get(s, ("",))[0] == "online" and s.reserve()), None)
-        if svc is None:
+        checks = await check_accounts(bot, open_)
+        svc = next((s for s in open_ if checks.get(s, ("",))[0] == "online" and s.reserve()), None)
+        if svc is None and not (queue is not None and len(open_) < len(targets)):
             await interaction.followup.send(not_ready_message(allowed, checks), ephemeral=True)
             return False
-    else:
+    elif open_:
         # Held until run_build finishes, so setup counts as busy too.
-        svc = (service if service.reserve() else None) if service else next((s for s in allowed if s.reserve()), None)
-        if svc is None:
-            await interaction.response.send_message(f"{busy_message(bot, service, allowed)} Try again when it's done.",
-                                                    ephemeral=True)
+        svc = next((s for s in open_ if s.reserve()), None)
+    if svc is None:
+        if queue is None:
+            await _say(interaction, deferred, f"{busy_message(bot, service, allowed)} Try again when it's done.")
             return False
+        svc = await wait_in_queue(bot, interaction, targets, title, left, deferred, resume is not None, checks)
+        if svc is None:
+            return False
+        deferred = queued = True
+    _job_started(bot, svc, left)
+    where = f" (account {svc.name})" if accounts.multi and svc.name else ""
     try:
         if not deferred:
             await interaction.response.defer(ephemeral=True, thinking=True)
@@ -614,20 +649,17 @@ async def _start_build(bot: BaseBot, interaction: discord.Interaction, layout: L
         else:
             prepared = await asyncio.to_thread(svc.preflight)
     except BuildNotReady as e:
-        svc.release()
-        where = f" (account {svc.name})" if accounts.multi and svc.name else ""
-        await interaction.followup.send(f"Can't start yet{where}: {e}", ephemeral=True)
+        free_account(bot, svc)
+        await _tell(interaction, queued, f"Can't start yet{where}: {e}")
         return False
     except Exception as e:  # noqa: BLE001 - say so, rather than leave Discord "thinking" for ever
-        svc.release()
+        free_account(bot, svc)
         log.exception("getting %s ready for a build failed", svc.name or "the emulator")
-        where = f" (account {svc.name})" if accounts.multi and svc.name else ""
-        await interaction.followup.send(f"Couldn't get the game ready{where}: {e}", ephemeral=True)
+        await _tell(interaction, queued, f"Couldn't get the game ready{where}: {e}")
         return False
     except BaseException:
-        svc.release()
+        free_account(bot, svc)
         raise
-    left = len(layout.buildings) - (len(resume.done) if resume else 0)
     if resume:
         what = (f"having another go at the pieces it missed ({len(resume.done)} already placed)"
                 if resume.finished else f"carrying on after {len(resume.done)} placed")
@@ -637,19 +669,206 @@ async def _start_build(bot: BaseBot, interaction: discord.Interaction, layout: L
     gif, gif_file = build_gif(bot)
     try:
         status = await interaction.channel.send(
+            # Pinged when it comes out of the queue: they may have stopped watching.
+            content=interaction.user.mention if queued else None,
             embed=looks.progress_embed(
                 discord.utils.escape_markdown(title), None, interaction.user, account_name(svc, bot), gif,
-                what=f"{what[0].upper()}{what[1:]}: {left} pieces to go, about {left * 4.5 / 60 + looks.FILL_MINUTES:.0f} min."),
+                what=f"{what[0].upper()}{what[1:]}: {left} pieces to go, about "
+                     f"{job_seconds(left, setup=False) / 60:.0f} min."),
             view=cancel, **gif_file,
         )
-        await interaction.followup.send("Started. Leave the emulator alone until it's finished.", ephemeral=True)
+        if not queued:  # a queued request's interaction may have expired (15 min)
+            await interaction.followup.send("Started. Leave the emulator alone until it's finished.", ephemeral=True)
     except BaseException:
-        svc.release()
+        free_account(bot, svc)
         raise
     if not resume:
         bot.started_by[svc] = interaction.user.id  # who may cancel, resume, save and share it
     asyncio.create_task(run_build(bot, status, layout, title, prepared, interaction.user, resume, svc, cancel))
     return True
+
+
+async def _say(interaction: discord.Interaction, deferred: bool, text: str, **kw) -> None:
+    """A private reply, whether or not the interaction was deferred."""
+    if deferred:
+        await interaction.followup.send(text, ephemeral=True, **kw)
+    else:
+        await interaction.response.send_message(text, ephemeral=True, **kw)
+
+
+async def _tell(interaction: discord.Interaction, queued: bool, text: str) -> None:
+    """Tell whoever asked. Out of the queue their interaction may have expired (Discord keeps
+    them 15 minutes), so say it in the channel with a ping instead."""
+    try:
+        if queued:
+            await interaction.channel.send(f"{interaction.user.mention} {text}")
+        else:
+            await interaction.followup.send(text, ephemeral=True)
+    except discord.HTTPException:
+        log.warning("couldn't tell %s: %s", interaction.user, text)
+
+
+def _job_started(bot, svc: BuildService, pieces: int) -> None:
+    jobs = getattr(bot, "jobs", None)
+    if jobs is not None:
+        jobs[svc] = (pieces, time.time())
+
+
+def free_account(bot, svc: BuildService) -> None:
+    """Release the account a request reserved, and hand it to the queue if anyone's waiting."""
+    svc.release()
+    jobs = getattr(bot, "jobs", None)
+    if jobs is not None:
+        jobs.pop(svc, None)
+    kick(bot)
+
+
+_pumps: set[asyncio.Task] = set()  # keeps the nudges below alive until they've run
+
+
+def kick(bot) -> None:
+    """Nudge the queue now (an account may have just freed up)."""
+    queue = getattr(bot, "queue", None)
+    if not queue:
+        return
+    try:
+        task = asyncio.get_running_loop().create_task(pump_queue(bot))
+    except RuntimeError:  # no event loop: the periodic check will get to it
+        return
+    _pumps.add(task)
+    task.add_done_callback(_pumps.discard)
+
+
+async def pump_queue(bot) -> int:
+    """Give each free account to the first request in the queue that may use it. With several
+    accounts, only to one whose emulator is on with the game open. Returns how many started."""
+    queue, accounts = getattr(bot, "queue", None), pool(bot)
+    if not queue or accounts is None:
+        return 0
+    handed = 0
+    async with queue.lock:
+        for svc in accounts.services:
+            if svc.busy or queue.first_for(svc) is None:
+                continue
+            if accounts.multi:
+                try:
+                    state = (await asyncio.to_thread(svc.probe))[0]
+                except Exception:  # noqa: BLE001 - can't tell: leave it for the next check
+                    continue
+                if state != "online":
+                    continue
+            entry = queue.first_for(svc)  # again: the queue may have changed during the check
+            if entry is None or not svc.reserve():
+                continue
+            if queue.hand(entry, svc):
+                handed += 1
+            else:
+                svc.release()
+    return handed
+
+
+class QueueView(discord.ui.View):
+    """The "Leave queue" button on the private note that someone's build is waiting."""
+
+    def __init__(self, bot: BaseBot, entry: Waiting):
+        super().__init__(timeout=None)
+        self.bot, self.entry = bot, entry
+
+    @discord.ui.button(label="Leave queue", emoji="\N{DOOR}", style=discord.ButtonStyle.secondary)
+    async def leave(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if interaction.user.id != self.entry.user and not self.bot.is_admin(interaction.user):
+            await interaction.response.send_message("That's someone else's place in the queue.", ephemeral=True)
+            return
+        if not self.bot.queue.leave(self.entry):
+            await interaction.response.send_message("It's not in the queue any more (it has started, or "
+                                                    "already left).", ephemeral=True)
+            return
+        self.stop()
+        await interaction.response.edit_message(content="You left the queue." + (
+            " It didn't cost a token." if pays(self.bot, interaction.user) else ""), view=None)
+
+
+async def wait_in_queue(bot: BaseBot, interaction: discord.Interaction, targets: list[BuildService],
+                        title: str, pieces: int, deferred: bool, resume: bool = False,
+                        checks: dict | None = None) -> BuildService | None:
+    """Join the queue for one of ``targets``, say so, and wait for an account (already
+    reserved) or None if they left. One place in the queue per person."""
+    queue = bot.queue
+    mine_ = queue.find(interaction.user.id)
+    if mine_ is not None:
+        await _say(interaction, deferred, f"You already have a build waiting (**#{queue.position(mine_)}** in the "
+                                          "queue). `/status` shows it.")
+        return None
+    entry = queue.add(interaction.user.id, title, pieces, targets, resume)
+    starts, _ = plan(free_in(bot, checks), list(queue))
+    start_in = starts.get(entry, (None, None))[1]
+    when = f"about **{looks.minutes(start_in)}**" if start_in is not None else "once its emulator is back online"
+    one = len(targets) == 1
+    busy = (f"Account **{discord.utils.escape_markdown(targets[0].name)}** is busy" if one and targets[0].name
+            else "The bot is busy" if one else f"All {len(targets)} accounts you can use are busy")
+    view = QueueView(bot, entry)
+    try:
+        await _say(interaction, deferred, (
+            f"{busy}, so your build is **#{queue.position(entry)}** in the queue: it should start in {when}. "
+            "It starts by itself and you'll be pinged here; `/status` shows the queue."), view=view)
+    except BaseException:
+        queue.leave(entry)
+        raise
+    kick(bot)  # an account may have freed up in the meantime
+    try:
+        return await entry.future
+    except BaseException:
+        f = entry.future
+        if f.done() and not f.cancelled() and f.result() is not None:
+            free_account(bot, f.result())  # handed an account just as the wait was cut short
+        raise
+    finally:
+        view.stop()
+        queue.leave(entry)  # if the wait was cut short
+
+
+def free_in(bot, checks: dict | None = None, now: float | None = None) -> dict:
+    """{account: about how many seconds until it's free (0: now), or None if it can't build}
+    (offline or game closed, as far as ``checks`` from check_accounts knows)."""
+    now = time.time() if now is None else now
+    jobs = getattr(bot, "jobs", {})
+    out = {}
+    for s in pool(bot).services:
+        p, job = s.current, jobs.get(s)
+        guess = max(60.0, job_seconds(job[0]) - (now - job[1])) if job else None
+        if p is not None and not p.finished:
+            eta = looks.eta_seconds(p, now)
+            if eta is None:
+                eta = guess if guess is not None else (
+                    looks.FILL_MINUTES * 60 if p.stage == "fill" else job_seconds(p.total - p.done, setup=False))
+            out[s] = eta
+        elif s.busy:
+            out[s] = guess if guess is not None else BUSY_SECONDS
+        elif checks and s in checks and checks[s][0] != "online":
+            out[s] = None
+        else:
+            out[s] = 0.0
+    return out
+
+
+def status_embed(bot: BaseBot, user: discord.abc.User, checks: dict | None = None,
+                 now: float | None = None, limit: int = 15) -> discord.Embed:
+    """/status: each account with its progress and wait, and the queue."""
+    now = time.time() if now is None else now
+    entries = list(bot.queue)
+    free = free_in(bot, checks, now)
+    starts, after = plan(free, entries)
+    jobs = getattr(bot, "jobs", {})
+    rows = [(name, "building" if state == "busy" and s in jobs else state, detail, free[s], after[s])
+            for s, (name, state, detail) in zip(pool(bot).services, account_rows(bot, checks))]
+    multi = pool(bot).multi
+    queue = []
+    for e in entries[:limit]:
+        svc, start_in = starts.get(e, (None, None))
+        queue.append((discord.utils.escape_markdown(e.title), e.pieces, start_in,
+                      discord.utils.escape_markdown(svc.name or "main") if multi and svc is not None else "",
+                      e.user == user.id))
+    return looks.status_embed(rows, queue, more=max(0, len(entries) - limit))
 
 
 def busy_message(bot: BaseBot, service: BuildService | None = None,
@@ -677,7 +896,7 @@ async def run_build(bot: BaseBot, status: discord.Message, layout: Layout, title
     try:
         await _run_build(bot, svc, status, layout, title, prepared, user, resume, cancel)
     finally:
-        svc.release()  # the reservation start_build took
+        free_account(bot, svc)  # the reservation start_build took
         if cancel is not None:
             cancel.stop()
 
@@ -784,7 +1003,7 @@ async def share_layout(bot: BaseBot, interaction: discord.Interaction, save: boo
         await interaction.followup.send(f"Can't {'save and ' if save else ''}share yet{on_account(svc, bot)}: {e}")
         return False
     finally:
-        svc.release()
+        free_account(bot, svc)
     library = getattr(bot, "library", None)
     if save and layout is not None and layout.buildings and library is not None:
         try:
@@ -908,11 +1127,12 @@ def help_embed(bot: BaseBot, user: discord.abc.User) -> discord.Embed:
             "**Save & share** saves on the account that built it. `/share` and `/resume` take an optional "
             "account name (default: the newest build). `/accounts` shows what each one is doing."
         ))
-        one_job = "• One job per account: when every account is busy, new builds are turned away; "
+        one_job = "• One job per account: when every account you can use is busy, "
     else:
-        one_job = "• One job at a time: while a build, save or share is running, other requests are turned away; "
+        one_job = "• One job at a time: while a build, save or share is running, "
     e.add_field(name="Good to know", inline=False, value=(
-        one_job + "try again when it's done.\n"
+        one_job + "a new build joins the queue and starts by itself (you're pinged); `/status` shows the queue "
+        "and the wait for each emulator.\n"
         "• Leave the emulator alone during a build.\n"
         "• The bot only ever builds in and saves slot 3; your active base isn't touched.\n"
         "• Check the result in the game before pressing Save & share: pieces that couldn't be placed "
@@ -1004,6 +1224,16 @@ def _register_commands(bot: BaseBot) -> None:
         await interaction.response.defer(ephemeral=True, thinking=True)  # the checks take a few seconds
         checks = await check_accounts(bot)
         await interaction.followup.send(embed=looks.accounts_embed(account_rows(bot, checks)), ephemeral=True)
+
+    @bot.tree.command(name="status", description="What each emulator is building, the queue, and how long "
+                                                 "a new build would wait")
+    async def status(interaction: discord.Interaction):
+        if bot.builder is None:
+            await interaction.response.send_message("Building isn't switched on for this bot.", ephemeral=True)
+            return
+        await interaction.response.defer(ephemeral=True, thinking=True)  # the checks take a few seconds
+        checks = await check_accounts(bot)
+        await interaction.followup.send(embed=status_embed(bot, interaction.user, checks), ephemeral=True)
 
     _register_whitelist(bot)
     _register_tokens(bot)
@@ -1479,7 +1709,8 @@ def main() -> None:
         if cfg.stripe_key.startswith(("sk_live", "rk_live")):
             log.warning("STRIPE_KEY is a LIVE key: purchases take real money")
         register_shop(bot, Shop(bot, StripeAPI(cfg.stripe_key), ShopStore(), parse_prices(cfg.stripe_prices),
-                                cfg.buy_channel_id, cfg.shop_category, cfg.support_user_id))
+                                cfg.buy_channel_id, cfg.shop_category, cfg.support_user_id, cfg.coc_api_token,
+                                support_role_id=cfg.support_role_id))
         log.info("shop on: /buy in channel %s", cfg.buy_channel_id)
     bot.build_gif = cfg.build_gif
     if cfg.build_gif and not cfg.build_gif.startswith(("http://", "https://")) and not Path(cfg.build_gif).is_file():
