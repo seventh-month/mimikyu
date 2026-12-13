@@ -24,6 +24,8 @@ Slash commands:
   /whitelist add|remove|list
                          (WHITELIST_ADMINS only) lets servers, members or roles build, on one
                          account or any; kept in data/whitelist.json (basebot/whitelist.py)
+  /bases                 (WHITELIST_ADMINS only) every saved base, a page each: the in-game
+                         screenshot from its build (or its blueprint) and its share link
   /buy, /season, /refund  the Stripe shop (basebot/buy.py), when STRIPE_KEY is set
   /tokens give|take|set|remove|list|balance
                          (WHITELIST_ADMINS, except balance) gives members tokens: one token is one
@@ -949,7 +951,7 @@ async def _run_build(bot: BaseBot, svc: BuildService, status: discord.Message, l
              discord.File(io.BytesIO(outcome.final_png), filename="result.png"),
              discord.File(io.BytesIO(outcome.summary.encode()), filename="summary.txt")]
     await status.channel.send(user.mention, embed=looks.result_embed(name, outcome, account), files=files,
-                              view=SaveShareView(bot, svc, layout, title))
+                              view=SaveShareView(bot, svc, layout, title, outcome.final_png))
 
 
 class SaveShareView(discord.ui.View):
@@ -958,14 +960,15 @@ class SaveShareView(discord.ui.View):
     scans of the same base get the link without building it again."""
 
     def __init__(self, bot: BaseBot, svc: BuildService | None = None, layout: Layout | None = None,
-                 title: str = ""):
+                 title: str = "", screenshot: bytes | None = None):
         super().__init__(timeout=6 * 3600)
         self.bot, self.svc, self.layout, self.title = bot, svc, layout, title
+        self.screenshot = screenshot  # the finished build, kept with the saved layout
 
     @discord.ui.button(label="Save & share", emoji="\N{LINK SYMBOL}", style=discord.ButtonStyle.success)
     async def save_share(self, interaction: discord.Interaction, button: discord.ui.Button):
         if await share_layout(self.bot, interaction, save=True, service=self.svc, layout=self.layout,
-                              title=self.title):
+                              title=self.title, screenshot=self.screenshot):
             button.disabled = True
             button.label = "Saved"
             try:
@@ -976,7 +979,7 @@ class SaveShareView(discord.ui.View):
 
 async def share_layout(bot: BaseBot, interaction: discord.Interaction, save: bool,
                        service: BuildService | None = None, layout: Layout | None = None,
-                       title: str = "") -> bool:
+                       title: str = "", screenshot: bytes | None = None) -> bool:
     """Save (optionally) and share slot 3 on ``service``'s account (default: the account with
     the newest build). With ``save`` and ``layout`` (what was built there) the link is kept for
     later scans of the same base."""
@@ -1007,7 +1010,7 @@ async def share_layout(bot: BaseBot, interaction: discord.Interaction, save: boo
     library = getattr(bot, "library", None)
     if save and layout is not None and layout.buildings and library is not None:
         try:
-            await asyncio.to_thread(library.save, layout, link, title, interaction.user.id)
+            await asyncio.to_thread(library.save, layout, link, title, interaction.user.id, screenshot=screenshot)
         except Exception:  # noqa: BLE001 - the link still goes out; only remembering it failed
             log.exception("couldn't keep the saved layout's link")
     where = f"Account {svc.name} · layout slot {svc.SHARE_SLOT}" if accounts.multi and svc.name \
@@ -1236,6 +1239,7 @@ def _register_commands(bot: BaseBot) -> None:
         await interaction.followup.send(embed=status_embed(bot, interaction.user, checks), ephemeral=True)
 
     _register_whitelist(bot)
+    _register_bases(bot)
     _register_tokens(bot)
     _register_updates(bot)
 
@@ -1431,6 +1435,77 @@ def balance_text(bot: BaseBot, user: discord.abc.User, asker: discord.abc.User) 
     return (f"\N{ADMISSION TICKETS} {who} {has} **{n}** token{'s' if n != 1 else ''}. One token is one `/scan` and "
             "one build of it (rescans are free until it builds). `/build` from a layout.json costs one too; "
             "`/resume` and Save & share are free.")
+
+
+async def base_page(bot: BaseBot, saved: list[Saved], i: int) -> dict:
+    """Message contents (embed, picture, link button) for saved base ``i`` of ``saved``."""
+    s = saved[i]
+    shot = await asyncio.to_thread(bot.library.screenshot, s.id)
+    if shot is None:  # saved before screenshots were kept: show the blueprint instead
+        shot, name = await asyncio.to_thread(render_png_bytes, s.layout), "blueprint.png"
+    else:
+        name = "base.png"
+    title = discord.utils.escape_markdown(s.title) or f"Base #{s.id}"
+    e = discord.Embed(title=f"\N{CLASSICAL BUILDING} {title}", colour=looks.SCAN,
+                      description=f"[Open the layout in Clash of Clans]({s.link})\n`{s.link}`")
+    e.add_field(name="Pieces", value=str(len(s.layout.buildings)))
+    e.add_field(name="Saved", value=f"<t:{int(s.saved_at)}:R>")
+    e.add_field(name="Saved by", value=f"<@{s.saved_by}>" if s.saved_by else "unknown")
+    e.set_image(url=f"attachment://{name}")
+    e.set_footer(text=f"Base {i + 1} of {len(saved)}" + ("" if name == "base.png" else " · no screenshot kept, "
+                                                                                         "showing the blueprint"))
+    return {"embed": e, "attachments": [discord.File(io.BytesIO(shot), filename=name)]}
+
+
+class BasesView(discord.ui.View):
+    """Pages through the saved bases for /bases: one base (picture + link) a page."""
+
+    def __init__(self, bot: BaseBot, saved: list[Saved], owner: int):
+        super().__init__(timeout=15 * 60)
+        self.bot, self.saved, self.owner, self.i = bot, saved, owner, 0
+        self.open = discord.ui.Button(label="Open in Clash of Clans", emoji="\N{CROSSED SWORDS}", row=1,
+                                      url="https://link.clashofclans.com")
+        self.add_item(self.open)
+        self.refresh()
+
+    def refresh(self) -> None:
+        self.prev.disabled = self.i == 0
+        self.next.disabled = self.i >= len(self.saved) - 1
+        link = self.saved[self.i].link
+        self.open.url = link if link.startswith(("http://", "https://")) else "https://link.clashofclans.com"
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        return interaction.user.id == self.owner and self.bot.is_admin(interaction.user)
+
+    async def turn(self, interaction: discord.Interaction, step: int) -> None:
+        self.i = max(0, min(len(self.saved) - 1, self.i + step))
+        self.refresh()
+        await interaction.response.edit_message(**await base_page(self.bot, self.saved, self.i), view=self)
+
+    @discord.ui.button(label="Previous", emoji="\N{BLACK LEFT-POINTING TRIANGLE}", style=discord.ButtonStyle.secondary)
+    async def prev(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self.turn(interaction, -1)
+
+    @discord.ui.button(label="Next", emoji="\N{BLACK RIGHT-POINTING TRIANGLE}", style=discord.ButtonStyle.secondary)
+    async def next(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self.turn(interaction, 1)
+
+
+def _register_bases(bot: BaseBot) -> None:
+    @bot.tree.command(name="bases", description="Every saved base, with its picture and link (bot admins only)")
+    async def bases(interaction: discord.Interaction):
+        if not bot.is_admin(interaction.user):
+            await interaction.response.send_message("Only bot admins can see the saved bases.", ephemeral=True)
+            return
+        saved = await asyncio.to_thread(bot.library.all)
+        if not saved:
+            await interaction.response.send_message("No bases saved yet. They're kept when someone presses "
+                                                    "**Save & share** under a finished build.", ephemeral=True)
+            return
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        page = await base_page(bot, saved, 0)
+        await interaction.followup.send(embed=page["embed"], files=page["attachments"],
+                                        view=BasesView(bot, saved, interaction.user.id), ephemeral=True)
 
 
 def _register_tokens(bot: BaseBot) -> None:

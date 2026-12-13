@@ -121,3 +121,15 @@ def test_saved_layouts_last_five_months_then_go(tmp_path):
     assert lib.find(base(shift=10)).link == "https://link/new"
     reopened = LayoutLibrary(path)  # a restart keeps the fresh one and clears the stale one
     assert len(reopened) == 1 and reopened.find(base(shift=10)).link == "https://link/new"
+
+
+def test_all_lists_newest_first_with_screenshots(tmp_path):
+    lib = LayoutLibrary(tmp_path / "saved.db")
+    other = Layout(buildings=[Building("cannon", i, 1) for i in range(30)])
+    lib.save(base(), "https://link/1", "first", 1, now=time.time() - 100, screenshot=b"png1")
+    lib.save(other, "https://link/2", "second", 2)
+    listed = lib.all()
+    assert [s.title for s in listed] == ["second", "first"]
+    assert lib.screenshot(listed[1].id) == b"png1" and lib.screenshot(listed[0].id) is None
+    lib.save(base(), "https://link/3", "first again", 1)  # same base, no new screenshot: keeps the old one
+    assert lib.screenshot(listed[1].id) == b"png1"

@@ -21,7 +21,6 @@ hero_banner
 builders_hut
 helper_hut
 bobs_hut
-crafting_table
 cannon
 archer_tower
 mortar
@@ -33,7 +32,6 @@ hidden_tesla
 bomb_tower
 x_bow
 inferno_tower
-eagle_artillery
 scattershot
 monolith
 spell_tower
@@ -43,10 +41,16 @@ multi_gear_tower
 firespitter
 revenge_tower
 super_wizard_tower
-guardian_post
 guardian_shrine
 firecracker_tower
 spiky_tower
 seasonal_defense
 wall
 giga_bomb
+bomb
+spring_trap
+giant_bomb
+air_bomb
+seeking_air_mine
+skeleton_trap
+tornado_trap

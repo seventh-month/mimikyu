@@ -16,6 +16,23 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 
 
+def check_class_names() -> None:
+    """Stop if dataset.yaml's class list isn't the catalogue's. The label files are written
+    with catalogue indices (synth.py, prelabel.py), so a stale dataset.yaml trains every class
+    under another's name (buildings_v10 learnt walls as firecracker_tower)."""
+    import re
+    import sys
+
+    sys.path.insert(0, str(ROOT.parent))
+    from basebot.catalogue import CLASS_NAMES
+
+    text = (ROOT / "dataset.yaml").read_text(encoding="utf-8")
+    names = [n for _, n in re.findall(r"^\s+(\d+):\s*(\S+)", text, re.M)]
+    if names != CLASS_NAMES:
+        raise SystemExit("training/dataset.yaml doesn't match basebot/catalogue.py: "
+                         "run python training/export_classes.py first.")
+
+
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--model", default="yolo11s.pt", help="base checkpoint to fine-tune")
@@ -28,6 +45,7 @@ def main() -> None:
     p.add_argument("--mosaic", type=float, default=0.0,
                    help="mosaic packs 4 bases into one image (~300+ buildings): needs lots of GPU memory")
     args = p.parse_args()
+    check_class_names()
 
     from ultralytics import YOLO
 

@@ -11938,5 +11938,588 @@
    -0.25975602865219116,
    -1.0724974115210844
   ]
+ },
+ {
+  "file": "sound_of_clash_walls_002.png",
+  "tile": [
+   0,
+   22
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "sound_of_clash_walls:gold",
+  "source": "sound_of_clash_walls",
+  "tile_width": 45.97727272727273,
+  "offset": [
+   -0.24468611180782318,
+   -1.1076619727624506
+  ]
+ },
+ {
+  "file": "sound_of_clash_walls_004.png",
+  "tile": [
+   0,
+   24
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "sound_of_clash_walls:gold",
+  "source": "sound_of_clash_walls",
+  "tile_width": 45.97727272727273,
+  "offset": [
+   -0.2451799511909485,
+   -0.923380755105351
+  ]
+ },
+ {
+  "file": "sound_of_clash_walls_009.png",
+  "tile": [
+   5,
+   8
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "sound_of_clash_walls:gold",
+  "source": "sound_of_clash_walls",
+  "tile_width": 45.97727272727273,
+  "offset": [
+   -0.23998939990997314,
+   -0.9255558754981772
+  ]
+ },
+ {
+  "file": "sound_of_clash_walls_010.png",
+  "tile": [
+   5,
+   35
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "sound_of_clash_walls:gold",
+  "source": "sound_of_clash_walls",
+  "tile_width": 45.97727272727273,
+  "offset": [
+   -0.246663436293602,
+   -0.928126593008527
+  ]
+ },
+ {
+  "file": "sound_of_clash_walls_011.png",
+  "tile": [
+   5,
+   36
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "sound_of_clash_walls:gold",
+  "source": "sound_of_clash_walls",
+  "tile_width": 45.97727272727273,
+  "offset": [
+   -0.24691034853458405,
+   -1.1078604350747652
+  ]
+ },
+ {
+  "file": "sound_of_clash_walls_013.png",
+  "tile": [
+   7,
+   39
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "sound_of_clash_walls:gold",
+  "source": "sound_of_clash_walls",
+  "tile_width": 45.97727272727273,
+  "offset": [
+   -0.24715793132781982,
+   -1.223530111722998
+  ]
+ },
+ {
+  "file": "sound_of_clash_walls_014.png",
+  "tile": [
+   8,
+   39
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "sound_of_clash_walls:gold",
+  "source": "sound_of_clash_walls",
+  "tile_width": 45.97727272727273,
+  "offset": [
+   -0.24691034853458405,
+   -1.2292636149128768
+  ]
+ },
+ {
+  "file": "sound_of_clash_walls_015.png",
+  "tile": [
+   13,
+   4
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "sound_of_clash_walls:gold",
+  "source": "sound_of_clash_walls",
+  "tile_width": 45.97727272727273,
+  "offset": [
+   -0.2587736248970032,
+   -1.2094910603257847
+  ]
+ },
+ {
+  "file": "sound_of_clash_walls_016.png",
+  "tile": [
+   13,
+   14
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "sound_of_clash_walls:gold",
+  "source": "sound_of_clash_walls",
+  "tile_width": 45.97727272727273,
+  "offset": [
+   -0.23949556052684784,
+   -1.245082189585393
+  ]
+ },
+ {
+  "file": "sound_of_clash_walls_017.png",
+  "tile": [
+   13,
+   29
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "sound_of_clash_walls:gold",
+  "source": "sound_of_clash_walls",
+  "tile_width": 45.97727272727273,
+  "offset": [
+   -0.2432032823562622,
+   -1.200593443949271
+  ]
+ },
+ {
+  "file": "sound_of_clash_walls_018.png",
+  "tile": [
+   13,
+   39
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "sound_of_clash_walls:gold",
+  "source": "sound_of_clash_walls",
+  "tile_width": 45.97727272727273,
+  "offset": [
+   -0.24567510187625885,
+   -1.2144340330341696
+  ]
+ },
+ {
+  "file": "sound_of_clash_walls_019.png",
+  "tile": [
+   14,
+   4
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "sound_of_clash_walls:gold",
+  "source": "sound_of_clash_walls",
+  "tile_width": 45.97727272727273,
+  "offset": [
+   -0.2585267126560211,
+   -1.2369751036903733
+  ]
+ },
+ {
+  "file": "sound_of_clash_walls_020.png",
+  "tile": [
+   14,
+   14
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "sound_of_clash_walls:gold",
+  "source": "sound_of_clash_walls",
+  "tile_width": 45.97727272727273,
+  "offset": [
+   -0.23924864828586578,
+   -1.2290658163541153
+  ]
+ },
+ {
+  "file": "sound_of_clash_walls_022.png",
+  "tile": [
+   14,
+   29
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "sound_of_clash_walls:gold",
+  "source": "sound_of_clash_walls",
+  "tile_width": 45.97727272727273,
+  "offset": [
+   -0.24295637011528015,
+   -1.2063269471391498
+  ]
+ },
+ {
+  "file": "sound_of_clash_walls_023.png",
+  "tile": [
+   15,
+   4
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "sound_of_clash_walls:gold",
+  "source": "sound_of_clash_walls",
+  "tile_width": 45.97727272727273,
+  "offset": [
+   -0.25827980041503906,
+   -1.2644584833014088
+  ]
+ },
+ {
+  "file": "sound_of_clash_walls_024.png",
+  "tile": [
+   22,
+   8
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "sound_of_clash_walls:gold",
+  "source": "sound_of_clash_walls",
+  "tile_width": 45.97727272727273,
+  "offset": [
+   -0.2575390338897705,
+   -1.0665351388717252
+  ]
+ },
+ {
+  "file": "sound_of_clash_walls_025.png",
+  "tile": [
+   22,
+   9
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "sound_of_clash_walls:gold",
+  "source": "sound_of_clash_walls",
+  "tile_width": 45.97727272727273,
+  "offset": [
+   -0.25778594613075256,
+   -1.0505187656404473
+  ]
+ },
+ {
+  "file": "sound_of_clash_walls_026.png",
+  "tile": [
+   22,
+   10
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "sound_of_clash_walls:gold",
+  "source": "sound_of_clash_walls",
+  "tile_width": 45.97727272727273,
+  "offset": [
+   -0.2580328583717346,
+   -1.056253596337432
+  ]
+ },
+ {
+  "file": "sound_of_clash_walls_027.png",
+  "tile": [
+   22,
+   11
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "sound_of_clash_walls:gold",
+  "source": "sound_of_clash_walls",
+  "tile_width": 45.97727272727273,
+  "offset": [
+   -0.25827980041503906,
+   -1.0619870995273109
+  ]
+ },
+ {
+  "file": "sound_of_clash_walls_028.png",
+  "tile": [
+   22,
+   24
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "sound_of_clash_walls:gold",
+  "source": "sound_of_clash_walls",
+  "tile_width": 45.97727272727273,
+  "offset": [
+   -0.2397424727678299,
+   -1.2017802353018414
+  ]
+ },
+ {
+  "file": "sound_of_clash_walls_031.png",
+  "tile": [
+   23,
+   24
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "sound_of_clash_walls:gold",
+  "source": "sound_of_clash_walls",
+  "tile_width": 45.97727272727273,
+  "offset": [
+   -0.23949556052684784,
+   -1.1857638620705635
+  ]
+ },
+ {
+  "file": "sound_of_clash_walls_032.png",
+  "tile": [
+   26,
+   5
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "sound_of_clash_walls:gold",
+  "source": "sound_of_clash_walls",
+  "tile_width": 45.97727272727273,
+  "offset": [
+   -0.2558079659938812,
+   -1.2027679005885443
+  ]
+ },
+ {
+  "file": "sound_of_clash_walls_033.png",
+  "tile": [
+   29,
+   29
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "sound_of_clash_walls:gold",
+  "source": "sound_of_clash_walls",
+  "tile_width": 45.97727272727273,
+  "offset": [
+   -0.23924864828586578,
+   -1.2053392818524469
+  ]
+ },
+ {
+  "file": "sound_of_clash_walls_034.png",
+  "tile": [
+   30,
+   5
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "sound_of_clash_walls:gold",
+  "source": "sound_of_clash_walls",
+  "tile_width": 45.97727272727273,
+  "offset": [
+   -0.254820317029953,
+   -1.2039546919411146
+  ]
+ },
+ {
+  "file": "sound_of_clash_walls_035.png",
+  "tile": [
+   30,
+   23
+  ],
+  "axis": null,
+  "conn": [],
+  "level": "sound_of_clash_walls:plain",
+  "source": "sound_of_clash_walls",
+  "tile_width": 45.97727272727273,
+  "offset": [
+   -0.4985160827636719,
+   -1.0679197287830573
+  ]
+ },
+ {
+  "file": "sound_of_clash_walls_036.png",
+  "tile": [
+   32,
+   14
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "sound_of_clash_walls:gold",
+  "source": "sound_of_clash_walls",
+  "tile_width": 45.97727272727273,
+  "offset": [
+   -0.2565487027168274,
+   -1.2017802353018414
+  ]
+ },
+ {
+  "file": "sound_of_clash_walls_037.png",
+  "tile": [
+   33,
+   14
+  ],
+  "axis": "x",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "sound_of_clash_walls:gold",
+  "source": "sound_of_clash_walls",
+  "tile_width": 45.97727272727273,
+  "offset": [
+   -0.25630179047584534,
+   -1.2075137384917203
+  ]
+ },
+ {
+  "file": "sound_of_clash_walls_038.png",
+  "tile": [
+   33,
+   23
+  ],
+  "axis": null,
+  "conn": [],
+  "level": "sound_of_clash_walls:gold",
+  "source": "sound_of_clash_walls",
+  "tile_width": 45.97727272727273,
+  "offset": [
+   -0.4977753460407257,
+   -1.063373016945749
+  ]
+ },
+ {
+  "file": "sound_of_clash_walls_040.png",
+  "tile": [
+   36,
+   20
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "sound_of_clash_walls:gold",
+  "source": "sound_of_clash_walls",
+  "tile_width": 45.97727272727273,
+  "offset": [
+   -0.2570452094078064,
+   -0.9328737584188087
+  ]
+ },
+ {
+  "file": "sound_of_clash_walls_041.png",
+  "tile": [
+   36,
+   21
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "sound_of_clash_walls:gold",
+  "source": "sound_of_clash_walls",
+  "tile_width": 45.97727272727273,
+  "offset": [
+   -0.25729212164878845,
+   -1.1126049454708353
+  ]
+ },
+ {
+  "file": "sound_of_clash_walls_043.png",
+  "tile": [
+   36,
+   24
+  ],
+  "axis": "y",
+  "conn": [
+   -1,
+   1
+  ],
+  "level": "sound_of_clash_walls:gold",
+  "source": "sound_of_clash_walls",
+  "tile_width": 45.97727272727273,
+  "offset": [
+   -0.2580328583717346,
+   -0.8470583890725408
+  ]
  }
 ]

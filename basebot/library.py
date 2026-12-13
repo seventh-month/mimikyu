@@ -80,6 +80,9 @@ class LayoutLibrary:
             title TEXT NOT NULL DEFAULT '',
             saved_by INTEGER,
             saved_at REAL NOT NULL)""")
+        cols = {row[1] for row in self.db.execute("PRAGMA table_info(saved)")}
+        if "screenshot" not in cols:  # older files: the in-game screenshot came later
+            self.db.execute("ALTER TABLE saved ADD COLUMN screenshot BLOB")
         self.db.commit()
         self.prune()
 
@@ -113,20 +116,34 @@ class LayoutLibrary:
                 best = Saved(id_, saved, link, title, by, at, score)
         return best
 
+    def all(self, now: float | None = None) -> list[Saved]:
+        """Every layout still kept, newest first."""
+        now = time.time() if now is None else now
+        rows = self.db.execute("SELECT id, layout_json, link, title, saved_by, saved_at FROM saved "
+                               "WHERE saved_at >= ? ORDER BY saved_at DESC", (now - KEEP_SECONDS,))
+        return [Saved(id_, Layout.from_json(text), link, title, by, at) for id_, text, link, title, by, at in rows]
+
+    def screenshot(self, id_: int) -> bytes | None:
+        """The in-game screenshot (PNG) kept with saved layout ``id_``, if there is one."""
+        row = self.db.execute("SELECT screenshot FROM saved WHERE id=?", (id_,)).fetchone()
+        return bytes(row[0]) if row and row[0] is not None else None
+
     def save(self, layout: Layout, link: str, title: str = "", saved_by: int | None = None,
-             now: float | None = None) -> Saved:
-        """Keep ``layout`` with ``link``, replacing a saved layout of the same base if there is one."""
+             now: float | None = None, screenshot: bytes | None = None) -> Saved:
+        """Keep ``layout`` with ``link`` (and ``screenshot``, a PNG of the built base), replacing a
+        saved layout of the same base if there is one."""
         now = time.time() if now is None else now
         self.prune(now)
         text = layout.to_json(indent=None)
         old = self.find(layout, now=now)
         if old is not None:
-            self.db.execute("UPDATE saved SET layout_json=?, pieces=?, link=?, title=?, saved_by=?, saved_at=? "
-                            "WHERE id=?", (text, len(layout.buildings), link, title, saved_by, now, old.id))
+            self.db.execute("UPDATE saved SET layout_json=?, pieces=?, link=?, title=?, saved_by=?, saved_at=?, "
+                            "screenshot=COALESCE(?, screenshot) WHERE id=?",
+                            (text, len(layout.buildings), link, title, saved_by, now, screenshot, old.id))
             id_ = old.id
         else:
             id_ = self.db.execute(
-                "INSERT INTO saved (layout_json, pieces, link, title, saved_by, saved_at) VALUES (?,?,?,?,?,?)",
-                (text, len(layout.buildings), link, title, saved_by, now)).lastrowid
+                "INSERT INTO saved (layout_json, pieces, link, title, saved_by, saved_at, screenshot) "
+                "VALUES (?,?,?,?,?,?,?)", (text, len(layout.buildings), link, title, saved_by, now, screenshot)).lastrowid
         self.db.commit()
         return Saved(id_, layout, link, title, saved_by, now)
