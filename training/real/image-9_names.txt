@@ -3,12 +3,12 @@
 # Buildings with no box at all: add a line at the end like  missing builders_hut near 110
 1 hero_banner  # 0.74
 2 multi_archer_tower  # 0.91
-3 clan_castle  # 0.18
+3 multi_gear_tower
 4 town_hall  # 0.78
 5 dark_elixir_drill  # 0.82
 6 dark_elixir_drill  # 0.42
 7 laboratory  # 0.62
-8 firecracker_tower  # 0.32
+8 air_sweeper
 9 bomb_tower  # 0.94
 10 builders_hut  # 0.90
 11 builders_hut  # 0.91
@@ -19,10 +19,10 @@
 16 elixir_collector  # 0.70
 17 elixir_storage  # 0.92
 18 bomb_tower  # 0.78
-19 dark_elixir_drill  # 0.60
+19 gold_storage
 20 elixir_storage  # 0.88
-21 dark_elixir_drill  # 0.29
-22 dark_elixir_drill  # 0.63
+21 gold_storage
+22 gold_storage
 23 firecracker_tower  # 0.71
 24 firecracker_tower  # 0.77
 25 hero_banner  # 0.72
@@ -80,8 +80,22 @@
 77 air_defense  # 0.26
 78 army_camp  # 0.72
 79 helper_hut  # 0.90
-80 gold_mine  # 0.24
+80 dark_spell_factory
 81 elixir_storage  # 0.93
 82 elixir_collector  # 0.52
 83 gold_storage  # 0.75
-84 squad_barracks  # 0.27
+84 
+85 spell_tower  # drawn by hand
+86 revenge_tower  # drawn by hand
+87 air_sweeper  # drawn by hand
+88 barracks  # drawn by hand
+89 mortar  # drawn by hand
+90 mortar  # drawn by hand
+91 monolith  # drawn by hand
+92 ricochet_cannon  # drawn by hand
+93 workshop  # drawn by hand
+94 builders_hut  # drawn by hand
+95 bobs_hut  # drawn by hand
+96 squad_barracks  # drawn by hand
+97 gold_mine  # drawn by hand
+98 dark_elixir_drill  # drawn by hand

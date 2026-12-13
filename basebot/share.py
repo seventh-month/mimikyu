@@ -3,7 +3,9 @@
 The game's Share panel can't put the link on the clipboard (its Copy button does nothing on
 MuMu), and "Share link" hands it to Android's share sheet. So a tiny helper app,
 android/sharecatcher ("base_bot" in the share sheet), receives it and logs it under the
-BaseBotShare tag, where adb can read it.
+BaseBotShare tag and writes it to LINK_FILE, where adb can read it. The file is what counts:
+the game floods logcat (MESA errors from its renderer on MuMu) so fast that the main log buffer
+holds well under a second, and the helper's log line is usually gone before adb asks for it.
 
 Flow, from the Layout Editor: select the slot, Share, Share link, pick base_bot in Android's
 share sheet, read the link from logcat, close the Share panel. Nothing is sent to anyone.
@@ -21,6 +23,7 @@ HELPER_PACKAGE = "com.basebot.sharecatcher"
 HELPER_APK = Path("android/sharecatcher/share-catcher.apk")
 HELPER_LABEL = "base_bot"
 LOG_TAG = "BaseBotShare"
+LINK_FILE = f"/sdcard/Android/data/{HELPER_PACKAGE}/files/link.txt"  # the helper writes each link here
 UI_DIR = Path("data/ui")
 
 # Layout Editor positions, as fractions of the screen (measured at 1600x1200).
@@ -29,6 +32,7 @@ SHARE_BUTTON = (0.878, 0.931)
 SHARE_PANEL_CLOSE = (0.666, 0.261)
 
 LINK = re.compile(r"LINK (https://link\.clashofclans\.com/\S+)")
+FILE_LINK = re.compile(r"https://link\.clashofclans\.com/\S+")
 BOUNDS = re.compile(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]")
 
 
@@ -85,6 +89,16 @@ def _tap_in_share_sheet(device, label: str, timeout: float = 10) -> bool:
     return False
 
 
+def _read_link(device) -> str | None:
+    """The link the helper received since LINK_FILE was cleared: from the file it writes, else
+    from its logcat line (which the game's log spam usually pushes out before it's read)."""
+    if m := FILE_LINK.search(device.shell("cat", LINK_FILE)):
+        return m.group(0)
+    if m := LINK.search(device.shell("logcat", "-d", "-s", f"{LOG_TAG}:I")):
+        return m.group(1)
+    return None
+
+
 def save_layout(device, log=print) -> None:
     """Save the layout open in Village Edit Mode (spanner menu -> Save). The game goes back to the
     Layout Editor afterwards."""
@@ -123,6 +137,7 @@ def share_link(device, slot: int = 3, log=print) -> str:
     button = _wait_for(device, "share_link_button.png", timeout=12)
     if button is None:
         raise ShareError("The Share panel didn't open. Is the layout finished and saved?")
+    device.shell("rm", "-f", LINK_FILE)  # so an old link can't be taken for this one
     device.shell("logcat", "-c")
     device.tap(*button)
     if not _tap_in_share_sheet(device, HELPER_LABEL):
@@ -132,8 +147,7 @@ def share_link(device, slot: int = 3, log=print) -> str:
     end = time.time() + 10
     while link is None and time.time() < end:
         time.sleep(0.7)
-        if m := LINK.search(device.shell("logcat", "-d", "-s", f"{LOG_TAG}:I")):
-            link = m.group(1)
+        link = _read_link(device)
     time.sleep(1)
     if _find(device.screenshot(), "share_link_button.png") is not None:  # close the Share panel
         device.tap(SHARE_PANEL_CLOSE[0] * w, SHARE_PANEL_CLOSE[1] * h)

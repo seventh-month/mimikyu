@@ -89,3 +89,32 @@ def test_save_layout_uses_the_spanner_menu():
     d = D()
     share.save_layout(d, log=lambda m: None)
     assert d.taps == [(1528, 603), (1430, 610)] and d.state == "editor"
+
+
+def test_share_link_reads_the_helpers_file_when_logcat_lost_the_line():
+    """The game's log spam evicts the helper's logcat line within a second (seen on account_one):
+    the link comes from the file the helper writes, and a stale file from an earlier share is
+    removed first so it can't be returned instead."""
+    fresh = "https://link.clashofclans.com/en?action=OpenLayout&id=TH19%3AHV%3ABBBB"
+
+    class SpammyLog(FakeDevice):
+        file = "https://link.clashofclans.com/en?action=OpenLayout&id=TH19%3AHV%3AOLD"
+
+        def tap(self, x, y):
+            super().tap(x, y)
+            if self.state == "shared" and self.file is None:
+                self.file = fresh  # the helper got the share
+
+        def shell(self, *args):
+            if args == ("rm", "-f", share.LINK_FILE):
+                self.file = None
+                return ""
+            if args == ("cat", share.LINK_FILE):
+                return self.file or f"cat: {share.LINK_FILE}: No such file or directory"
+            if args[:2] == ("logcat", "-d"):
+                return "E MESA    : Failed to find VkFence:0x765e5915aa50\n" * 3
+            return super().shell(*args)
+
+    d = SpammyLog()
+    assert share.share_link(d, slot=3, log=lambda m: None) == fresh
+    assert d.state == "editor"

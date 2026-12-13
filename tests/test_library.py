@@ -1,8 +1,9 @@
 import asyncio
+import time
 from types import SimpleNamespace
 
 from basebot.layout import Building, Layout
-from basebot.library import LayoutLibrary, similarity
+from basebot.library import KEEP_SECONDS, LayoutLibrary, similarity
 
 
 def base(shift=0, walls=40) -> Layout:
@@ -34,7 +35,7 @@ def test_save_find_and_replace(tmp_path):
     path = tmp_path / "saved.db"
     lib = LayoutLibrary(path)
     assert lib.find(base()) is None
-    lib.save(base(), "https://link/1", "first", 42, now=100)
+    lib.save(base(), "https://link/1", "first", 42, now=time.time() - 100)
     rescan = base()
     del rescan.buildings[-2:]  # two walls missed this time
     hit = lib.find(rescan)
@@ -42,7 +43,7 @@ def test_save_find_and_replace(tmp_path):
     assert lib.find(Layout(buildings=[Building("cannon", 0, 0)])) is None
     assert lib.find(base(walls=5)) is None  # too different in size to be the same base
 
-    lib.save(rescan, "https://link/2", "again", 7, now=200)  # the same base: replaced, not added
+    lib.save(rescan, "https://link/2", "again", 7, now=time.time() - 50)  # the same base: replaced, not added
     assert len(lib) == 1 and lib.find(base()).link == "https://link/2"
     lib.save(base(shift=10), "https://link/3")  # a different base
     assert len(lib) == 2
@@ -77,7 +78,7 @@ def test_a_scan_of_a_saved_base_shows_its_link():
     assert not any("Already built" in f.name for f in embed.fields)
     assert "Open saved layout" not in [c.label for c in view.children]
 
-    bot.library.save(base(), "https://link.clashofclans.com/en?action=OpenLayout&id=x", now=100)
+    bot.library.save(base(), "https://link.clashofclans.com/en?action=OpenLayout&id=x", now=time.time())
     asyncio.run(send_scan(bot, who, Attachment(), "t"))
     embed, view = sent[-1]
     assert any("Already built" in f.name and "OpenLayout" in f.value for f in embed.fields)
@@ -108,3 +109,15 @@ def test_save_and_share_keeps_the_link(tmp_path):
     assert asyncio.run(share_layout(bot, who, save=True, service=svc, layout=base(), title="mine"))
     hit = bot.library.find(base())
     assert hit.link.endswith("id=y") and hit.title == "mine" and hit.saved_by == 42
+
+
+def test_saved_layouts_last_five_months_then_go(tmp_path):
+    path = tmp_path / "saved.db"
+    now = time.time()
+    lib = LayoutLibrary(path)
+    lib.save(base(), "https://link/old", now=now - KEEP_SECONDS - 60)  # just over 5 months ago
+    lib.save(base(shift=10), "https://link/new", now=now - KEEP_SECONDS + 3600)  # just under
+    assert lib.find(base()) is None  # too old to hand out
+    assert lib.find(base(shift=10)).link == "https://link/new"
+    reopened = LayoutLibrary(path)  # a restart keeps the fresh one and clears the stale one
+    assert len(reopened) == 1 and reopened.find(base(shift=10)).link == "https://link/new"

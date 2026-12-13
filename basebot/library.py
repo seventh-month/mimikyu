@@ -7,7 +7,9 @@ piece (scans of one base differ by a tile here and there), and a saved layout ma
 least ``MATCH`` of the larger one's pieces pair up. Saving a layout that matches one already kept
 replaces it, so each base is kept once with its newest link.
 
-Kept in a small SQLite file (``data/saved_layouts.db``).
+Kept in a small SQLite file (``data/saved_layouts.db``), so restarts don't lose them. A layout is
+kept for ``KEEP_SECONDS`` (about 5 months) after it was last saved; older ones no longer match and
+are deleted when the library opens and on every save.
 """
 from __future__ import annotations
 
@@ -20,7 +22,8 @@ from pathlib import Path
 from .layout import Layout
 
 DEFAULT_PATH = Path("data/saved_layouts.db")
-MATCH = 0.9  # share of pieces that must pair up for two scans to be the same base
+MATCH = 0.9  
+KEEP_SECONDS = 152 * 24 * 3600  
 
 
 @dataclass
@@ -78,19 +81,30 @@ class LayoutLibrary:
             saved_by INTEGER,
             saved_at REAL NOT NULL)""")
         self.db.commit()
+        self.prune()
+
+    def prune(self, now: float | None = None) -> int:
+        """Delete layouts saved more than ``KEEP_SECONDS`` ago; returns how many went."""
+        now = time.time() if now is None else now
+        gone = self.db.execute("DELETE FROM saved WHERE saved_at < ?", (now - KEEP_SECONDS,)).rowcount
+        self.db.commit()
+        return gone
 
     def __len__(self) -> int:
         return self.db.execute("SELECT COUNT(*) FROM saved").fetchone()[0]
 
-    def find(self, layout: Layout, threshold: float = MATCH) -> Saved | None:
-        """The saved layout most like ``layout``, if one matches at least ``threshold``."""
+    def find(self, layout: Layout, threshold: float = MATCH, now: float | None = None) -> Saved | None:
+        """The saved layout most like ``layout``, if one matches at least ``threshold`` and was saved
+        within ``KEEP_SECONDS``."""
+        now = time.time() if now is None else now
         n = len(layout.buildings)
         if not n:
             return None
         # A match needs at least threshold * the larger piece count paired, so sizes can't differ much.
         rows = self.db.execute(
-            "SELECT id, layout_json, link, title, saved_by, saved_at FROM saved WHERE pieces BETWEEN ? AND ?",
-            (int(n * threshold), int(n / threshold) + 1))
+            "SELECT id, layout_json, link, title, saved_by, saved_at FROM saved "
+            "WHERE pieces BETWEEN ? AND ? AND saved_at >= ?",
+            (int(n * threshold), int(n / threshold) + 1, now - KEEP_SECONDS))
         best: Saved | None = None
         for id_, text, link, title, by, at in rows:
             saved = Layout.from_json(text)
@@ -103,8 +117,9 @@ class LayoutLibrary:
              now: float | None = None) -> Saved:
         """Keep ``layout`` with ``link``, replacing a saved layout of the same base if there is one."""
         now = time.time() if now is None else now
+        self.prune(now)
         text = layout.to_json(indent=None)
-        old = self.find(layout)
+        old = self.find(layout, now=now)
         if old is not None:
             self.db.execute("UPDATE saved SET layout_json=?, pieces=?, link=?, title=?, saved_by=?, saved_at=? "
                             "WHERE id=?", (text, len(layout.buildings), link, title, saved_by, now, old.id))
