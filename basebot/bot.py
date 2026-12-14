@@ -1345,6 +1345,24 @@ def help_embed(bot: BaseBot, user: discord.abc.User) -> discord.Embed:
     return e
 
 
+def servers_embed(guilds) -> discord.Embed:
+    """The bot's servers, biggest first: name, member count and id. Lines that don't fit in
+    one embed (4096 characters) are left out and counted at the end."""
+    guilds = sorted(guilds, key=lambda g: (-(g.member_count or 0), g.name.lower()))
+    lines, size = [], 0
+    for i, g in enumerate(guilds):
+        members = f"{g.member_count:,} members" if g.member_count is not None else "? members"
+        line = f"**{discord.utils.escape_markdown(g.name)}** · {members} · `{g.id}`"
+        if size + len(line) + 1 > 4000:
+            lines.append(f"…and {len(guilds) - i} more")
+            break
+        lines.append(line)
+        size += len(line) + 1
+    count = len(guilds)
+    return discord.Embed(title=f"Mimikyu is in {count} server{'' if count == 1 else 's'}",
+                         description="\n".join(lines) or "No servers yet.")
+
+
 def _register_commands(bot: BaseBot) -> None:
     async def show_help(interaction: discord.Interaction):
         await interaction.response.send_message(embed=help_embed(bot, interaction.user), ephemeral=True)
@@ -1443,6 +1461,13 @@ def _register_commands(bot: BaseBot) -> None:
         await interaction.response.defer(ephemeral=True, thinking=True)  # the checks take a few seconds
         checks = await check_accounts(bot)
         await interaction.followup.send(embed=status_embed(bot, interaction.user, checks), ephemeral=True)
+
+    @bot.tree.command(name="servers", description="How many servers the bot is in, and which (bot admins only)")
+    async def servers(interaction: discord.Interaction):
+        if not bot.is_admin(interaction.user):
+            await interaction.response.send_message("Only bot admins can see the bot's servers.", ephemeral=True)
+            return
+        await interaction.response.send_message(embed=servers_embed(bot.guilds), ephemeral=True)
 
     _register_whitelist(bot)
     _register_bases(bot)

@@ -4,7 +4,7 @@
   shop message          the bot keeps one message in BUY_CHANNEL_ID with a button per pack (no
                         command needed; /buy shows the same buttons privately): pick one, pay on
                         Stripe's page, and the bot adds the tokens (or season pass), opens the
-                        buyer's own channel in SHOP_CATEGORY with a welcome message, and turns
+                        buyer's own channel in SHOP_CATEGORY (only once the payment is confirmed) with a welcome message, and turns
                         their pay message into a link to it, usually within seconds
   /season status|end|auto
                         when the season, and every season pass, ends: the Clash of Clans
@@ -481,9 +481,9 @@ class Shop:
             )
         return ch
 
-    async def make_channel(self, guild, member):
-        """A new customer channel, hidden from everyone but the bot and admins (the buyer is
-        let in once they've paid)."""
+    def check_setup(self, guild):
+        """Raise ShopError if the bot couldn't make a customer channel in ``guild`` (checked
+        before taking a payment); returns the shop category, if it exists yet."""
         if lacking := missing_permissions(None, guild.me):
             log.error(
                 "shop: can't make customer channels: give the bot's role %s (Server Settings > Roles)",
@@ -499,6 +499,12 @@ class Shop:
                 ", ".join(lacking),
             )
             raise ShopError(SETUP_PROBLEM)
+        return cat
+
+    async def make_channel(self, guild, member):
+        """A new customer channel for a buyer who has paid, hidden from everyone but the bot
+        and admins (``_open_channel`` lets the buyer in)."""
+        cat = self.check_setup(guild)
         if cat is None:
             cat = await guild.create_category(
                 self.category,
@@ -601,8 +607,9 @@ class Shop:
 
     # --- buying ---------------------------------------------------------------------------
     async def checkout(self, interaction: discord.Interaction, pack: Pack) -> dict:
-        """A Stripe checkout for ``pack``, paying into the buyer's channel (made now, hidden,
-        if they haven't one). Raises ShopError with what to tell them."""
+        """A Stripe checkout for ``pack``. A buyer with no channel yet gets one only once the
+        payment is confirmed (``_fulfill``), never for a checkout they might not pay. Raises
+        ShopError with what to tell them."""
         user, guild = interaction.user, interaction.guild
         if pack.season:
             if not self.store.season_running():
@@ -617,39 +624,37 @@ class Shop:
                     f"You already have a season pass until {stamp(self.bot.tokens.passes[user.id])}."
                 )
         async with self.lock:
-            cid = self.store.channel_for(user.id)
+            cid = self.store.channels.get(user.id)  # a channel they've already paid for
             ch = guild.get_channel(cid) if cid else None
-            made = ch is None
-            if made:
-                ch = await self.make_channel(guild, user)
+            if ch is None:
+                self.check_setup(guild)  # so a setup problem stops them before they pay
             meta = {
                 "app": StripeAPI.APP,
                 "discord_user": str(user.id),
                 "discord_name": user.name[:100],
                 "price": pack.price,
-                "channel": str(ch.id),
             }
+            if ch is not None:
+                meta["channel"] = str(ch.id)
+            # no channel yet: Stripe sends them back to the buy channel, where their pay
+            # message has turned into a link to the channel made on payment
+            back = ch.id if ch is not None else self.buy_channel_id
             if pack.season:
                 meta["season_end"] = self.store.season_end.isoformat()
-            try:
-                s = await asyncio.to_thread(
-                    self.api.create_checkout,
-                    mode="payment",
-                    line_items=[{"price": pack.price, "quantity": 1}],
-                    allow_promotion_codes=True,  # codes are made in the Stripe Dashboard (Coupons)
-                    client_reference_id=str(user.id),
-                    metadata=meta,
-                    payment_intent_data={"metadata": meta},
-                    success_url=f"https://discord.com/channels/{guild.id}/{ch.id}",
-                    cancel_url=f"https://discord.com/channels/{guild.id}/{self.buy_channel_id}",
-                    expires_at=now_ts() + CHECKOUT_MINUTES * 60,
-                )
-            except Exception:
-                if made and self.store.channel_for(user.id) is None:
-                    await ch.delete(reason="Mimikyu checkout failed")
-                raise
+            s = await asyncio.to_thread(
+                self.api.create_checkout,
+                mode="payment",
+                line_items=[{"price": pack.price, "quantity": 1}],
+                allow_promotion_codes=True,  # codes are made in the Stripe Dashboard (Coupons)
+                client_reference_id=str(user.id),
+                metadata=meta,
+                payment_intent_data={"metadata": meta},
+                success_url=f"https://discord.com/channels/{guild.id}/{back}",
+                cancel_url=f"https://discord.com/channels/{guild.id}/{self.buy_channel_id}",
+                expires_at=now_ts() + CHECKOUT_MINUTES * 60,
+            )
             self.store.add_pending(
-                s["id"], user.id, pack.price, ch.id, int(s.get("expires_at") or 0)
+                s["id"], user.id, pack.price, ch.id if ch else None, int(s.get("expires_at") or 0)
             )
             return s
 

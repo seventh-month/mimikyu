@@ -184,15 +184,17 @@ def test_buying_tokens_opens_a_channel(tmp_path):
     assert shop.packs[TEN].name == "10x Tokens" and shop.packs[TEN].cost == "£5.00"
 
     s = asyncio.run(shop.checkout(buyer(ALICE, guild), shop.packs[TEN]))
-    ch = guild.channels[int(s["metadata"]["channel"])]
-    assert ch.name == f"user{ALICE}-scan" and ALICE not in ch.perms and ADMIN in ch.perms  # hidden until paid
-    assert s["params"]["success_url"] == f"https://discord.com/channels/{guild.id}/{ch.id}"
+    assert "channel" not in s["metadata"] and len(guild.channels) == 1  # no channel until she's paid
+    assert s["params"]["success_url"] == f"https://discord.com/channels/{guild.id}/{BUY}"
     assert s["params"]["allow_promotion_codes"] is True  # discount codes from the Stripe Dashboard
-    assert guild.categories[0].name == "Mimikyu"
     assert asyncio.run(shop.check(s["id"])) == "unpaid" and bot.tokens.balance(ALICE) == 0
+    assert len(guild.channels) == 1 and not guild.categories
 
     api.pay(s["id"], 500)
     assert asyncio.run(shop.check(s["id"])) == "done"
+    ch = guild.channels[shop.store.channels[ALICE]]
+    assert ch.name == f"user{ALICE}-scan" and ADMIN in ch.perms
+    assert guild.categories[0].name == "Mimikyu"
     assert bot.tokens.balance(ALICE) == 10 and ALICE in ch.perms and shop.store.channels[ALICE] == ch.id
     assert "Welcome to Mimikyu" in ch.sent[-1][1].title and "<@77>" in ch.sent[-1][1].description
     asyncio.run(shop.poll())  # the poll sees the same payment: not counted again
@@ -200,19 +202,20 @@ def test_buying_tokens_opens_a_channel(tmp_path):
 
     s2 = asyncio.run(shop.checkout(buyer(ALICE, guild), shop.packs[TEN]))  # buying again: the same channel
     assert int(s2["metadata"]["channel"]) == ch.id
+    assert s2["params"]["success_url"] == f"https://discord.com/channels/{guild.id}/{ch.id}"
     api.pay(s2["id"], 500)
     asyncio.run(shop.poll())  # found by the poll, no button pressed
     assert bot.tokens.balance(ALICE) == 20 and "Thanks!" in ch.sent[-1][0]
 
 
-def test_unpaid_checkouts_lose_their_channel(tmp_path):
+def test_unpaid_checkouts_never_get_a_channel(tmp_path):
     bot, shop, api, guild = make_shop(tmp_path)
     s = asyncio.run(shop.checkout(buyer(BOB, guild), shop.packs[TEN]))
-    ch = guild.channels[int(s["metadata"]["channel"])]
+    assert len(guild.channels) == 1  # just the buy channel
     shop.store.pending[s["id"]]["expires"] = now_ts() - 600
     api.sessions[s["id"]]["status"] = "expired"
     asyncio.run(shop.poll())
-    assert ch.deleted and not shop.store.pending and not bot.tokens.known(BOB)
+    assert len(guild.channels) == 1 and not shop.store.pending and not bot.tokens.known(BOB)
 
 
 def test_refund_command_and_chargebacks(tmp_path):
