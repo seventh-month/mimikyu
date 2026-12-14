@@ -6,6 +6,7 @@ screenshot pixels, which is what ``adb shell input`` expects too.
 
 from __future__ import annotations
 
+import logging
 import os
 import queue
 import shutil
@@ -17,6 +18,8 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+
+log = logging.getLogger(__name__)
 
 # Where emulators keep their own copy of adb, tried when `adb` isn't on PATH.
 _KNOWN_ADB = [
@@ -322,17 +325,67 @@ def game_display(activities: str) -> int | None:
     return None
 
 
+def game_component(activities: str) -> str | None:
+    """The game's activity ("package/class") from ``dumpsys activity activities``, if it's there."""
+    import re
+
+    m = re.search(re.escape(GAME_PACKAGE) + r"/[\w.$]+", activities)
+    return m.group(0) if m else None
+
+
+RELAUNCH_WAIT = 30  # seconds for the relaunched game to come up on the main screen
+RELAUNCH_LOAD = 25  # then seconds for it to load the village
+
+
+def relaunch_on_main_display(device: "Device", activities: str, wait: float | None = None,
+                             load: float | None = None) -> bool:
+    """Close the game and open it again on display 0 (the emulator's main screen). True once it's
+    the resumed app there."""
+    wait = RELAUNCH_WAIT if wait is None else wait
+    load = RELAUNCH_LOAD if load is None else load
+    component = game_component(activities)
+    if component is None:
+        out = device._run("shell", "cmd", "package", "resolve-activity", "--brief", GAME_PACKAGE,
+                          check=False).stdout.decode(errors="replace").split()
+        component = next((w for w in reversed(out) if w.startswith(GAME_PACKAGE + "/")), None)
+    device._run("shell", "am", "force-stop", GAME_PACKAGE, check=False)
+    time.sleep(1)
+    if component:
+        device._run("shell", "am", "start", "--display", "0", "-n", component, check=False)
+    else:
+        device._run("shell", "monkey", "-p", GAME_PACKAGE, "-c", "android.intent.category.LAUNCHER", "1",
+                    check=False)
+    end = time.time() + wait
+    while time.time() < end:
+        time.sleep(2)
+        now = device._run("shell", "dumpsys", "activity", "activities", check=False).stdout.decode(errors="replace")
+        where = game_display(now)
+        if where == 0:
+            time.sleep(load)  # the loading screen: let the village come up
+            return True
+        if where is not None:  # MuMu put it in a window of its own again: waiting won't help
+            return False
+    return False
+
+
 def main_display_id(device: "Device") -> str:
     """The screencap id of display 0, after checking the game is on it (taps and zooming only
-    reach display 0). DeviceError if the game is open in a window of its own."""
+    reach display 0). If the game is open in a window of its own, it's closed and opened again on
+    the main screen; DeviceError if that doesn't work."""
     import re
 
     activities = device._run("shell", "dumpsys", "activity", "activities", check=False).stdout.decode(errors="replace")
     where = game_display(activities)
     if where not in (None, 0):
+        log.warning("the game is open in a window of its own (display %s): reopening it on the main screen", where)
+        if relaunch_on_main_display(device, activities):
+            where = 0
+    if where not in (None, 0):
         raise DeviceError(
             "the game is open in a window of its own (display {}), not on the emulator's main screen, so the "
-            "bot can't see or tap it. In MuMu, close that window, then open the game from the emulator's home "
+            "bot can't see or tap it, and reopening it there didn't work. This happens when the emulator's MuMu "
+            "setting to keep apps alive in the background is on (app_keptlive in its customer_config.json): turn "
+            "it off in that emulator's MuMu settings, restart the emulator, then open the game from its home "
             "screen.".format(where))
     ids = device._run("shell", "dumpsys", "SurfaceFlinger", "--display-id", check=False).stdout.decode(errors="replace")
     m = re.search(r"Display (\d+) \(HWC display 0\)", ids) or re.search(r"Display (\d+)", ids)

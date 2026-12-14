@@ -187,6 +187,7 @@ def test_buying_tokens_opens_a_channel(tmp_path):
     ch = guild.channels[int(s["metadata"]["channel"])]
     assert ch.name == f"user{ALICE}-scan" and ALICE not in ch.perms and ADMIN in ch.perms  # hidden until paid
     assert s["params"]["success_url"] == f"https://discord.com/channels/{guild.id}/{ch.id}"
+    assert s["params"]["allow_promotion_codes"] is True  # discount codes from the Stripe Dashboard
     assert guild.categories[0].name == "Mimikyu"
     assert asyncio.run(shop.check(s["id"])) == "unpaid" and bot.tokens.balance(ALICE) == 0
 

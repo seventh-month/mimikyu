@@ -728,3 +728,42 @@ def test_fill_reports_and_saves_cards_it_cant_name(tmp_path, edit_mode, grid, bl
     again.fill()
     assert again.unrecognised_count == builder.unrecognised_count  # still reported...
     assert again.unrecognised == [] and sorted((tmp_path / "_unlabelled").glob("card_*.png")) == saved  # ...saved once
+
+
+def test_game_in_its_own_window_is_reopened_on_the_main_screen(monkeypatch):
+    from types import SimpleNamespace
+
+    import basebot.device as dev
+
+    monkeypatch.setattr(dev.time, "sleep", lambda s: None)
+    app = "com.supercell.clashofclans/com.supercell.titan.GameApp"
+
+    def activities(display):
+        return (f"Display #0 (activities from top to bottom):\nDisplay #{display} (activities from top to bottom):\n"
+                f"  ResumedActivity: ActivityRecord{{1 u0 {app} t18}}\n")
+
+    class FakeDevice:
+        def __init__(self, moves=True):
+            self.display, self.moves, self.calls = 4, moves, []
+
+        def _run(self, *args, check=True, timeout=30):
+            self.calls.append(args)
+            out = ""
+            if args[:3] == ("shell", "dumpsys", "activity"):
+                out = activities(self.display)
+            elif args[:3] == ("shell", "am", "start"):
+                self.display = 0 if self.moves else self.display + 1  # MuMu keep-alive: yet another window
+            elif args[:3] == ("shell", "dumpsys", "SurfaceFlinger"):
+                out = "Display 4619827259835644672 (HWC display 0)\n"
+            return SimpleNamespace(stdout=out.encode())
+
+    d = FakeDevice()
+    assert dev.main_display_id(d) == "4619827259835644672"
+    assert ("shell", "am", "force-stop", dev.GAME_PACKAGE) in d.calls
+    assert ("shell", "am", "start", "--display", "0", "-n", app) in d.calls
+
+    stuck = FakeDevice(moves=False)  # MuMu reopens it in a new window: give up at once, say what to change
+    import pytest
+    with pytest.raises(dev.DeviceError, match="keep apps alive"):
+        dev.main_display_id(stuck)
+    assert sum(c[:3] == ("shell", "am", "start") for c in stuck.calls) == 1

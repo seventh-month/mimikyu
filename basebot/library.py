@@ -123,6 +123,25 @@ class LayoutLibrary:
                                "WHERE saved_at >= ? ORDER BY saved_at DESC", (now - KEEP_SECONDS,))
         return [Saved(id_, Layout.from_json(text), link, title, by, at) for id_, text, link, title, by, at in rows]
 
+    def get(self, id_: int) -> Saved | None:
+        row = self.db.execute("SELECT id, layout_json, link, title, saved_by, saved_at FROM saved WHERE id=?",
+                              (id_,)).fetchone()
+        if row is None:
+            return None
+        id_, text, link, title, by, at = row
+        return Saved(id_, Layout.from_json(text), link, title, by, at)
+
+    def by_link(self, link: str) -> Saved | None:
+        """The saved layout with exactly this link, if there is one."""
+        row = self.db.execute("SELECT id FROM saved WHERE link=? ORDER BY saved_at DESC", (link,)).fetchone()
+        return self.get(row[0]) if row else None
+
+    def remove(self, id_: int) -> bool:
+        """Delete saved layout ``id_``; False if there's none."""
+        gone = self.db.execute("DELETE FROM saved WHERE id=?", (id_,)).rowcount
+        self.db.commit()
+        return bool(gone)
+
     def screenshot(self, id_: int) -> bytes | None:
         """The in-game screenshot (PNG) kept with saved layout ``id_``, if there is one."""
         row = self.db.execute("SELECT screenshot FROM saved WHERE id=?", (id_,)).fetchone()

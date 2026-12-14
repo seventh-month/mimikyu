@@ -2,7 +2,8 @@
 /tokens and kept in a JSON file.
 
 One token pays for one /scan and one build of what it read: rescans of that scan are free
-until its build starts, and a base that was already built (the scan shows its saved link)
+until its build starts, and a new /scan while the last paid one was never built moves that
+unused token over to the new scan (the old one's Build it then needs a new token), and a base that was already built (the scan shows its saved link)
 still takes the token. /build from a layout.json takes one too; /resume and Save & share are
 free. A token is only kept when the scan reads a base or the build starts; otherwise it's
 given back.
@@ -141,6 +142,7 @@ class Ticket:
     its rescans."""
     user: int | None = None  # who paid (None: nobody paid yet)
     built: bool = False  # its build has started: the next one costs a new token
+    carried: bool = False  # paid with the unused token of the member's previous scan (not yet told)
 
     @property
     def paid(self) -> bool:

@@ -165,6 +165,52 @@ class BuildService:
         finally:
             self._lock.release()
 
+    # ---- replays ---------------------------------------------------------
+    def capture_replay(self, number: int = 1, which: str = "attack", tab: str = "battle",
+                       link: str | None = None) -> np.ndarray:
+        """A screenshot of the base in the ``number``th replay of this account's battle log
+        (``which``: "attack" or "defense"; ``tab``: "battle" or "ranked"), or in the replay
+        ``link`` when given, paused at its start. The game must be on the village; it's left
+        there. See basebot/replay.py."""
+        from .replay import ReplayError, capture_replay, capture_replay_link
+
+        if not self._lock.acquire(blocking=False):
+            raise RuntimeError("a build is running")
+        try:
+            try:
+                device = self.device_factory()
+            except DeviceError as e:
+                raise BuildNotReady(f"Can't reach the emulator: {e}") from e
+            try:
+                if link:
+                    return capture_replay_link(device, link, log=lambda m: None)
+                return capture_replay(device, number, which, tab, log=lambda m: None)
+            except ReplayError as e:
+                raise BuildNotReady(str(e)) from e
+        finally:
+            self._lock.release()
+
+    # ---- layout links ---------------------------------------------------
+    def capture_layout(self, link: str) -> np.ndarray:
+        """A screenshot of the base behind a layout link, copied into slot 3 in Village Edit
+        Mode and then cancelled (slot 3 keeps its layout). The game must be on the village;
+        it's left there. See basebot/layout_link.py."""
+        from .layout_link import LayoutLinkError, capture_layout_link
+
+        if not self._lock.acquire(blocking=False):
+            raise RuntimeError("a build is running")
+        try:
+            try:
+                device = self.device_factory()
+            except DeviceError as e:
+                raise BuildNotReady(f"Can't reach the emulator: {e}") from e
+            try:
+                return capture_layout_link(device, link, log=lambda m: None)
+            except LayoutLinkError as e:
+                raise BuildNotReady(str(e)) from e
+        finally:
+            self._lock.release()
+
     # ---- checks ---------------------------------------------------------
     def preflight(self):
         """(device, library, grid, first screenshot) if a build can start, else BuildNotReady."""

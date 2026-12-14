@@ -636,6 +636,7 @@ class Shop:
                     self.api.create_checkout,
                     mode="payment",
                     line_items=[{"price": pack.price, "quantity": 1}],
+                    allow_promotion_codes=True,  # codes are made in the Stripe Dashboard (Coupons)
                     client_reference_id=str(user.id),
                     metadata=meta,
                     payment_intent_data={"metadata": meta},

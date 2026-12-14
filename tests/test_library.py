@@ -133,3 +133,123 @@ def test_all_lists_newest_first_with_screenshots(tmp_path):
     assert lib.screenshot(listed[1].id) == b"png1" and lib.screenshot(listed[0].id) is None
     lib.save(base(), "https://link/3", "first again", 1)  # same base, no new screenshot: keeps the old one
     assert lib.screenshot(listed[1].id) == b"png1"
+
+
+def test_the_bot_keeps_an_empty_library_on_disk(tmp_path):
+    from basebot.bot import BaseBot
+
+    path = tmp_path / "saved.db"
+    bot = BaseBot(SimpleNamespace(corner_model=None), None, library=LayoutLibrary(path))  # nothing saved yet
+    bot.library.save(base(), "https://link/1")
+    assert LayoutLibrary(path).find(base()).link == "https://link/1"  # a restart still has it
+
+
+def test_bases_pages_list_six_with_a_summary_and_open_one_full_size(tmp_path):
+    from basebot import bot as botmod
+    from basebot.library import Saved
+
+    lib = LayoutLibrary(None)
+    now = time.time()
+    for n in range(8):
+        lay = base(shift=n * 3, walls=40 + n)
+        lay.buildings[0].level = 12 + n % 3  # the town hall
+        lib.save(lay, f"https://link/{n}", f"Base {n}", 42 if n % 2 else 7, now=now - n * 86400)
+    every = lib.all()
+    assert len(every) == 8 and every[0].title == "Base 0"  # newest first
+    bot = SimpleNamespace(library=lib)
+
+    page = asyncio.run(botmod.library_page(bot, every, 0, len(every)))
+    e = page["embed"]
+    assert "**8** saved" in e.description and "**7** this week" in e.description and "2** members" in e.description
+    assert "<@" not in e.description and not any("<@" in f.value for f in e.fields)  # who saved them isn't shown
+    assert [f.name for f in e.fields] == [f"{n + 1}. Base {n} · #{every[n].id}" for n in range(6)]
+    assert "TH12" in e.fields[0].value and "[Open in game](https://link/0)" in e.fields[0].value
+    assert "Page 1 of 2" in e.footer.text
+    last = asyncio.run(botmod.library_page(bot, every, 1, len(every)))["embed"]
+    assert len(last.fields) == 2 and "bases 7-8 of 8" in last.footer.text
+
+    one = asyncio.run(botmod.base_page(bot, every, 2))["embed"]
+    names = [f.name for f in one.fields]
+    assert one.title.endswith("Base 2") and "Expires" in names and any("Walls" in n for n in names)
+    assert "Saved by" not in names
+    assert next(f.value for f in one.fields if "Town Hall" in f.name) == "Level **14**"
+
+
+
+def test_contact_sheet_numbers_the_pictures():
+    from PIL import Image
+    import io
+
+    from basebot.render import contact_sheet, render_png_bytes
+
+    sheet = Image.open(io.BytesIO(contact_sheet([render_png_bytes(base())] * 5 + [b"broken"])))
+    assert sheet.size == (3 * 400 + 4 * 8, 2 * 300 + 3 * 8)  # 3 across, 2 down
+
+
+def test_admins_add_and_remove_bases(monkeypatch):
+    import io
+
+    from PIL import Image
+
+    from basebot import bot as botmod
+
+    png = io.BytesIO()
+    Image.new("RGB", (40, 30), "green").save(png, format="PNG")
+
+    class Upload:
+        filename, size = "base.png", 100
+
+        async def read(self):
+            return png.getvalue()
+
+    class Replies:
+        def __init__(self):
+            self.sent = []
+
+        async def send_message(self, text=None, **kw):
+            self.sent.append(text)
+
+        async def defer(self, **kw):
+            pass
+
+        async def send(self, text=None, **kw):
+            self.sent.append(text)
+
+    class Scanner:
+        corner_model = None
+        layout = base()
+
+        def scan(self, path, title):
+            return SimpleNamespace(layout=self.layout, notes=[])
+
+    lib = LayoutLibrary(None)
+    scanner = Scanner()
+    bot = SimpleNamespace(library=lib, scanner=scanner, is_admin=lambda u: u.id == 1)
+
+    def run(fn, uid, *args):
+        r = Replies()
+        asyncio.run(fn(bot, SimpleNamespace(user=SimpleNamespace(id=uid), response=r, followup=r), *args))
+        return r.sent[-1]
+
+    good = "https://link.clashofclans.com/en?action=OpenLayout&id=TH16%3AWB%3AAAAATQAAAAIbbEbr"
+    assert "Only bot admins" in run(botmod.add_base, 2, good, Upload(), "mine")
+    assert "isn't a Clash of Clans layout link" in run(botmod.add_base, 1, "https://evil.example/x", Upload(), "x")
+    assert "isn't a Clash of Clans" in run(botmod.add_base, 1, "https://link.clashofclans.com/en?action=Other&id=1",
+                                           Upload(), "x")
+    assert "Added **Ring base**" in run(botmod.add_base, 1, good, Upload(), "Ring base")
+    added = lib.all()[0]
+    assert added.link == good and added.saved_by == 1 and lib.screenshot(added.id).startswith(b"\x89PNG")
+    assert lib.find(base()).id == added.id  # a later scan of this base shows the link
+
+    scanner.layout = botmod.Layout()  # can't read the screenshot: kept, with a warning
+    assert "couldn't read the base" in run(botmod.add_base, 1, good, Upload(), "Unread")
+    assert len(lib) == 2
+
+    nameless = run(botmod.add_base, 1, good.replace("AAAAT", "BBBBT"), Upload(), "")  # no name: a placeholder
+    assert "Added **TH16 base · " in nameless
+    assert botmod.placeholder_base_name("https://link.clashofclans.com/en?action=OpenLayout&id=x", base(),
+                                        now=0) == "Base · 1 Jan 1970"
+
+    assert "Only bot admins" in run(botmod.remove_base, 2, added.id)
+    assert "Removed **Ring base**" in run(botmod.remove_base, 1, added.id)
+    assert "no base #" in run(botmod.remove_base, 1, added.id) and len(lib) == 2

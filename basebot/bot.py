@@ -13,6 +13,11 @@ Slash commands:
                          whoever ran the scan and WHITELIST_ADMINS
   /build layout [title]  builds a layout.json (e.g. one corrected by hand); the build's
                          progress message has a "Cancel build" button
+  /replay [link] [number] [battle_log] [ranked] [title] [account]
+                         opens a replay link (the game's Share link), or a replay from a game
+                         account's battle log, in the game on its emulator,
+                         pauses it at the start and scans the base like /scan (basebot/replay.py);
+                         WHITELIST_ADMINS only
   /resume [account]      carries on with the last build if it stopped part way or left pieces
   /share [account]       posts the share link of layout slot 3 (game on the Layout Editor; the
                          share-catcher helper app in android/sharecatcher receives it)
@@ -24,8 +29,13 @@ Slash commands:
   /whitelist add|remove|list
                          (WHITELIST_ADMINS only) lets servers, members or roles build, on one
                          account or any; kept in data/whitelist.json (basebot/whitelist.py)
-  /bases                 (WHITELIST_ADMINS only) every saved base, a page each: the in-game
-                         screenshot from its build (or its blueprint) and its share link
+  /bases                 (WHITELIST_ADMINS only) the saved bases: numbers, six a page as a picture
+                         grid, and any one full size with its screenshot (or blueprint) and link
+  /addbase, /removebase  (WHITELIST_ADMINS only) add layout links to the library (up to 20 at once;
+                         the bot opens each in the game on a free account and screenshots it,
+                         basebot/layout_link.py, or takes your own screenshot for one link). The
+                         screenshot is scanned, so later scans of that base show the link. Or take
+                         one out by its #
   /buy, /season, /refund  the Stripe shop (basebot/buy.py), when STRIPE_KEY is set
   /tokens give|take|set|remove|list|balance
                          (WHITELIST_ADMINS, except balance) gives members tokens: one token is one
@@ -49,11 +59,14 @@ Run:  python -m basebot.bot
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import io
 import json
 import logging
 import tempfile
 import time
+from collections import Counter
+from dataclasses import dataclass
 from pathlib import Path
 
 import discord
@@ -61,20 +74,49 @@ from discord import app_commands
 
 from . import looks
 from .autobuild import BuildCancelled
+from .catalogue import get_type
 from .build_queue import BUSY_SECONDS, BuildQueue, Waiting, job_seconds, plan
 from .config import load_config
 from .frames import IMAGE_EXTS, VIDEO_EXTS
 from .grid import GridNotFound
 from .pipeline import Scanner, ScanResult
 from .layout import Layout
-from .library import LayoutLibrary, Saved
+from .library import KEEP_SECONDS, LayoutLibrary, Saved
 from .remote_build import BuildNotReady, BuildPool, BuildService, Resume
-from .render import render_png_bytes
+from .render import contact_sheet, render_png_bytes
 from .tokens import Ticket, Tokens
 from .updates import OFF, UpdateChannels, pick_channel
 from .whitelist import Grant, Whitelist
 
 log = logging.getLogger("basebot")
+
+
+@dataclass
+class Payment:
+    """The token a new build was paid with: taken for it (``charged``), or the one its scan took
+    (``ticket``). Given back if the build doesn't start, or fails before placing anything."""
+    user: int
+    ticket: Ticket | None = None
+    charged: bool = False
+    settled: bool = False
+
+    def give_back(self, bot, why: str) -> bool:
+        """Back to the member's balance (once); the scan it came from isn't paid for any more."""
+        if self.settled:
+            return False
+        self.settled = True
+        bot.tokens.refund(self.user, why)
+        t = self.ticket
+        if t is not None and t.user == self.user:
+            t.user, t.built = None, False
+            if getattr(bot, "open_tickets", {}).get(self.user) is t:
+                del bot.open_tickets[self.user]
+        return True
+
+
+# The payment for the build being started, seen by its run_build task (tasks copy the context).
+BUILD_PAYMENT: contextvars.ContextVar[Payment | None] = contextvars.ContextVar("BUILD_PAYMENT", default=None)
+GAVE_BACK = "Your token was given back."
 MAX_UPLOAD = 50 * 1024 * 1024
 SHOP_COMMANDS = ("buy", "help", "info", "tokens", "season")  # these also work in the buy channel
 GLOBAL_COMMANDS = ("status",)  # these work in every channel, for everyone
@@ -103,16 +145,20 @@ class BaseBot(discord.Client):
                  allowed_channel_ids: frozenset[int] = frozenset(), updates: UpdateChannels | None = None,
                  library: LayoutLibrary | None = None, tokens: Tokens | None = None):
         super().__init__(intents=discord.Intents.default())
-        self.library = library or LayoutLibrary(None)  # built and saved layouts with their links
+        # `is not None`, not `or`: an empty library has len 0, so `or` would swap the on-disk one for a
+        # memory-only one and nothing saved would survive a restart.
+        self.library = library if library is not None else LayoutLibrary(None)  # built and saved layouts
         self.allowed_channel_ids = allowed_channel_ids
-        self.updates = updates or UpdateChannels(None)  # where each server wants update posts
+        self.updates = updates if updates is not None else UpdateChannels(None)  # where each server wants update posts
         self.tree = ChannelLimitedTree(self)
         self.scanner = scanner
         self.dev_guild_id = dev_guild_id
         if isinstance(builder, BuildService):
             builder = BuildPool([builder])
-        self.whitelist = whitelist or Whitelist(None)
-        self.tokens = tokens or Tokens(None)  # scan + build goes left, for members who pay
+        self.whitelist = whitelist if whitelist is not None else Whitelist(None)
+        self.tokens = tokens if tokens is not None else Tokens(None)  # scan + build goes left, for members who pay
+        # member -> their newest paid scan's ticket: while it hasn't built, their next /scan reuses its token
+        self.open_tickets: dict[int, Ticket] = {}
         self.started_by: dict[BuildService, int] = {}  # account -> who started its newest build
         self.queue = BuildQueue()  # builds waiting for an account
         self.jobs: dict[BuildService, tuple[int, float]] = {}  # account -> (pieces, when) of its build
@@ -365,7 +411,8 @@ async def pay_for_scan(bot: BaseBot, interaction: discord.Interaction,
                        ticket: Ticket | None = None) -> tuple[Ticket, bool] | None:
     """Before a /scan or Rescan: (the ticket it goes on, whether a token was just taken), or
     None after replying that they're out of tokens. A rescan of a paid scan whose build hasn't
-    started is free; members who don't pay (see ``pays``) never spend any."""
+    started is free, and so is a new scan while the member's last paid scan never built: its
+    unused token moves to the new one. Members who don't pay (see ``pays``) never spend any."""
     user = getattr(interaction, "user", None)
     if user is None:
         return ticket or Ticket(), False
@@ -373,10 +420,114 @@ async def pay_for_scan(bot: BaseBot, interaction: discord.Interaction,
         return ticket, False
     if not pays(bot, user):
         return Ticket(), False
+    open_tickets = getattr(bot, "open_tickets", None)
+    if open_tickets is None:
+        open_tickets = bot.open_tickets = {}
+    old = open_tickets.get(user.id)
+    if old is not None and old.user == user.id and not old.built:  # its token was never used on a build
+        old.user = None  # the token moves on: that scan's Build it needs a new one now
+        new = open_tickets[user.id] = Ticket(user.id, carried=True)
+        return new, False
     if not bot.tokens.spend(user.id, "scan"):
         await interaction.response.send_message(out_of_tokens(bot), ephemeral=True)
         return None
-    return Ticket(user.id), True
+    new = open_tickets[user.id] = Ticket(user.id)
+    return new, True
+
+
+def refund_scan(bot: BaseBot, ticket: Ticket) -> None:
+    """Give back the token just taken for a scan that read nothing."""
+    bot.tokens.refund(ticket.user, "scan failed")
+    if getattr(bot, "open_tickets", {}).get(ticket.user) is ticket:
+        del bot.open_tickets[ticket.user]
+    ticket.user = None  # refunded: its rescans and build aren't paid for any more
+
+
+class CapturedImage:
+    """A screenshot the bot took itself (from a replay), standing in for an upload: scanning,
+    Rescan and the scan's buttons only use ``filename``, ``size`` and ``read()``."""
+
+    def __init__(self, data: bytes, filename: str):
+        self.data, self.filename, self.size = data, filename, len(data)
+
+    async def read(self) -> bytes:
+        return self.data
+
+
+REPLAY_LOGS = {"attack": "attack log", "defense": "defense log"}
+
+
+async def replay_scan(bot: BaseBot, interaction: discord.Interaction, number: int = 1, which: str = "attack",
+                      ranked: bool = False, title: str = "", account: str = "", link: str = "") -> bool:
+    """/replay: open a replay on a game account's emulator, from that account's battle log or
+    from a replay ``link`` (the game's Share link, opened in the game), screenshot the base
+    paused at the replay's start, and reply as /scan does (blueprint, Build it, Rescan).
+    Bot admins (WHITELIST_ADMINS) only: it drives the game's battle log and opens links on the
+    accounts, so it isn't for everyone who may build."""
+    from .replay import replay_link
+
+    if not bot.is_admin(interaction.user):
+        await interaction.response.send_message("Only bot admins can use /replay.", ephemeral=True)
+        return False
+    if link:
+        link = replay_link(link)
+        if link is None:
+            await interaction.response.send_message(
+                "That isn't a replay link. In the game: battle log, the share icon next to **Replay**, then "
+                "**Share link**. It looks like `https://link.clashofclans.com/en?action=OpenReplay&id=...`.",
+                ephemeral=True)
+            return False
+    if bot.builder is None:
+        await interaction.response.send_message("Reading replays needs the bot's emulator, which isn't set up.",
+                                                ephemeral=True)
+        return False
+    allowed = list(pool(bot).services)  # admins may use every account
+    svc = await pick_account(bot, interaction, account)
+    if svc is False:
+        return False
+    if svc is not None and svc not in allowed:
+        await interaction.response.send_message(not_yours(svc), ephemeral=True)
+        return False
+    if svc is None:
+        svc = next((s for s in allowed if s.reserve()), None)
+        if svc is None:
+            await interaction.response.send_message(f"{busy_message(bot, None, allowed)} Try again when it's done.",
+                                                    ephemeral=True)
+            return False
+    elif not svc.reserve():
+        await interaction.response.send_message(f"{busy_message(bot, svc)} Try again when it's done.", ephemeral=True)
+        return False
+    try:
+        paid = await pay_for_scan(bot, interaction)
+        if paid is None:
+            return False
+        await interaction.response.defer(thinking=True)
+        try:
+            frame = await asyncio.to_thread(svc.capture_replay, number, which, "ranked" if ranked else "battle",
+                                            link or None)
+        except (BuildNotReady, RuntimeError) as e:
+            ticket, charged = paid
+            if charged:
+                refund_scan(bot, ticket)
+            await interaction.followup.send(embed=looks.error_embed(
+                "Couldn't open the replay",
+                f"{e}{on_account(svc, bot)}" + ("\n\nYour token was given back." if charged else "")))
+            return False
+    finally:
+        free_account(bot, svc)
+    import cv2
+
+    ok, png = cv2.imencode(".png", frame)
+    if link:
+        name, said, default = "replay_link.png", f"The linked replay{on_account(svc, bot)}", "Linked replay"
+    else:
+        where = f"{'ranked ' if ranked else ''}{REPLAY_LOGS[which]}"
+        name = f"replay{number}_{which}{'_ranked' if ranked else ''}.png"
+        said, default = f"Replay {number} from the {where}{on_account(svc, bot)}", f"Replay {number} ({where})"
+    await interaction.followup.send(f"{said}, paused at its start:",
+                                    file=discord.File(io.BytesIO(png.tobytes()), filename=name))
+    await send_scan(bot, interaction, [CapturedImage(png.tobytes(), name)], title or default, None, *paid)
+    return True
 
 
 async def send_scan(bot: BaseBot, interaction: discord.Interaction, images, title: str,
@@ -390,6 +541,16 @@ async def send_scan(bot: BaseBot, interaction: discord.Interaction, images, titl
     try:
         ok = await _send_scan(bot, interaction, images, title, owner, ticket or Ticket())
     finally:
+        if ticket is not None and ticket.carried and not charged:
+            ticket.carried = False  # say it once, not on every rescan
+            if ok:
+                try:
+                    await interaction.followup.send(
+                        "\N{ADMISSION TICKETS} No new token used: the unused token from your last scan covers "
+                        "this one (and **Build it** on it). Your last scan's **Build it** now needs a new token.",
+                        ephemeral=True)
+                except discord.HTTPException:
+                    pass
         if charged and ticket is not None:
             if ok:
                 left = bot.tokens.balance(ticket.user)
@@ -400,7 +561,7 @@ async def send_scan(bot: BaseBot, interaction: discord.Interaction, images, titl
                 except discord.HTTPException:
                     pass
             else:
-                bot.tokens.refund(ticket.user, "scan failed")
+                refund_scan(bot, ticket)
                 try:
                     await interaction.followup.send("Your token was given back.", ephemeral=True)
                 except discord.HTTPException:
@@ -572,6 +733,7 @@ async def start_build(bot: BaseBot, interaction: discord.Interaction, layout: La
     start. Carrying on with ``resume`` is free."""
     user = interaction.user
     charged = False
+    payment = None
     if pay and resume is None and pays(bot, user) and pool(bot) is not None and usable(bot, user):
         covered = ticket is not None and ticket.user == user.id and not ticket.built
         if not covered:
@@ -579,12 +741,18 @@ async def start_build(bot: BaseBot, interaction: discord.Interaction, layout: La
                 await interaction.response.send_message(out_of_tokens(bot), ephemeral=True)
                 return False
             charged = True
+        payment = Payment(user.id, ticket if covered else None, charged)
     ok = False
+    mark = BUILD_PAYMENT.set(payment)  # the build's task (created in _start_build) takes it along
     try:
         ok = await _start_build(bot, interaction, layout, title, resume, service)
     finally:
-        if charged and not ok:
-            bot.tokens.refund(user.id, "build didn't start")
+        BUILD_PAYMENT.reset(mark)
+        if payment is not None and not ok and payment.give_back(bot, "build didn't start"):
+            try:
+                await interaction.followup.send(GAVE_BACK, ephemeral=True)
+            except discord.HTTPException:
+                pass
     if ok and ticket is not None and resume is None:
         ticket.built = True
         if ticket.user is None and charged:
@@ -907,6 +1075,7 @@ async def _run_build(bot: BaseBot, svc: BuildService, status: discord.Message, l
                      prepared, user: discord.abc.User, resume: Resume | None = None,
                      cancel: "CancelView | None" = None) -> None:
     name = discord.utils.escape_markdown(title)
+    payment = BUILD_PAYMENT.get()  # None for /resume and for members who don't pay
     account = account_name(svc, bot)
     again = f"/resume {svc.name}" if pool(bot).multi and svc.name else "/resume"
     gif = build_gif(bot)[0]  # already attached to the status message, if it's a file
@@ -934,12 +1103,14 @@ async def _run_build(bot: BaseBot, svc: BuildService, status: discord.Message, l
             f"clears it.\n`{again}` carries on from where it stopped.")))
         return
     except RuntimeError as e:
-        await status.edit(**DONE, embed=looks.stopped_embed(name, f"Didn't start: {e}", cancelled=False))
+        back = _give_back_if_nothing_placed(bot, svc, payment)
+        await status.edit(**DONE, embed=looks.stopped_embed(name, f"Didn't start: {e}{back}", cancelled=False))
         return
     except Exception as e:  # noqa: BLE001 - report anything to the channel
         log.exception("build failed")
+        back = _give_back_if_nothing_placed(bot, svc, payment)
         await status.edit(**DONE, embed=looks.stopped_embed(name, (
-            f"{e}\n\nSort that out in the game, then use `{again}` to carry on from where it got to."),
+            f"{e}\n\nSort that out in the game, then use `{again}` to carry on from where it got to.{back}"),
             cancelled=False))
         return
     finally:
@@ -952,6 +1123,14 @@ async def _run_build(bot: BaseBot, svc: BuildService, status: discord.Message, l
              discord.File(io.BytesIO(outcome.summary.encode()), filename="summary.txt")]
     await status.channel.send(user.mention, embed=looks.result_embed(name, outcome, account), files=files,
                               view=SaveShareView(bot, svc, layout, title, outcome.final_png))
+
+
+def _give_back_if_nothing_placed(bot: BaseBot, svc: BuildService, payment: Payment | None) -> str:
+    """A build that failed before placing anything doesn't keep its token: " <note>" if given back."""
+    p = svc.current
+    if payment is None or (p is not None and p.done):
+        return ""
+    return f"\n\n\N{ADMISSION TICKETS} {GAVE_BACK}" if payment.give_back(bot, "build failed") else ""
 
 
 class SaveShareView(discord.ui.View):
@@ -1114,6 +1293,15 @@ def help_embed(bot: BaseBot, user: discord.abc.User) -> discord.Embed:
         "**Cancel build** on the progress message stops it after the current piece (nothing is saved).\n"
         "`/build` does the same from a `layout.json` (e.g. one you corrected by hand)."
     ))
+    if bot.is_admin(user):
+        e.add_field(name="/replay `[link]` `[number]` `[battle_log]` `[ranked]` (admins)", inline=False, value=(
+            "Paste a **replay link** (in the game: battle log, the share icon next to Replay, **Share link**) and the "
+            "bot opens it in the game and reads the base. Without a link it reads a replay from the bot account's "
+            "battle log instead. Either way the bot opens the replay, "
+            "pauses it before any troops land, screenshots the base and replies like `/scan` (with **Build it**). "
+            "The **attack log** has the bases the account attacked; the **defense log** its own base. `number` 1 is "
+            "the newest replay still kept (old battles lose their replay)."
+        ))
     e.add_field(name="Save & share (button under a finished build) · /share", inline=False, value=(
         "**Save & share** saves slot 3 and posts its share link (the game only allows this once nothing "
         "is left in the tray). `/share` posts slot 3's link without saving; it opens the Layout Editor "
@@ -1146,7 +1334,7 @@ def help_embed(bot: BaseBot, user: discord.abc.User) -> discord.Embed:
         e.add_field(name="Tokens · /tokens balance", inline=False, value=(
             f"You have **{n}** token{'s' if n != 1 else ''}. One token is one `/scan` plus one **Build it** of "
             "that scan (also for a base that was already built: the scan shows its link). Rescans are free until "
-            "it builds; `/build` from a layout.json costs a token; `/resume` and **Save & share** are free. A "
+            "it builds, and if you never build it your next `/scan` reuses that token; `/build` from a layout.json costs a token; `/resume` and **Save & share** are free. A "
             "scan that can't read the base, or a build that can't start, gives the token back. "
             + (f"Buy more with `/buy` in <#{bot.shop.buy_channel_id}>." if bot.shop is not None
                else "Ask an admin for more.")))
@@ -1210,6 +1398,24 @@ def _register_commands(bot: BaseBot) -> None:
     @app_commands.autocomplete(account=account_names)
     async def resume(interaction: discord.Interaction, account: str = ""):
         await resume_build(bot, interaction, account.strip())
+
+    @bot.tree.command(name="replay", description="Scan a base from a replay link, or a replay in the bot account's "
+                                                 "battle log (bot admins only)")
+    @app_commands.describe(
+        link="A replay link from the game (battle log, share icon, Share link): the bot opens it in the game",
+        number="Which replay: 1 = the newest that still has a Replay button (up to 4)",
+        battle_log="Attack log: bases the account attacked. Defense log: the account's own base",
+        ranked="Use the Ranked Battle log instead of normal battles",
+        title="Optional title for the blueprint",
+        account="Which game account's battle log (default: the first free one)",
+    )
+    @app_commands.choices(battle_log=[app_commands.Choice(name="Attack log", value="attack"),
+                                      app_commands.Choice(name="Defense log", value="defense")])
+    @app_commands.autocomplete(account=account_names)
+    async def replay(interaction: discord.Interaction, link: str = "", number: app_commands.Range[int, 1, 4] = 1,
+                     battle_log: str = "attack", ranked: bool = False, title: str = "", account: str = ""):
+        await replay_scan(bot, interaction, number, battle_log, ranked, title.strip()[:80], account.strip(),
+                          link.strip())
 
     @bot.tree.command(name="share", description="Post the share link of the built layout (slot 3)")
     @app_commands.describe(account="Which game account (default: the one with the newest build)")
@@ -1433,79 +1639,389 @@ def balance_text(bot: BaseBot, user: discord.abc.User, asker: discord.abc.User) 
             f"{who} {has} no tokens."
     n = bot.tokens.balance(user.id)
     return (f"\N{ADMISSION TICKETS} {who} {has} **{n}** token{'s' if n != 1 else ''}. One token is one `/scan` and "
-            "one build of it (rescans are free until it builds). `/build` from a layout.json costs one too; "
+            "one build of it (rescans are free until it builds; an unbuilt scan's token carries over to your "
+            "next `/scan`). `/build` from a layout.json costs one too; "
             "`/resume` and Save & share are free.")
 
 
-async def base_page(bot: BaseBot, saved: list[Saved], i: int) -> dict:
-    """Message contents (embed, picture, link button) for saved base ``i`` of ``saved``."""
-    s = saved[i]
+BASES_PER_PAGE = 6  # bases on one page of /bases (a 3 x 2 picture grid)
+
+
+def town_hall_level(layout: Layout) -> int | None:
+    return next((b.level for b in layout.buildings if b.type == "town_hall" and b.level), None)
+
+
+def _expires(s: Saved) -> int:
+    return int(s.saved_at + KEEP_SECONDS)
+
+
+def _base_name(s: Saved) -> str:
+    return discord.utils.escape_markdown(s.title) or f"Base #{s.id}"
+
+
+def _base_line(s: Saved) -> str:
+    """One saved base in a few words, for the list pages."""
+    walls = sum(b.type == "wall" for b in s.layout.buildings)
+    th = town_hall_level(s.layout)
+    bits = [f"TH{th}"] if th else []
+    bits.append(f"{len(s.layout.buildings) - walls} buildings, {walls} walls")
+    link = f" · [Open in game]({s.link})" if s.link.startswith(("http://", "https://")) else ""
+    return (" · ".join(bits) + f"\nSaved <t:{int(s.saved_at)}:R> · expires <t:{_expires(s)}:d>{link}")
+
+
+def library_summary(saved: list[Saved], total: int, now: float | None = None) -> str:
+    """The numbers at the top of every /bases page."""
+    now = time.time() if now is None else now
+    week = sum(s.saved_at >= now - 7 * 86400 for s in saved)
+    soon = sum(_expires(s) <= now + 30 * 86400 for s in saved)
+    shown = f"**{len(saved)}** of **{total}** match" if len(saved) != total else f"**{total}** saved"
+    savers = len({s.saved_by for s in saved if s.saved_by})
+    lines = [f"{shown} · **{week}** this week · **{soon}** expire within 30 days · "
+             f"saved by **{savers}** member{'s' if savers != 1 else ''}"]
+    if saved:
+        lines.append(f"Newest <t:{int(max(s.saved_at for s in saved))}:R> · "
+                     f"bases are kept {KEEP_SECONDS // 86400} days after their last save")
+    return "\n".join(lines)
+
+
+async def _picture(bot: BaseBot, s: Saved) -> tuple[bytes, bool]:
+    """(PNG, is it the in-game screenshot) for saved base ``s``: the blueprint if no screenshot was kept."""
     shot = await asyncio.to_thread(bot.library.screenshot, s.id)
-    if shot is None:  # saved before screenshots were kept: show the blueprint instead
-        shot, name = await asyncio.to_thread(render_png_bytes, s.layout), "blueprint.png"
-    else:
-        name = "base.png"
-    title = discord.utils.escape_markdown(s.title) or f"Base #{s.id}"
-    e = discord.Embed(title=f"\N{CLASSICAL BUILDING} {title}", colour=looks.SCAN,
+    if shot is not None:
+        return shot, True
+    return await asyncio.to_thread(render_png_bytes, s.layout), False
+
+
+async def library_page(bot: BaseBot, saved: list[Saved], page: int, total: int) -> dict:
+    """Message contents for list page ``page`` of /bases: the summary, a numbered picture grid
+    and a line about each base on it."""
+    pages = max(1, -(-len(saved) // BASES_PER_PAGE))
+    chunk = saved[page * BASES_PER_PAGE:(page + 1) * BASES_PER_PAGE]
+    pictures = [(await _picture(bot, s))[0] for s in chunk]
+    sheet = await asyncio.to_thread(contact_sheet, pictures)
+    e = discord.Embed(title="\N{CLASSICAL BUILDING} Base library", colour=looks.SCAN,
+                      description=library_summary(saved, total))
+    first = page * BASES_PER_PAGE
+    for n, s in enumerate(chunk):
+        e.add_field(name=f"{n + 1}. {_base_name(s)} · #{s.id}"[:256], value=_base_line(s)[:1024], inline=False)
+    e.set_image(url="attachment://bases.png")
+    e.set_footer(text=f"Page {page + 1} of {pages} · bases {first + 1}-{first + len(chunk)} of {len(saved)} · "
+                      "pick one below to see it full size")
+    return {"embed": e, "attachments": [discord.File(io.BytesIO(sheet), filename="bases.png")]}
+
+
+async def base_page(bot: BaseBot, saved: list[Saved], i: int) -> dict:
+    """Message contents (embed, picture) for saved base ``i`` of ``saved``, full size."""
+    s = saved[i]
+    shot, real = await _picture(bot, s)
+    name = "base.png" if real else "blueprint.png"
+    e = discord.Embed(title=f"\N{CLASSICAL BUILDING} {_base_name(s)}", colour=looks.SCAN,
                       description=f"[Open the layout in Clash of Clans]({s.link})\n`{s.link}`")
-    e.add_field(name="Pieces", value=str(len(s.layout.buildings)))
+    th = town_hall_level(s.layout)
+    if th:
+        e.add_field(name="\N{CROWN} Town Hall", value=f"Level **{th}**")
+    counts = Counter(get_type(b.type).category for b in s.layout.buildings)
+    for label, cats in looks.GROUPS:
+        if label.endswith("Town Hall"):
+            continue
+        if n := sum(counts.get(c, 0) for c in cats):
+            e.add_field(name=label, value=f"**{n}**")
     e.add_field(name="Saved", value=f"<t:{int(s.saved_at)}:R>")
-    e.add_field(name="Saved by", value=f"<@{s.saved_by}>" if s.saved_by else "unknown")
+    e.add_field(name="Expires", value=f"<t:{_expires(s)}:D>")
     e.set_image(url=f"attachment://{name}")
-    e.set_footer(text=f"Base {i + 1} of {len(saved)}" + ("" if name == "base.png" else " · no screenshot kept, "
-                                                                                         "showing the blueprint"))
+    e.set_footer(text=f"Base {i + 1} of {len(saved)} · #{s.id}" + ("" if real else " · no screenshot kept, "
+                                                                                    "showing the blueprint"))
     return {"embed": e, "attachments": [discord.File(io.BytesIO(shot), filename=name)]}
 
 
 class BasesView(discord.ui.View):
-    """Pages through the saved bases for /bases: one base (picture + link) a page."""
+    """/bases: list pages (summary, picture grid, a line a base) and, picked from the menu, one
+    base full size with its link; Previous / Next turn pages or bases."""
 
-    def __init__(self, bot: BaseBot, saved: list[Saved], owner: int):
+    def __init__(self, bot: BaseBot, saved: list[Saved], owner: int, total: int | None = None):
         super().__init__(timeout=15 * 60)
-        self.bot, self.saved, self.owner, self.i = bot, saved, owner, 0
-        self.open = discord.ui.Button(label="Open in Clash of Clans", emoji="\N{CROSSED SWORDS}", row=1,
-                                      url="https://link.clashofclans.com")
-        self.add_item(self.open)
+        self.bot, self.saved, self.owner = bot, saved, owner
+        self.total = len(saved) if total is None else total
+        self.page, self.i = 0, None  # i: the base shown full size, None on the list
         self.refresh()
 
+    @property
+    def pages(self) -> int:
+        return max(1, -(-len(self.saved) // BASES_PER_PAGE))
+
     def refresh(self) -> None:
-        self.prev.disabled = self.i == 0
-        self.next.disabled = self.i >= len(self.saved) - 1
-        link = self.saved[self.i].link
-        self.open.url = link if link.startswith(("http://", "https://")) else "https://link.clashofclans.com"
+        self.clear_items()
+        prev = discord.ui.Button(label="Previous", emoji="\N{BLACK LEFT-POINTING TRIANGLE}",
+                                 style=discord.ButtonStyle.secondary, row=0)
+        nxt = discord.ui.Button(label="Next", emoji="\N{BLACK RIGHT-POINTING TRIANGLE}",
+                                style=discord.ButtonStyle.secondary, row=0)
+        if self.i is None:
+            prev.disabled, nxt.disabled = self.page == 0, self.page >= self.pages - 1
+        else:
+            prev.disabled, nxt.disabled = self.i == 0, self.i >= len(self.saved) - 1
+        prev.callback = lambda it: self.turn(it, -1)
+        nxt.callback = lambda it: self.turn(it, 1)
+        self.add_item(prev)
+        self.add_item(nxt)
+        if self.i is not None:
+            back = discord.ui.Button(label="Back to list", emoji="\N{SPIRAL NOTE PAD}",
+                                     style=discord.ButtonStyle.primary, row=0)
+            back.callback = self.to_list
+            self.add_item(back)
+            link = self.saved[self.i].link
+            if link.startswith(("http://", "https://")):
+                self.add_item(discord.ui.Button(label="Open in Clash of Clans", emoji="\N{CROSSED SWORDS}",
+                                                url=link, row=0))
+        first = self.page * BASES_PER_PAGE
+        chunk = self.saved[first:first + BASES_PER_PAGE]
+        pick = discord.ui.Select(placeholder="See a base full size", row=1, options=[
+            discord.SelectOption(label=f"{n + 1}. {s.title or f'Base #{s.id}'}"[:100], value=str(first + n),
+                                 default=first + n == self.i,
+                                 description=f"{len(s.layout.buildings)} pieces"
+                                             + (f" · TH{th}" if (th := town_hall_level(s.layout)) else ""))
+            for n, s in enumerate(chunk)])
+        pick.callback = lambda it: self.show(it, int(pick.values[0]))
+        self.add_item(pick)
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         return interaction.user.id == self.owner and self.bot.is_admin(interaction.user)
 
-    async def turn(self, interaction: discord.Interaction, step: int) -> None:
-        self.i = max(0, min(len(self.saved) - 1, self.i + step))
+    async def _redraw(self, interaction: discord.Interaction) -> None:
         self.refresh()
-        await interaction.response.edit_message(**await base_page(self.bot, self.saved, self.i), view=self)
+        await interaction.response.defer()
+        content = (await library_page(self.bot, self.saved, self.page, self.total) if self.i is None
+                   else await base_page(self.bot, self.saved, self.i))
+        await interaction.edit_original_response(**content, view=self)
 
-    @discord.ui.button(label="Previous", emoji="\N{BLACK LEFT-POINTING TRIANGLE}", style=discord.ButtonStyle.secondary)
-    async def prev(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await self.turn(interaction, -1)
+    async def turn(self, interaction: discord.Interaction, step: int) -> None:
+        if self.i is None:
+            self.page = max(0, min(self.pages - 1, self.page + step))
+        else:
+            self.i = max(0, min(len(self.saved) - 1, self.i + step))
+            self.page = self.i // BASES_PER_PAGE  # the list opens where this base is
+        await self._redraw(interaction)
 
-    @discord.ui.button(label="Next", emoji="\N{BLACK RIGHT-POINTING TRIANGLE}", style=discord.ButtonStyle.secondary)
-    async def next(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await self.turn(interaction, 1)
+    async def show(self, interaction: discord.Interaction, i: int) -> None:
+        self.i = i
+        await self._redraw(interaction)
+
+    async def to_list(self, interaction: discord.Interaction) -> None:
+        self.i = None
+        await self._redraw(interaction)
+
+
+def placeholder_base_name(link: str, layout: Layout, now: float | None = None) -> str:
+    """A name for a base added without one: its Town Hall level (from the link, else the scan)
+    and the day it was added, e.g. "TH16 base · 14 Dec 2026"."""
+    import re
+    from urllib.parse import unquote
+
+    m = re.search(r"[?&]id=TH(\d+)", unquote(link))
+    th = int(m.group(1)) if m else town_hall_level(layout)
+    day = time.strftime("%d %b %Y", time.gmtime(time.time() if now is None else now)).lstrip("0")
+    return f"{f'TH{th} base' if th else 'Base'} · {day}"
+
+
+def _as_png(data: bytes) -> bytes:
+    """``data`` (any image Pillow reads) as PNG; ValueError if it isn't a picture."""
+    from PIL import Image, UnidentifiedImageError
+
+    try:
+        img = Image.open(io.BytesIO(data))
+        img.load()
+    except (UnidentifiedImageError, OSError) as e:
+        raise ValueError("That file isn't a picture Discord can show.") from e
+    buf = io.BytesIO()
+    img.convert("RGB").save(buf, format="PNG", optimize=True)
+    return buf.getvalue()
+
+
+MAX_LINKS = 20  # layout links /addbase takes at once (about 30 s each on the emulator)
+
+
+async def _keep_base(bot: BaseBot, link: str, png: bytes, name: str, user_id: int) -> tuple[Saved, Saved | None, Layout]:
+    """Scan ``png`` and keep it in the library with ``link``: (the saved base, the same base it
+    replaced if any, what the scan read; empty if it couldn't read it)."""
+    layout = Layout()
+    try:
+        layout = (await scan_attachment(bot.scanner, CapturedImage(png, "base.png"), name)).layout
+    except Exception as e:  # noqa: BLE001 - kept anyway, it just won't match later scans
+        log.info("couldn't read the base added to the library: %s", e)
+    name = name or placeholder_base_name(link, layout)
+    old = await asyncio.to_thread(bot.library.find, layout) if layout.buildings else None
+    saved = await asyncio.to_thread(bot.library.save, layout, link, name, user_id, screenshot=png)
+    return saved, old, layout
+
+
+def _kept_line(saved: Saved, old: Saved | None, layout: Layout) -> str:
+    line = f"**{_base_name(saved)}** (#{saved.id})"
+    if not layout.buildings:
+        return line + ": \N{WARNING SIGN} couldn't read the base, so later scans of it won't show the link"
+    line += f": read {len(layout.buildings)} pieces"
+    return line + (f", replaced **{_base_name(old)}** (the same base)" if old else "")
+
+
+async def add_base(bot: BaseBot, interaction: discord.Interaction, links: str,
+                   screenshot: discord.Attachment | None = None, name: str = "", account: str = "") -> None:
+    """/addbase: keep layout links in the library with a screenshot of each base. With
+    ``screenshot`` (one link only) that's the picture; without one the bot opens each link in
+    the game on a free account and takes its own (basebot/layout_link.py). Each screenshot is
+    scanned too, so a later /scan of the same base shows the link, as for a base the bot built."""
+    from .layout_link import layout_links
+
+    if not bot.is_admin(interaction.user):
+        await interaction.response.send_message("Only bot admins can add bases to the library.", ephemeral=True)
+        return
+    found = layout_links(links)
+    if not found:
+        await interaction.response.send_message(
+            "That isn't a Clash of Clans layout link. Copy it in the game (Layout Editor, **Share**): it looks "
+            "like `https://link.clashofclans.com/en?action=OpenLayout&id=TH16%3AWB%3A...`. Paste several "
+            "separated by spaces to add them all.", ephemeral=True)
+        return
+    if len(found) > MAX_LINKS:
+        await interaction.response.send_message(f"That's {len(found)} links: add at most {MAX_LINKS} at a time.",
+                                                ephemeral=True)
+        return
+    if screenshot is not None:
+        if len(found) > 1:
+            await interaction.response.send_message(
+                "A screenshot only goes with one link. Leave it out to have the bot screenshot every link "
+                "itself.", ephemeral=True)
+            return
+        if Path(screenshot.filename).suffix.lower() not in IMAGE_EXTS or screenshot.size > MAX_UPLOAD:
+            await interaction.response.send_message("Attach a screenshot of the base (a picture, at most 50 MB).",
+                                                    ephemeral=True)
+            return
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        try:
+            png = await asyncio.to_thread(_as_png, await screenshot.read())
+        except ValueError as e:
+            await interaction.followup.send(str(e), ephemeral=True)
+            return
+        saved, old, layout = await _keep_base(bot, found[0], png, name, interaction.user.id)
+        page = await base_page(bot, [saved], 0)
+        await interaction.followup.send(f"\N{WHITE HEAVY CHECK MARK} Added {_kept_line(saved, old, layout)}.",
+                                        embed=page["embed"], files=page["attachments"], ephemeral=True)
+        return
+    await add_linked_bases(bot, interaction, found, name, account)
+
+
+async def add_linked_bases(bot: BaseBot, interaction: discord.Interaction, links: list[str], name: str = "",
+                           account: str = "") -> None:
+    """``add_base`` without a screenshot: one free account opens each link in turn, screenshots
+    the base and puts the game back on the village; the account is held until they're all done."""
+    if bot.builder is None:
+        await interaction.response.send_message(
+            "Screenshotting links needs the bot's emulator, which isn't set up. Attach a screenshot instead.",
+            ephemeral=True)
+        return
+    svc = await pick_account(bot, interaction, account)
+    if svc is False:
+        return
+    if svc is None:
+        svc = next((s for s in pool(bot).services if s.reserve()), None)
+        if svc is None:
+            await interaction.response.send_message(
+                f"{busy_message(bot, None, list(pool(bot).services))} Try again when it's done.", ephemeral=True)
+            return
+    elif not svc.reserve():
+        await interaction.response.send_message(f"{busy_message(bot, svc)} Try again when it's done.", ephemeral=True)
+        return
+    import cv2
+
+    lines: list[str] = []
+    last: Saved | None = None
+    added = 0
+    try:
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        where = on_account(svc, bot)
+        status = await interaction.followup.send(
+            f"\N{CAMERA} Opening {len(links)} layout link{'s' if len(links) != 1 else ''} in the game{where}, "
+            f"about {len(links) * 30 // 60 + 1} min. Leave that emulator alone until it's done.",
+            ephemeral=True, wait=True)
+        for i, link in enumerate(links, 1):
+            label = f"{i}. " if len(links) > 1 else ""
+            have = await asyncio.to_thread(bot.library.by_link, link)
+            if have is not None:
+                lines.append(f"{label}already in the library: **{_base_name(have)}** (#{have.id})")
+            else:
+                try:
+                    frame = await asyncio.to_thread(svc.capture_layout, link)
+                except (BuildNotReady, RuntimeError) as e:
+                    lines.append(f"{label}\N{CROSS MARK} couldn't open it: {e}")
+                    if "emulator" in str(e) or "village" in str(e):  # the account itself is stuck: stop
+                        lines += [f"{n}. not tried" for n in range(i + 1, len(links) + 1)]
+                        break
+                else:
+                    ok, png = cv2.imencode(".png", frame)
+                    each = f"{name} {i}" if name and len(links) > 1 else name
+                    last, old, layout = await _keep_base(bot, link, png.tobytes(), each, interaction.user.id)
+                    added += 1
+                    lines.append(f"{label}\N{WHITE HEAVY CHECK MARK} {_kept_line(last, old, layout)}")
+            if i < len(links):
+                try:
+                    await status.edit(content=f"\N{CAMERA} {i} of {len(links)} done{where}\n" + "\n".join(lines))
+                except discord.HTTPException:
+                    pass
+    finally:
+        free_account(bot, svc)
+    text = (f"Added **{added}** of {len(links)} base{'s' if len(links) != 1 else ''} to the library"
+            f"{on_account(svc, bot)}:\n" + "\n".join(lines))
+    kw = {}
+    if len(links) == 1 and last is not None:
+        page = await base_page(bot, [last], 0)
+        kw = {"embed": page["embed"], "files": page["attachments"]}
+    await interaction.followup.send(looks._clip(text, 2000), ephemeral=True, **kw)
+
+
+async def remove_base(bot: BaseBot, interaction: discord.Interaction, number: int) -> None:
+    """/removebase: take base #``number`` (as /bases shows it) out of the library."""
+    if not bot.is_admin(interaction.user):
+        await interaction.response.send_message("Only bot admins can remove bases.", ephemeral=True)
+        return
+    s = await asyncio.to_thread(bot.library.get, number)
+    if s is None or not await asyncio.to_thread(bot.library.remove, number):
+        await interaction.response.send_message(f"There's no base #{number} in the library.", ephemeral=True)
+        return
+    await interaction.response.send_message(f"\N{WASTEBASKET} Removed **{_base_name(s)}** (#{number}) from the "
+                                            "library.", ephemeral=True)
 
 
 def _register_bases(bot: BaseBot) -> None:
-    @bot.tree.command(name="bases", description="Every saved base, with its picture and link (bot admins only)")
+    @bot.tree.command(name="addbase", description="Add bases to the library from layout links; the bot screenshots "
+                                                  "them itself (bot admins only)")
+    @app_commands.describe(links="One or more layout links from the game (Layout Editor, Share), separated by "
+                                 f"spaces: up to {MAX_LINKS}",
+                           screenshot="Optional, one link only: your own zoomed-out screenshot of the whole base "
+                                      "(default: the bot opens the link in the game and takes one)",
+                           name="Optional name, e.g. the player or the base style (default: its Town Hall "
+                                "level and today's date; numbered when there are several links)",
+                           account="Optional: which game account opens the links (default: the first free one)")
+    async def addbase(interaction: discord.Interaction, links: str, screenshot: discord.Attachment | None = None,
+                      name: app_commands.Range[str, 0, 80] = "", account: str = ""):
+        await add_base(bot, interaction, links, screenshot, name.strip(), account.strip())
+
+    @bot.tree.command(name="removebase", description="Take a base out of the library (bot admins only)")
+    @app_commands.describe(number="The base's number: the # at the bottom of its page in /bases")
+    async def removebase(interaction: discord.Interaction, number: app_commands.Range[int, 1]):
+        await remove_base(bot, interaction, number)
+
+    @bot.tree.command(name="bases", description="The saved bases: numbers, pictures and links (bot admins only)")
     async def bases(interaction: discord.Interaction):
         if not bot.is_admin(interaction.user):
             await interaction.response.send_message("Only bot admins can see the saved bases.", ephemeral=True)
             return
-        saved = await asyncio.to_thread(bot.library.all)
-        if not saved:
+        every = await asyncio.to_thread(bot.library.all)
+        if not every:
             await interaction.response.send_message("No bases saved yet. They're kept when someone presses "
-                                                    "**Save & share** under a finished build.", ephemeral=True)
+                                                    "**Save & share** under a finished build, or added with "
+                                                    "`/addbase`.", ephemeral=True)
             return
         await interaction.response.defer(ephemeral=True, thinking=True)
-        page = await base_page(bot, saved, 0)
+        page = await library_page(bot, every, 0, len(every))
         await interaction.followup.send(embed=page["embed"], files=page["attachments"],
-                                        view=BasesView(bot, saved, interaction.user.id), ephemeral=True)
+                                        view=BasesView(bot, every, interaction.user.id), ephemeral=True)
 
 
 def _register_tokens(bot: BaseBot) -> None:

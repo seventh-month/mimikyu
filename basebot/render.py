@@ -109,3 +109,29 @@ def read_blueprint(img: Image.Image, cell: int = 36, margin: int = 80) -> dict[t
             if np.abs(cats[best] - px).sum() < 40:
                 out[(x, y)] = best
     return out
+
+
+def contact_sheet(pictures: list[bytes], cols: int = 3, tile: int = 400) -> bytes:
+    """``pictures`` (PNG/JPEG bytes) side by side, ``cols`` a row, each in a ``tile``-wide box
+    numbered 1, 2, ... in its corner: several saved bases at a glance."""
+    rows = max(1, -(-len(pictures) // cols))
+    gap = 8
+    cell_h = tile * 3 // 4  # most pictures are landscape game screenshots (4:3)
+    sheet = Image.new("RGB", (cols * tile + (cols + 1) * gap, rows * cell_h + (rows + 1) * gap), _hex(BG))
+    draw = ImageDraw.Draw(sheet)
+    font = _font(max(18, tile // 9))
+    for n, data in enumerate(pictures):
+        x = gap + (n % cols) * (tile + gap)
+        y = gap + (n // cols) * (cell_h + gap)
+        try:
+            img = Image.open(io.BytesIO(data)).convert("RGB")
+            img.thumbnail((tile, cell_h))
+            sheet.paste(img, (x + (tile - img.width) // 2, y + (cell_h - img.height) // 2))
+        except Exception:  # noqa: BLE001 - a broken picture just leaves its box empty
+            pass
+        r = tile // 7
+        draw.ellipse((x + 6, y + 6, x + 6 + r, y + 6 + r), fill=_hex(COLOURS["townhall"]), outline=_hex(BG), width=2)
+        draw.text((x + 6 + r / 2, y + 6 + r / 2), str(n + 1), fill=_hex(TEXT_DARK), font=font, anchor="mm")
+    buf = io.BytesIO()
+    sheet.save(buf, format="PNG", optimize=True)
+    return buf.getvalue()

@@ -135,8 +135,13 @@ def test_a_scan_takes_a_token_and_covers_its_build(tmp_path, monkeypatch):
     assert bot.tokens.balance(ALICE) == 0 and ticket.user == ALICE and any("Used 1 token" in (t or "") for t in i.response.sent)
     i, again = scan(user(ALICE), ticket)  # a rescan of it: free
     assert again is ticket and bot.tokens.balance(ALICE) == 0
-    i, none = scan(user(ALICE))  # a new scan: out of tokens
-    assert none is None and "out of tokens" in i.response.sent[-1]
+    first = ticket
+    i, ticket = scan(user(ALICE))  # a new scan before building the last: its unused token moves over
+    assert ticket is not first and ticket.user == ALICE and bot.tokens.balance(ALICE) == 0
+    assert any("No new token used" in (t or "") for t in i.response.sent)
+    assert first.user is None  # the old scan's Build it isn't covered any more
+    i, again = scan(user(ALICE), ticket)  # its rescans stay free, without repeating the note
+    assert again is ticket and not any("No new token used" in (t or "") for t in i.response.sent)
     i, free = scan(user(WL))  # whitelisted: never pays
     assert free is not None and not free.paid
 
@@ -156,6 +161,29 @@ def test_a_scan_takes_a_token_and_covers_its_build(tmp_path, monkeypatch):
     assert "out of tokens" in i.response.sent[-1] and started == [ALICE]
     i, t2 = scan(user(ALICE), ticket)  # rescanning a built scan costs a new token too
     assert t2 is None
+    i, t3 = scan(user(ALICE))  # and so does a new scan once the last one built
+    assert t3 is None and "out of tokens" in i.response.sent[-1]
+    i = interaction(user(ALICE))  # the scan whose token moved on can't build for free
+    assert not asyncio.run(botmod.start_build(bot, i, base(), "t", ticket=first))
+    assert "out of tokens" in i.response.sent[-1]
+
+
+def test_a_refunded_scan_isnt_carried_over(tmp_path, monkeypatch):
+    import basebot.bot as botmod
+
+    scanner = Scanner()
+    bot, main = make_bot(tmp_path, scanner)
+    monkeypatch.setattr(botmod, "render_png_bytes", lambda layout: b"png")
+    bot.tokens.give(ALICE, 1)
+    scanner.fail = True
+    i = interaction(user(ALICE))
+    ticket, charged = asyncio.run(botmod.pay_for_scan(bot, i))
+    asyncio.run(botmod.send_scan(bot, i, Attachment(), "t", None, ticket, charged))
+    assert bot.tokens.balance(ALICE) == 1 and not ticket.paid and ALICE not in bot.open_tickets
+    scanner.fail = False
+    i = interaction(user(ALICE))
+    ticket, charged = asyncio.run(botmod.pay_for_scan(bot, i))  # the next scan pays normally
+    assert charged and bot.tokens.balance(ALICE) == 0
 
 
 def test_build_takes_a_token_given_back_if_it_cant_start(tmp_path):
@@ -172,7 +200,8 @@ def test_build_takes_a_token_given_back_if_it_cant_start(tmp_path):
     bot = BaseBot(None, None, BuildPool([svc]), admin_ids=frozenset({ADMIN}), tokens=tokens)
     i = interaction(user(ALICE))
     assert not asyncio.run(start_build(bot, i, base(), "x"))  # /build from a layout.json
-    assert "emulator off" in i.response.sent[-1] and tokens.balance(ALICE) == 2  # given back
+    assert "emulator off" in i.response.sent[-2] and tokens.balance(ALICE) == 2  # given back
+    assert i.response.sent[-1] == "Your token was given back."
     assert tokens.history[-1]["why"] == "build didn't start"
 
 
@@ -232,3 +261,55 @@ def test_token_members_only_handle_their_own_builds(tmp_path):
     i = interaction(user(BOB))
     assert not asyncio.run(share_layout(bot, i, save=True, service=main))
     assert "haven't started one" in i.response.sent[-1]
+
+
+def test_a_scans_token_comes_back_if_its_build_cant_start(tmp_path, monkeypatch):
+    import basebot.bot as botmod
+
+    bot, main = make_bot(tmp_path, Scanner())
+    bot.tokens.give(ALICE, 1)
+    i = interaction(user(ALICE))
+    ticket, charged = asyncio.run(botmod.pay_for_scan(bot, i))
+    assert charged and bot.tokens.balance(ALICE) == 0
+
+    async def wont_start(*a, **kw):
+        return False
+
+    monkeypatch.setattr(botmod, "_start_build", wont_start)
+    i = interaction(user(ALICE))
+    assert not asyncio.run(botmod.start_build(bot, i, base(), "t", ticket=ticket))
+    assert bot.tokens.balance(ALICE) == 1 and i.response.sent[-1] == "Your token was given back."
+    assert not ticket.paid and ALICE not in bot.open_tickets  # the token's back in her balance instead
+
+
+def test_a_build_that_fails_before_placing_anything_gives_the_token_back(tmp_path, monkeypatch):
+    import basebot.bot as botmod
+
+    bot, main = make_bot(tmp_path, Scanner())
+    bot.tokens.give(ALICE, 2)
+    edits = []
+
+    class Status:
+        async def edit(self, **kw):
+            edits.append(kw["embed"].description)
+
+    def run(placed, error):
+        def build(*a, **kw):
+            main.current = SimpleNamespace(done=placed, total=10, finished=False)
+            raise error
+
+        monkeypatch.setattr(main, "build", build)
+        payment = botmod.Payment(ALICE, charged=True)
+        bot.tokens.spend(ALICE, "build")
+        mark = botmod.BUILD_PAYMENT.set(payment)
+        try:
+            asyncio.run(botmod._run_build(bot, main, Status(), base(), "t", None, user(ALICE)))
+        finally:
+            botmod.BUILD_PAYMENT.reset(mark)
+
+    run(0, ValueError("game crashed"))  # nothing placed: back
+    assert bot.tokens.balance(ALICE) == 2 and "given back" in edits[-1]
+    run(0, RuntimeError("no layout slot"))  # "Didn't start": back too
+    assert bot.tokens.balance(ALICE) == 2 and "given back" in edits[-1]
+    run(4, ValueError("game crashed"))  # part built: kept, /resume carries on for free
+    assert bot.tokens.balance(ALICE) == 1 and "given back" not in edits[-1]
