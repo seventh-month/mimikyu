@@ -91,6 +91,56 @@ def test_save_layout_uses_the_spanner_menu():
     assert d.taps == [(1528, 603), (1430, 610)] and d.state == "editor"
 
 
+def _save_dialog_frames():
+    """Edit mode with the spanner menu open, and the same with the game's "Save Changes" question
+    over it (as on account_one, 2026-12-21: title at the top, Okay bottom right)."""
+    menu = np.full((1200, 1600, 3), 60, np.uint8)
+    save = cv2.imread(str(share.UI_DIR / "save_button.png"))
+    menu[588:588 + save.shape[0], 1300:1300 + save.shape[1]] = save
+    ask = menu.copy()
+    ask[330:860, 370:1230] = 225
+    title = cv2.imread(str(share.UI_DIR / "save_changes_title.png"))
+    ask[368:368 + title.shape[0], 608:608 + title.shape[1]] = title
+    okay = cv2.imread(str(share.UI_DIR / "collect_all_okay.png"))
+    oy, ox = 742 - okay.shape[0] // 2, 992 - okay.shape[1] // 2
+    ask[oy:oy + okay.shape[0], ox:ox + okay.shape[1]] = okay
+    return menu, ask, FakeDevice().frames["editor"]
+
+
+class _AskingDevice:
+    """Save opens the "Save Changes" question; only its Okay goes on to the Layout Editor."""
+
+    def __init__(self, state):
+        self.frames = dict(zip(("menu", "ask", "editor"), _save_dialog_frames()))
+        self.state, self.taps = state, []
+
+    def screenshot(self):
+        return self.frames[self.state]
+
+    def tap(self, x, y):
+        self.taps.append((round(x), round(y)))
+        if self.state == "menu" and abs(x - 1430) < 5 and abs(y - 610) < 5:
+            self.state = "ask"
+        elif self.state == "ask" and abs(x - 992) < 30 and abs(y - 742) < 20:
+            self.state = "editor"
+
+
+def test_save_layout_answers_the_save_changes_question():
+    # Seen 2026-12-21: Save now asks "Are you sure you want to save your changes?", and Save &
+    # share stopped there ("didn't go back to the Layout Editor").
+    d = _AskingDevice("menu")
+    share.save_layout(d, log=lambda m: None)
+    assert d.state == "editor" and len(d.taps) == 2, d.taps  # Save, then Okay
+
+
+def test_save_layout_answers_a_question_left_open():
+    # An earlier Save & share stopped at the question: the next one just answers it, without
+    # tapping the menu behind it.
+    d = _AskingDevice("ask")
+    share.save_layout(d, log=lambda m: None)
+    assert d.state == "editor" and len(d.taps) == 1, d.taps
+
+
 def test_share_link_reads_the_helpers_file_when_logcat_lost_the_line():
     """The game's log spam evicts the helper's logcat line within a second (seen on account_one):
     the link comes from the file the helper writes, and a stale file from an earlier share is

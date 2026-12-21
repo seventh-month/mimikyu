@@ -14,17 +14,19 @@ import time
 from dataclasses import dataclass, field
 
 # Rough timings, from real builds: each piece takes about this long to place, and getting the
-# game ready (Layout Editor, Remove All, lining up the view) takes about this long.
-SECONDS_PER_PIECE = 4.5
+# game ready (Layout Editor, Remove All, lining up the view) takes about this long. Walls laid
+# in runs (since 2026-12-21) brought a ~437-piece base from ~17 min to ~10-12 min before the fill.
+SECONDS_PER_PIECE = 2.0
 SETUP_SECONDS = 90
 FILL_MINUTES = 7  # the fill (traps and leftovers into free space) after the layout itself
+SHARE_SECONDS = 60  # saving and sharing straight after the build
 # An account busy with something other than a build (setting up, saving or sharing).
 BUSY_SECONDS = 120
 
 
 def job_seconds(pieces: int, setup: bool = True) -> float:
     """About how long a build of ``pieces`` pieces takes, start to finish."""
-    return pieces * SECONDS_PER_PIECE + FILL_MINUTES * 60 + (SETUP_SECONDS if setup else 0)
+    return pieces * SECONDS_PER_PIECE + FILL_MINUTES * 60 + SHARE_SECONDS + (SETUP_SECONDS if setup else 0)
 
 
 @dataclass(eq=False)

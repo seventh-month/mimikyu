@@ -169,14 +169,20 @@ class BuildService:
     # ---- sharing ----------------------------------------------------------
     SHARE_SLOT = 3  # the spare layout slot the user builds into; never share or save any other
 
+    # Saving an unfinished layout: put the leftmost card in the tray down, try again, this often.
+    LEFTOVER_ROUNDS = 6
+
     def share(self, save: bool = False) -> str:
         """The share link of the spare layout slot. With ``navigate`` the bot gets to the Layout
         Editor itself (from the village, reloading if disconnected); with ``save`` the game must
-        be in Village Edit Mode on that slot (as a build leaves it), and it saves first."""
-        from .share import ShareError, save_layout, share_link
+        be in Village Edit Mode on that slot (as a build leaves it), and it saves first. If the
+        game won't save because something is still in the tray, the leftmost card there goes
+        down in free space and it tries again (``last_leftovers``: the names of what went down)."""
+        from .share import NotFinished, ShareError, save_layout, share_link
 
         if not self._lock.acquire(blocking=False):
             raise RuntimeError("a build is running")
+        self.last_leftovers: list[str] = []
         try:
             try:
                 device = self.device_factory()
@@ -188,7 +194,20 @@ class BuildService:
                         from .navigate import open_spare_layout
                         open_spare_layout(device, self.SHARE_SLOT, clear=False, leave_other=False,
                                           log=lambda m: None)
-                    save_layout(device, log=lambda m: None)
+                    for round_ in range(self.LEFTOVER_ROUNDS + 1):
+                        try:
+                            save_layout(device, log=lambda m: None)
+                            break
+                        except NotFinished:
+                            if round_ == self.LEFTOVER_ROUNDS:
+                                raise
+                            got = self.place_leftovers(device)
+                            if not got:
+                                raise NotFinished(
+                                    "The layout isn't finished (something is still in the tray) and I couldn't put "
+                                    "what's left down: there may be no room for it. Place it by hand, then press "
+                                    "Save & share.") from None
+                            self.last_leftovers += got
                 elif self.navigate:  # from the village (or after a disconnect) to the Layout Editor
                     from .navigate import open_layout_editor
                     open_layout_editor(device, log=lambda m: None)
@@ -197,6 +216,21 @@ class BuildService:
                 raise BuildNotReady(str(e)) from e
         finally:
             self._lock.release()
+
+    def place_leftovers(self, device) -> list[str]:
+        """Put the leftmost card in the tray down in free space (see AutoBuilder.place_leftmost).
+        Logged to a run folder of its own, ``<stamp>-leftovers``."""
+        out = self.out_root / (datetime.now().strftime("%Y%m%d-%H%M%S") + "-leftovers")
+        out.mkdir(parents=True, exist_ok=True)
+        lines: list[str] = []
+        try:
+            builder = self.builder_on_screen(device, IconLibrary(self.icons_dir), lines.append, out)
+            return builder.place_leftmost()
+        except (BuildNotReady, TrayNotFound) as e:
+            lines.append(f"couldn't put the leftovers down: {e}")
+            return []
+        finally:
+            (out / "build.log").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     # ---- replays ---------------------------------------------------------
     def capture_replay(self, number: int = 1, which: str = "attack", tab: str = "battle",
@@ -312,28 +346,44 @@ class BuildService:
             except DeviceError as e:
                 raise BuildNotReady(f"Can't reach the emulator: {e}") from e
             lib = IconLibrary(self.icons_dir)
-            ref = self.reference()
-            if ref is None:
-                raise BuildNotReady("No empty-lawn screenshot to work from yet: run one build first.")
-            frame = device.screenshot()
-            try:
-                tray = find_tray(frame)
-            except TrayNotFound as e:
-                if tray_dimmed(frame):
-                    raise BuildNotReady("A popup is open in the game. Close it, then try again.") from e
-                raise BuildNotReady("Nothing left in the tray, or Village Edit Mode isn't open.") from e
-            grid = frame_view(device, ref[0], ref[1], tray.top, log=lambda m: None)
-            if grid is None:
-                raise BuildNotReady("Can't line the view up with the saved empty lawn (different scenery?).")
-            return self._finish(device, lib, grid, ref[0], on_line)
+            return self._finish(device, lib, on_line)
         finally:
             self._lock.release()
 
-    def _finish(self, device, lib, grid: VillageGrid, empty: np.ndarray, on_line) -> BuildOutcome:
+    def builder_on_screen(self, device, lib: IconLibrary, log: Callable[[str], None], out: Path) -> AutoBuilder:
+        """A builder for the layout open in Village Edit Mode, however it was built: the view
+        lined up with the saved empty lawn, and every tile that no longer looks like it taken."""
+        ref = self.reference()
+        if ref is None:
+            raise BuildNotReady("No empty-lawn screenshot to work from yet: run one build first.")
+        frame = device.screenshot()
+        try:
+            tray = find_tray(frame)
+        except TrayNotFound as e:
+            if tray_dimmed(frame):
+                raise BuildNotReady("A popup is open in the game. Close it, then try again.") from e
+            raise BuildNotReady("Nothing left in the tray, or Village Edit Mode isn't open.") from e
+        grid = frame_view(device, ref[0], ref[1], tray.top, log=lambda m: None)
+        if grid is None:
+            raise BuildNotReady("Can't line the view up with the saved empty lawn (different scenery?).")
+        builder = AutoBuilder(device, lib, grid, log=log, debug_dir=out / "debug")
+        empty = ref[0]
+        frame = device.screenshot()
+        tray = find_tray(frame)
+        # Taken: tiles that no longer look like the empty lawn, except plain grass (the ring a
+        # building's grass patch puts round its footprint, which can be built on).
+        M = camera_transform(empty, frame, ref[1], tray.top)
+        if M is not None:  # the empty lawn as it would look in this exact view
+            empty = cv2.warpAffine(empty, M, (frame.shape[1], frame.shape[0]), borderMode=cv2.BORDER_REPLICATE)
+        taken = builder.changed_tiles(empty, frame, tray.top) & ~grass_tiles(builder.grid, frame)
+        builder.base_occupied |= taken
+        builder.occupied |= taken
+        builder.planned |= taken
+        return builder
+
+    def _finish(self, device, lib, on_line) -> BuildOutcome:
         out = self.out_root / (datetime.now().strftime("%Y%m%d-%H%M%S") + "-finish")
-        out.mkdir(parents=True, exist_ok=True)
         lines: list[str] = []
-        progress = self.current = Progress()
 
         def log(line: str) -> None:
             lines.append(line)
@@ -342,18 +392,9 @@ class BuildService:
                 on_line(line)
 
         started = time.time()
-        builder = AutoBuilder(device, lib, grid, log=log, debug_dir=out / "debug")
-        frame = device.screenshot()
-        tray = find_tray(frame)
-        # Taken: tiles that no longer look like the empty lawn, except plain grass (the ring a
-        # building's grass patch puts round its footprint, which can be built on).
-        M = camera_transform(empty, frame, self.reference()[1], tray.top)
-        if M is not None:  # the empty lawn as it would look in this exact view
-            empty = cv2.warpAffine(empty, M, (frame.shape[1], frame.shape[0]), borderMode=cv2.BORDER_REPLICATE)
-        taken = builder.changed_tiles(empty, frame, tray.top) & ~grass_tiles(builder.grid, frame)
-        builder.base_occupied |= taken
-        builder.occupied |= taken
-        builder.planned |= taken
+        builder = self.builder_on_screen(device, lib, log, out)  # BuildNotReady before anything's made
+        out.mkdir(parents=True, exist_ok=True)
+        progress = self.current = Progress()
         try:
             filled = builder.fill()
         finally:
@@ -688,6 +729,15 @@ def _png(img: np.ndarray, max_width: int = 1600) -> bytes:
     return buf.tobytes() if ok else b""
 
 
+NOT_BY_HAND = {"hidden_tesla"}  # besides traps: hidden in a scan anyway, so their spots are guesses
+
+
+def by_hand(key: str) -> bool:
+    """Is a piece worth listing under "Place by hand" when it missed its spot? Not traps or
+    Hidden Teslas: they go down in free space, and where exactly hardly matters."""
+    return key not in NOT_BY_HAND and get_type(key).category != "trap"
+
+
 def summarise(layout: Layout, report: BuildReport, lib: IconLibrary, minutes: float,
               filled: list | None = None, finishing: bool = False, unrecognised: int = 0) -> tuple[str, list[str]]:
     counts = report.counts()
@@ -699,6 +749,8 @@ def summarise(layout: Layout, report: BuildReport, lib: IconLibrary, minutes: fl
     left: list[str] = []
     refilled = Counter(f.type for f in (filled or []) if f.status in ("placed", "misplaced"))
     for s in report.steps:
+        if not by_hand(s.type):
+            continue
         if s.status in ("not_found", "failed") and refilled[s.type] > 0:
             refilled[s.type] -= 1  # it went down in free space instead of its own spot
             left.append(f"{get_type(s.type).name} (meant for ({s.x}, {s.y})): put in free space, move it")
@@ -730,5 +782,5 @@ def summarise(layout: Layout, report: BuildReport, lib: IconLibrary, minutes: fl
     if flagged:
         lines.append(f"{len(flagged)} flagged as possibly a tile off (often just hard to read in crowded spots): "
                      "compare with the outlines on the overlay.")
-    lines.append("Nothing has been saved in the game: check it, then press Save.")
+    lines.append("The build itself saves nothing in the game: the layout is saved when it's shared.")
     return "\n".join(lines), left

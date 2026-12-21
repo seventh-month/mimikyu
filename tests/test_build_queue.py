@@ -184,7 +184,7 @@ def test_status_shows_progress_waits_and_the_queue(tmp_path):
     main = BuildService(out_root=tmp_path / "a", name="main")
     alt = BuildService(out_root=tmp_path / "b", name="alt")
     off = BuildService(out_root=tmp_path / "c", name="off")
-    bot = BaseBot(None, None, BuildPool([main, alt, off]), frozenset({1}))
+    bot = BaseBot(None, None, BuildPool([main, alt, off]), frozenset({1}), admin_ids=frozenset({1}))
     now = time.time()
     assert main.reserve() and alt.reserve()
     main.current = Progress(done=100, total=200, started=now - 600)  # 6 s a piece: ~10 min + fill left
@@ -201,6 +201,13 @@ def test_status_shows_progress_waits_and_the_queue(tmp_path):
     assert "`#1` **Mine** · 120 pieces · starts in ~" in queue and "on alt" in queue and "**you**" in queue
     assert "`#2` **Theirs** · 80 pieces · starts in ~17 min on main" in queue
     assert queue.count("**you**") == 1
+    # A member sees the wait and the queue, but nothing about accounts or emulators.
+    bot.admin_ids = frozenset()
+    e = status_embed(bot, SimpleNamespace(id=1), {off: ("offline", "MuMu instance 2 isn't running")}, now=now)
+    names = [f.name for f in e.fields]
+    assert names == ["\N{TICKET} Queue"] and "a new build would start in" in e.description
+    text = (e.description + e.fields[0].value + e.footer.text).lower()
+    assert " on main" not in text and " on alt" not in text and "emulator" not in text
 
 
 def test_status_works_in_any_channel_for_anyone(tmp_path):

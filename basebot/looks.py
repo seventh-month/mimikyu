@@ -140,7 +140,7 @@ def progress_embed(title: str, p, who: discord.abc.User | None = None, account: 
     if who is not None:
         e.set_author(name=f"for {getattr(who, 'display_name', None) or who.name}",
                      icon_url=getattr(getattr(who, "display_avatar", None), "url", None))
-    e.set_footer(text=(f"Account {account} · " if account else "") + "Leave the emulator alone until it's done")
+    e.set_footer(text=(f"Account {account} · " if account else "") + "Updates as it goes · you're pinged when it's done")
     if gif:
         e.set_image(url=gif)
     return e
@@ -158,27 +158,49 @@ def _item_name(line: str) -> str:
     return line.split(" at (")[0].split(" (meant for")[0].strip()
 
 
-def result_embed(title: str, outcome, account: str = "", image: str = "result_with_targets.png") -> discord.Embed:
+# Up to this many pieces to place by hand are listed one by one, with their spots.
+SPOTS_SHOWN = 6
+
+
+def result_embed(title: str, outcome, account: str = "", image: str = "result_with_targets.png",
+                 link: str | None = None, leftovers: list[str] | None = None, share_error: str | None = None,
+                 auto: bool = False) -> discord.Embed:
     """The card under a finished build: how it went, what's left to do by hand, and the
-    screenshot with the planned outlines."""
+    screenshot with the planned outlines. With ``auto`` the bot saved and shared it straight
+    after the build: ``link`` is the share link, or ``share_error`` says why there isn't one;
+    ``leftovers`` names what it put down in free space to make the game save."""
     steps = outcome.report.steps
     counts = outcome.report.counts()
     good = counts.get("placed", 0) + counts.get("corrected", 0)
     left = list(outcome.left_by_hand)
-    e = discord.Embed(title=f"\N{WHITE HEAVY CHECK MARK} Built {title}",
-                      colour=GOOD if len(left) <= CLEAN and not getattr(outcome, "unrecognised", 0) else CHECK)
+    leftovers = list(leftovers or [])
+    unknown = getattr(outcome, "unrecognised", 0)
+    clean = len(left) <= CLEAN and not (unknown and not leftovers) and not share_error
+    e = discord.Embed(title=f"\N{WHITE HEAVY CHECK MARK} Built {title}", colour=GOOD if clean else CHECK)
     if steps:
         frac = good / len(steps)
         e.description = (f"{bar(frac)}  **{round(100 * frac)}%**\n**{good}** of {len(steps)} on target "
                          f"in **{minutes(outcome.minutes * 60)}**")
     else:
         e.description = f"Finished the layout in **{minutes(outcome.minutes * 60)}**."
-    if left:
+    if link:
+        e.description += f"\n\n\N{LINK SYMBOL} **[Open it in Clash of Clans]({link})**\n`{link}`"
+    if share_error:
+        e.add_field(name="\N{WARNING SIGN} Not saved yet", inline=False, value=_clip(
+            f"{share_error}\nSort that out in the game, then press **Save & share** below."))
+    if left and len(left) <= SPOTS_SHOWN:
+        e.add_field(name=f"\N{HAMMER AND WRENCH} Place by hand ({len(left)})",
+                    value=_clip("\n".join(f"\N{BULLET} {s}" for s in left)), inline=False)
+    elif left:
         e.add_field(name=f"\N{HAMMER AND WRENCH} Place by hand ({len(left)})",
                     value=_clip(_names(Counter(_item_name(s) for s in left))
                                 + "\nSpots and reasons are in summary.txt."), inline=False)
     else:
         e.add_field(name="\N{HAMMER AND WRENCH} Place by hand", value="Nothing \N{PARTY POPPER}", inline=False)
+    if leftovers:
+        e.add_field(name=f"\N{INBOX TRAY} Put down so the game would save ({len(leftovers)})", inline=False,
+                    value=_clip(_names(Counter(leftovers), limit=8)
+                                + "\nThey went in free space: move them where they belong."))
     flagged = sum(1 for s in steps if s.status == "misplaced")
     if flagged:
         e.add_field(name=f"\N{LEFT-POINTING MAGNIFYING GLASS} Worth a look ({flagged})",
@@ -189,24 +211,41 @@ def result_embed(title: str, outcome, account: str = "", image: str = "result_wi
         put = Counter(get_type(f.type).name for f in filled)
         e.add_field(name=f"\N{PACKAGE} Put in free space ({len(filled)})", value=_clip(_names(put, limit=8)),
                     inline=False)
-    unknown = getattr(outcome, "unrecognised", 0)
     if unknown:
+        what = ("They went down in free space so the layout would save." if leftovers
+                else "Place them by hand.")
         e.add_field(name=f"\N{BLACK QUESTION MARK ORNAMENT} Not recognised ({unknown})",
                     value=f"{unknown} kind{'s' if unknown > 1 else ''} of card left in the tray: the picture "
-                          "probably changed (an upgrade or a new look). Place them by hand, and label the new "
-                          "pictures (`autobuild calibrate`) so the next build places them.", inline=False)
+                          f"probably changed (an upgrade or a new look). {what} Label the new pictures "
+                          "(`autobuild calibrate`) so the next build places them.", inline=False)
     stuck = Counter(get_type(f.type).name for f in (outcome.filled or []) if f.status == "not_found")
     if stuck:
         e.add_field(name="\N{NO ENTRY SIGN} No room left for", value=_clip(_names(stuck)), inline=False)
     e.set_image(url=f"attachment://{image}")
-    e.set_footer(text=(f"Account {account} · " if account else "")
-                 + "Not saved yet: check it in the game, then press Save & share")
+    where = f"Account {account} · " if account else ""
+    if link:
+        e.set_footer(text=where + "Saved and shared")
+    elif auto:
+        e.set_footer(text=where + "Not saved yet")
+    else:
+        e.set_footer(text=where + "Not saved yet: check it in the game, then press Save & share")
     return e
 
 
-def link_embed(link: str, where: str, saved: bool) -> discord.Embed:
+def sharing_embed(title: str, built_minutes: float) -> discord.Embed:
+    """The status card between the build finishing and its share link coming back."""
+    return discord.Embed(title=f"\N{LINK SYMBOL} Saving & sharing {title}", colour=WORKING, description=(
+        f"Built in {minutes(built_minutes * 60)}. Saving it in the game and getting its share link…\n"
+        "If something's still in the tray, it goes down in free space first."))
+
+
+def link_embed(link: str, where: str, saved: bool, leftovers: list[str] | None = None) -> discord.Embed:
     e = discord.Embed(title="\N{LINK SYMBOL} " + ("Layout saved and shared" if saved else "Layout link"),
                       colour=GOOD, description=f"[Open the layout in Clash of Clans]({link})\n`{link}`")
+    if leftovers:
+        e.add_field(name=f"\N{INBOX TRAY} Put down so the game would save ({len(leftovers)})", inline=False,
+                    value=_clip(_names(Counter(leftovers), limit=8)
+                                + "\nThey went in free space: move them where they belong."))
     e.set_footer(text=where)
     return e
 
@@ -243,8 +282,9 @@ def _about(seconds: float | None) -> str:
     return "now" if seconds < 30 else f"~{minutes(seconds)}"
 
 
-def status_embed(accounts: list[tuple], queue: list[tuple], more: int = 0) -> discord.Embed:
-    """What each emulator is doing, how long until it's free, and who's waiting.
+def status_embed(accounts: list[tuple], queue: list[tuple], more: int = 0, show_accounts: bool = True) -> discord.Embed:
+    """What each emulator is doing, how long until it's free, and who's waiting. Without
+    ``show_accounts`` (members) just the wait and the queue: nothing about accounts or emulators.
 
     ``accounts``: (name, state, progress, free_in, wait) per account: state as for
     ``accounts_embed``; progress a remote_build.Progress while building; free_in seconds until
@@ -257,8 +297,8 @@ def status_embed(accounts: list[tuple], queue: list[tuple], more: int = 0) -> di
     e = discord.Embed(title="\N{BAR CHART} Build status", colour=SCAN)
     head = (f"**{total}** build{'s' if total != 1 else ''} waiting" if total else "Nobody waiting")
     e.description = head + (f" · a new build would start in **{_about(min(waits))}**" if waits
-                            else " · no emulator can build right now")
-    for name, state, p, free_in, wait in accounts:
+                            else " · the bot can't build right now")
+    for name, state, p, free_in, wait in (accounts if show_accounts else []):
         if state == "building" and p is not None and getattr(p, "total", 0):
             frac = p.done / p.total if p.stage != "fill" else 1.0
             lines = [f"\N{HAMMER} Building · {STAGES.get(p.stage, p.stage)}",
@@ -283,14 +323,14 @@ def status_embed(accounts: list[tuple], queue: list[tuple], more: int = 0) -> di
         for i, (title, pieces, starts_in, account, yours) in enumerate(queue, 1):
             where = f" on {account}" if account else ""
             when = f"starts {'now' if starts_in is not None and starts_in < 30 else 'in ' + _about(starts_in)}{where}" \
-                if starts_in is not None else "waiting for its emulator to come back"
+                if starts_in is not None else "waiting for the bot to be able to build again"
             rows.append(f"`#{i}` **{title or 'untitled'}** · {pieces} pieces · {when}"
                         + (" \N{LEFTWARDS ARROW} **you**" if yours else ""))
         if more:
             rows.append(f"…and {more} more")
         e.add_field(name="\N{TICKET} Queue", value=_clip("\n".join(rows)), inline=False)
     e.set_footer(text="Times are estimates from each build's pace so far. Builds in the queue start by "
-                      "themselves when an emulator frees up.")
+                      "themselves when the bot is free.")
     return e
 
 

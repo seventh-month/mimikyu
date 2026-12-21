@@ -196,7 +196,7 @@ def test_buying_tokens_opens_a_channel(tmp_path):
     assert ch.name == f"user{ALICE}-scan" and ADMIN in ch.perms
     assert guild.categories[0].name == "Mimikyu"
     assert bot.tokens.balance(ALICE) == 10 and ALICE in ch.perms and shop.store.channels[ALICE] == ch.id
-    assert "Welcome to Mimikyu" in ch.sent[-1][1].title and "<@77>" in ch.sent[-1][1].description
+    assert "Welcome to Mimikyu" in ch.sent[-1][1].title and "<@77>" in str(ch.sent[-1][1].to_dict())
     asyncio.run(shop.poll())  # the poll sees the same payment: not counted again
     assert asyncio.run(shop.check(s["id"])) == "done" and bot.tokens.balance(ALICE) == 10
 

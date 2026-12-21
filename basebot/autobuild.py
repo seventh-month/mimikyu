@@ -33,7 +33,7 @@ from typing import Callable, Protocol
 import cv2
 import numpy as np
 
-from .catalogue import GRID_SIZE, get_type
+from .catalogue import CATALOGUE, GRID_SIZE, get_type
 from .grid import VillageGrid
 from .layout import Building, Layout
 from .tray import IGNORE, Card, IconLibrary, Tray, TrayNotFound, find_tray, tray_changed, tray_dimmed
@@ -1515,21 +1515,103 @@ class AutoBuilder:
     def place_trap(self, b: Building, card: Card, before: np.ndarray, tray: Tray) -> StepResult:
         """Drop a trap and check it went down. Traps are small and don't redraw much of the lawn,
         so success is read from the tray instead: the card's count drops (or the card goes)."""
-        size = get_type(b.type).size
-        centre = np.array(footprint_centre(b))
+        note = self.drop_by_tray(get_type(b.type).size, (b.x, b.y), card, before, tray, b)
+        if note:
+            return StepResult(b.type, b.x, b.y, "failed", note=note)
+        self.mark_patch(b.type, b.x, b.y)
+        return StepResult(b.type, b.x, b.y, "placed")
+
+    def drop_by_tray(self, size: int, spot: tuple[int, int], card: Card, before: np.ndarray, tray: Tray,
+                     b: Building | None = None) -> str | None:
+        """Drag ``card`` so a size x size piece lands with its top-left on ``spot``, and read
+        from the tray whether it went down. None if it did, else why not."""
+        centre = np.array((spot[0] + size / 2, spot[1] + size / 2))
         target = self.tile_px(*centre)
         finger = self.tile_px(*(centre - self.drop(size)))
         if not (0 <= finger[1] < tray.top - 5):
-            return StepResult(b.type, b.x, b.y, "failed", note="spot is behind the tray")
+            return "spot is behind the tray"
         c = np.array(card.centre)
         self.drop_and_deselect([c, c + (finger - c) * 0.3, c + (finger - c) * 0.7, finger, finger],
                                self.scenery_point(before, target[0]))
         after = self.close_popup(self.screen.screenshot(), avoid_x=target[0])
         if not card_changed(before, after, card):
-            self.save_debug(b, before, after, "failed")
-            return StepResult(b.type, b.x, b.y, "failed", note=TRAY_UNCHANGED)
-        self.mark_patch(b.type, b.x, b.y)
-        return StepResult(b.type, b.x, b.y, "placed")
+            self.save_debug(b or Building("leftover", *spot), before, after, "failed")
+            return TRAY_UNCHANGED
+        return None
+
+    def tray_left_end(self) -> tuple[np.ndarray, Tray]:
+        """Slide the tray all the way left; its labelled still frame there."""
+        frame, tray = self.read_tray()
+        for _ in range(40):
+            scroll_tray(self.screen, frame, tray, -1)
+            after, after_tray = self.still()
+            moved = tray_changed(frame, after, tray)
+            frame, tray = self.label(after, after_tray)
+            if not moved:
+                break
+        self.tray_dir = 1
+        return frame, tray
+
+    def place_leftmost(self, most: int = 15) -> list[str]:
+        """Put the leftmost card in the tray down in free space, every piece of it (up to
+        ``most``), whatever it is: the game won't save a layout with anything left in the tray,
+        and what's left after the fill is usually a card no labelled picture matches. Decorations
+        (labelled ``_ignore``) go last: they don't stop a save. A card with no label could be any
+        size, so it goes where a 4x4 piece would fit, then smaller spots if that's refused.
+        Returns the names of the pieces put down (none: the tray is empty, or nothing would go)."""
+        try:
+            frame, tray = self.tray_left_end()
+        except TrayNotFound:
+            return []  # nothing left in the tray
+
+        def leftmost(tray: Tray) -> Card | None:
+            cards = sorted(tray.cards, key=lambda c: c.x0)
+            return next((c for c in cards if c.label != IGNORE), cards[0] if cards else None)
+
+        card = leftmost(tray)
+        if card is None:
+            return []
+        pic = card_picture(card, frame)
+        key = card.label if card.label in CATALOGUE else None
+        name = get_type(key).name if key else "unrecognised card"
+        sizes = (get_type(key).size,) if key else (4, 3, 2, 1)
+        out: list[str] = []
+        placed: list[tuple[int, int]] = []
+        bad: set[tuple[int, int]] = set()
+        while len(out) < most:
+            done = False
+            for size in sizes:
+                for _ in range(2):  # a refused spot gets one more try elsewhere
+                    spot = self.free_spot(size, placed, bad, spread=False)
+                    if spot is None:
+                        break
+                    note = self.drop_by_tray(size, spot, card, frame, tray)
+                    self.log(f"[leftover {len(out) + 1}] {key or 'unrecognised'} -> {spot} (as {size}x{size}): "
+                             + ("placed" if note is None else f"failed {note}"))
+                    if note is None:
+                        x, y = spot
+                        self.occupied[x: x + size, y: y + size] = True
+                        self.patched[max(0, x - PATCH_RING): x + size + PATCH_RING,
+                                     max(0, y - PATCH_RING): y + size + PATCH_RING] = True
+                        placed.append(spot)
+                        done = True
+                        break
+                    bad.add(spot)
+                    self.bad_tiles[spot[0]: spot[0] + size, spot[1]: spot[1] + size] = True
+                if done:
+                    break
+            if not done:
+                self.log(f"  couldn't put the {name} down anywhere")
+                break
+            out.append(name)
+            try:
+                frame, tray = self.read_tray()
+            except TrayNotFound:
+                break  # that was the last piece in the tray
+            card = leftmost(tray)
+            if card is None or not same_picture(card_picture(card, frame), pic):
+                break  # its last piece went down
+        return out
 
 
 def card_changed(before: np.ndarray, after: np.ndarray, card: Card) -> bool:

@@ -313,3 +313,57 @@ def test_a_build_that_fails_before_placing_anything_gives_the_token_back(tmp_pat
     assert bot.tokens.balance(ALICE) == 2 and "given back" in edits[-1]
     run(4, ValueError("game crashed"))  # part built: kept, /resume carries on for free
     assert bot.tokens.balance(ALICE) == 1 and "given back" not in edits[-1]
+
+
+def test_a_finished_build_is_saved_and_shared_without_a_button(tmp_path, monkeypatch):
+    import basebot.bot as botmod
+    from basebot.autobuild import BuildReport, StepResult
+    from basebot.remote_build import BuildOutcome
+
+    bot, main = make_bot(tmp_path, Scanner())
+    sent, edits, shares = [], [], []
+    link = "https://link.clashofclans.com/en?action=OpenLayout&id=TH19%3AHV%3AAAAA"
+
+    class Channel:
+        async def send(self, *a, **kw):
+            sent.append(kw)
+
+    class Status:
+        channel = Channel()
+
+        async def edit(self, **kw):
+            edits.append(kw["embed"].title)
+
+    outcome = BuildOutcome(BuildReport([StepResult("cannon", 10, 10, "placed")]), "summary", tmp_path, b"", b"", 11.0)
+    monkeypatch.setattr(main, "build", lambda *a, **kw: outcome)
+
+    def share(save=False):
+        shares.append(save)
+        main.last_leftovers = ["Bomb"]
+        return link
+
+    monkeypatch.setattr(main, "share", share)
+    bot.auto_share = True
+    asyncio.run(botmod._run_build(bot, main, Status(), base(), "t", None, user(ALICE)))
+    assert shares == [True]
+    assert any("Saving & sharing" in t for t in edits)
+    assert link in sent[-1]["embed"].description
+    assert [b.url for b in sent[-1]["view"].children] == [link]  # straight into the game, no Save & share
+
+    # Saving fails: the result says why, with the button to try again.
+    def fails(save=False):
+        main.last_leftovers = []
+        raise BuildNotReady("The spanner menu didn't open.")
+
+    monkeypatch.setattr(main, "share", fails)
+    asyncio.run(botmod._run_build(bot, main, Status(), base(), "t", None, user(ALICE)))
+    view = sent[-1]["view"]
+    assert isinstance(view, botmod.SaveShareView) and view.save_share.label == "Try Save & share again"
+    assert "Not saved yet" in [f.name.split(" ", 1)[1] for f in sent[-1]["embed"].fields][0]
+
+    # Switched off: the old button, and nothing saved.
+    bot.auto_share = False
+    shares.clear()
+    monkeypatch.setattr(main, "share", share)
+    asyncio.run(botmod._run_build(bot, main, Status(), base(), "t", None, user(ALICE)))
+    assert shares == [] and sent[-1]["view"].save_share.label == "Save & share"

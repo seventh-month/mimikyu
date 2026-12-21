@@ -40,6 +40,8 @@ class Config:
     # Clash of Clans API key (developer.clashofclans.com, for this PC's IP): the season pass
     # follows the ranked season.
     coc_api_token: str | None = None
+    # Save and share a build's layout as soon as it's done (no Save & share button to press).
+    auto_share: bool = True
 
 
 def _ids(text: str) -> frozenset[int]:
@@ -91,4 +93,5 @@ def load_config() -> Config:
         support_user_id=_one_id(os.getenv("SUPPORT_USER_ID", "")),
         support_role_id=_one_id(os.getenv("SUPPORT_ROLE_ID", "")),
         coc_api_token=os.getenv("COC_API_TOKEN", "").strip() or None,
+        auto_share=os.getenv("AUTO_SHARE", "on").strip().lower() not in ("0", "off", "no", "false"),
     )

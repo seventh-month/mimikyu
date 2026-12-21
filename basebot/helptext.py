@@ -1,0 +1,322 @@
+"""``/help command``: a card with the details of one command, for whoever asks.
+
+``/help`` on its own stays short (bot.help_embed); this is where the details live. Each topic
+says who it's for, so people are only offered the commands they can use. Pure functions of a
+``Viewer`` (what the bot has switched on, and what this person may do), so they can be tested
+without Discord.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Callable
+
+import discord
+
+
+@dataclass(frozen=True)
+class Viewer:
+    """What the bot has switched on, and what the person asking may do."""
+    building: bool = False  # the bot builds on game accounts
+    may_build: bool = False
+    admin: bool = False  # a bot admin
+    pays: bool = False  # uses tokens
+    multi: bool = False  # several game accounts
+    auto_share: bool = False
+    shop: bool = False
+    season_pass: bool = False
+    buy_channel_id: int | None = None
+
+
+@dataclass(frozen=True)
+class Topic:
+    key: str  # what to type after /help
+    title: str  # the card's title: the command and its options
+    summary: str  # one line, for the list of topics
+    shown: Callable[[Viewer], bool]
+    text: Callable[[Viewer], str]
+
+
+def _building(v: Viewer) -> bool:
+    return v.building
+
+
+def _admin(v: Viewer) -> bool:
+    return v.admin
+
+
+def _scan(v: Viewer) -> str:
+    return (
+        "Send a **screenshot** (PNG, JPG, WEBP) or a short **screen recording** of a replay (MP4, MOV, WEBM, "
+        "up to 50 MB). You get a blueprint picture of the base back.\n\n"
+        "**Tips**\n"
+        "\N{BULLET} Zoom all the way out with the whole base on screen.\n"
+        "\N{BULLET} For a replay, the first few seconds before troops land are enough.\n"
+        "\N{BULLET} `image2`–`image4`: close-ups of parts hidden behind tall buildings fill in what the first "
+        "one missed.\n\n"
+        "**Buttons under the blueprint** (only you, or an admin, can press them)\n"
+        "\N{BULLET} **Rescan**: scan again, with the same files or clearer ones.\n"
+        "\N{BULLET} **layout.json**: every piece and its tile, to fix by hand and build with `/build`.\n"
+        + ("\N{BULLET} **Build it**: build it in the game (see `/help build`).\n" if v.building else "")
+        + ("\nIf the base was built before, the card says **Already built** with its link, so you needn't "
+           "build it again." if v.building else "")
+        + ("\n\nA scan takes a token, which also covers building it. Rescans are free until it's built, "
+           "and a scan that can't read the base gives the token back." if v.pays else "")
+    )
+
+
+def _build(v: Viewer) -> str:
+    done = ("When it's done you're pinged with the result picture and the **share link**: the bot saves "
+            "and shares it by itself (see `/help share`)." if v.auto_share else
+            "When it's done, check the result, then press **Save & share** for the link.")
+    return (
+        "**Build it** (under a scan) or `/build` with a `layout.json` builds the base in the game for you.\n\n"
+        "**How it goes**\n"
+        "\N{BULLET} Walls go first, in straight runs; then the buildings; then traps and anything left in "
+        "free space.\n"
+        "\N{BULLET} A full base takes about 15–25 min. The progress card updates as it goes.\n"
+        f"\N{BULLET} {done}\n"
+        "\N{BULLET} Pieces that missed their spot are listed on the result as **Place by hand** (traps and "
+        "Hidden Teslas aren't listed: where they go hardly matters).\n\n"
+        "**Cancel build** on the progress card stops it after the piece being placed. Nothing is saved; "
+        "`/resume` carries on from there.\n\n"
+        "If the bot is busy, your build joins the queue and starts by itself; you're pinged."
+        + ("\n\n`/build` from a layout.json takes a token; **Build it** under your scan is already paid for."
+           if v.pays else "")
+    )
+
+
+def _share(v: Viewer) -> str:
+    auto = (
+        "**After a build** the bot saves the base and posts its share link with the result, by itself.\n"
+        "\N{BULLET} The game only saves once nothing is left in the tray. If something is, the bot puts the "
+        "leftmost card down in free space and tries again (up to 6 times). What went down that way is "
+        "listed on the result: move it where it belongs.\n"
+        "\N{BULLET} If saving still fails, the result says why and has a **Save & share** button to try "
+        "again once you've sorted it out in the game.\n\n"
+    ) if v.auto_share else (
+        "**Save & share** (under a finished build) saves the base and posts its share link. The game only "
+        "saves once nothing is left in the tray.\n\n"
+    )
+    return (
+        auto
+        + "**/share** posts the link of your latest build again."
+        + (" Bot admins: `account` picks which game account (default: the newest build)."
+           if v.multi and v.admin else "")
+        + "\n\nYou can only save and share your own builds. Saved links are remembered: scanning the same "
+        "base later shows its link straight away."
+    )
+
+
+def _resume(v: Viewer) -> str:
+    return (
+        "Carries on with the last build if it stopped part way (cancelled, or an error) or left pieces it "
+        "could still place. It picks up from what's already down, so nothing is built twice.\n\n"
+        "If the game disconnects during a build, the bot reloads it and carries on by itself: no need to "
+        "`/resume`."
+        + ("\n\nBot admins: `account` picks which game account (default: the newest stopped build)."
+           if v.multi and v.admin else "")
+        + ("\n\n`/resume` is free." if v.pays else "")
+    )
+
+
+def _status(v: Viewer) -> str:
+    return (
+        "How long a new build would wait, and who's waiting in the queue, with rough start times."
+        + (" Bot admins also see what each game account is doing." if v.admin else "") + "\n\n"
+        "A build that has to wait joins the queue and starts by itself when the bot is free; you're "
+        "pinged. **Leave queue** on the queue message takes you out"
+        + (" and keeps your token." if v.pays else ".")
+    )
+
+
+def _accounts(v: Viewer) -> str:
+    return (
+        "The game accounts the bot builds on (one emulator each), and whether each one is free, building, "
+        "offline or has the game closed.\n\n"
+        "A new build goes to the first free account you may use. Saving, sharing and `/resume` happen on "
+        "the account that built it; `/share` and `/resume` take an `account` to pick another."
+    )
+
+
+def _tokens(v: Viewer) -> str:
+    text = (
+        "**One token = one `/scan` + one Build it of that scan.**\n"
+        "\N{BULLET} Rescans are free until the scan is built.\n"
+        "\N{BULLET} If you never build a scan, your next `/scan` reuses its token.\n"
+        "\N{BULLET} `/build` from a layout.json takes a token.\n"
+        "\N{BULLET} `/resume` and sharing are free.\n"
+        "\N{BULLET} A scan that can't read the base, or a build that can't start, gives the token back.\n\n"
+        "`/tokens balance` shows how many you have."
+    )
+    if v.shop:
+        text += " Buy more with `/buy`" + (f" in <#{v.buy_channel_id}>." if v.buy_channel_id else ".")
+    if v.admin:
+        text += ("\n\n**Admins**: `/tokens give`, `take`, `set` and `remove` change a member's tokens; "
+                 "`/tokens list` shows everyone's; `/tokens balance member` shows someone else's.")
+    return text
+
+
+def _buy(v: Viewer) -> str:
+    return (
+        "Opens the shop" + (f" (in <#{v.buy_channel_id}>)" if v.buy_channel_id else "")
+        + ": pick a pack of tokens" + (" or a season pass" if v.season_pass else "")
+        + " and pay on Stripe's checkout page. What you bought arrives within seconds of paying, with a "
+        "private channel of your own to use the bot in."
+        + ("\n\n`/season status` says when the season, and every season pass, ends." if v.season_pass else "")
+        + ("\n\n**Admins**: `/refund member` refunds the unused part of their latest purchase"
+           + ("; `/season end` and `/season auto` set when the season ends." if v.season_pass else ".")
+           if v.admin else "")
+    )
+
+
+def _replay(v: Viewer) -> str:
+    text = (
+        "Scans a base from a replay, instead of a screenshot. Paste a replay `link` from the game: battle "
+        "log, the share icon next to **Replay**, then **Share link**.\n\n"
+        "The bot opens the replay, pauses it before any troops land, screenshots the base and replies like "
+        "`/scan`, with the blueprint and **Build it**."
+        + (" It costs what a `/scan` costs." if v.pays else "")
+    )
+    if v.admin:
+        text += ("\n\n**Bot admins**: without a link it opens a replay from the bot account's own battle log: "
+                 "`battle_log` picks the attack or defense log, `number` 1 is the newest that still has a "
+                 "replay, `ranked` uses the Ranked Battle log, `account` picks the account.")
+    return text
+
+
+def _generate(v: Viewer) -> str:
+    return (
+        "Makes a new TH19 base on its own.\n"
+        "\N{BULLET} **Saved base** (default): the walls and building spots of one of the saved bases, turned "
+        "or mirrored, with the buildings rearranged so defences cover the base.\n"
+        "\N{BULLET} **Rings**: a new ring-shaped wall plan.\n\n"
+        "Replies with the blueprint, **Build it**, **layout.json** and **Another one**. The same `seed` "
+        "makes the same base again."
+    )
+
+
+def _bases(v: Viewer) -> str:
+    return (
+        "The library of saved bases, with their links. Every build that's saved and shared adds to it, and "
+        "scans of a base in it show its link instead of building it again.\n"
+        "\N{BULLET} `/bases`: browse them, with pictures and numbers.\n"
+        "\N{BULLET} `/addbase links`: add bases from layout links (up to several at once); the bot opens "
+        "each one in the game and screenshots it, or give your own `screenshot` for a single link.\n"
+        "\N{BULLET} `/removebase number`: take one out (the # on its page in `/bases`)."
+    )
+
+
+def _whitelist(v: Viewer) -> str:
+    return (
+        "Who may build, besides people with tokens.\n"
+        "\N{BULLET} `/whitelist add` / `remove`: a `member`, a `role` or a whole `server`, optionally only on "
+        "one `account`.\n"
+        "\N{BULLET} `/whitelist list`: everyone on it, and where."
+    )
+
+
+def _updates(v: Viewer) -> str:
+    return (
+        "Where this server gets news about the bot (server admins with Manage Server).\n"
+        "\N{BULLET} `/updates channel`: post it in this channel, or the one you pick.\n"
+        "\N{BULLET} `/updates off`: stop it here.\n"
+        "\N{BULLET} `/updates status`: where it goes now."
+        + ("\n\n**Bot admins**: `/announce` sends an update to every server; `/servers` lists them."
+           if v.admin else "")
+    )
+
+
+def _admin_commands(v: Viewer) -> str:
+    """Every bot-admin command in one card (``/help admin``)."""
+    lines = [
+        "**Tokens**",
+        "\N{BULLET} `/tokens give member amount`: add tokens (one = one scan + its build)",
+        "\N{BULLET} `/tokens take member amount`: take some away",
+        "\N{BULLET} `/tokens set member amount`: set their number of tokens",
+        "\N{BULLET} `/tokens remove member`: take all their tokens, and the access that came with them",
+        "\N{BULLET} `/tokens list`: everyone's tokens · `/tokens balance member`: one person's",
+        "",
+        "**Who may build** (free, without tokens)",
+        "\N{BULLET} `/whitelist add` / `remove`: a `member`, `role` or `server`"
+        + (", optionally on one `account`" if v.multi else ""),
+        "\N{BULLET} `/whitelist list`: who's on it",
+        "",
+        "**Bases**",
+        "\N{BULLET} `/replay` without a link: a replay from the bot account's battle log",
+        "\N{BULLET} `/generate`: a new TH19 base from the saved ones (`style: Rings` for a ring of walls)",
+        "\N{BULLET} `/bases`, `/addbase links`, `/removebase number`: the saved bases",
+    ]
+    if v.building:
+        lines += ["", "**The game accounts**",
+                  "\N{BULLET} `/accounts`: what each game account is doing"
+                  + ("; `/share`, `/resume` and `/replay` take an `account`" if v.multi else ""),
+                  "\N{BULLET} `/status` also shows each account to admins"]
+    if v.shop:
+        lines += ["", "**Shop**", "\N{BULLET} `/refund member`: refund the unused part of their latest purchase"]
+        if v.season_pass:
+            lines.append("\N{BULLET} `/season end date` / `/season auto`: when the season (and its passes) ends")
+    lines += ["", "**The bot**",
+              "\N{BULLET} `/servers`: the servers it's in · `/announce`: send an update to all of them"]
+    return "\n".join(lines)
+
+
+TOPICS: list[Topic] = [
+    Topic("scan", "\N{TRIANGULAR RULER} /scan `image` `[title]` `[image2–4]`",
+          "turn a screenshot or replay recording into a blueprint", lambda v: True, _scan),
+    Topic("build", "\N{HAMMER} Build it · /build `layout` `[title]`",
+          "build a base in the game", _building, _build),
+    Topic("share", "\N{LINK SYMBOL} Sharing · /share",
+          "how a build gets saved and its link posted", _building, _share),
+    Topic("resume", "\N{BLACK RIGHT-POINTING TRIANGLE} /resume",
+          "carry on with a build that stopped", _building, _resume),
+    Topic("status", "\N{BAR CHART} /status", "the queue and how long builds will wait", _building, _status),
+    Topic("admin", "\N{CROWN} Bot admin commands", "everything only bot admins can do", _admin, _admin_commands),
+    Topic("accounts", "\N{VIDEO GAME} /accounts (admins)", "the game accounts and what each is doing",
+          lambda v: v.building and v.multi and v.admin, _accounts),
+    Topic("tokens", "\N{ADMISSION TICKETS} Tokens · /tokens balance", "what a token buys",
+          lambda v: v.pays or v.admin, _tokens),
+    Topic("buy", "\N{SHOPPING TROLLEY} /buy", "buy tokens", lambda v: v.shop, _buy),
+    Topic("replay", "\N{FILM FRAMES} /replay `link` `[title]`", "scan a base from a replay link", _building,
+          _replay),
+    Topic("generate", "\N{GAME DIE} /generate `[seed]` `[title]` `[style]` (admins)",
+          "make a new base", _admin, _generate),
+    Topic("bases", "\N{BOOKS} /bases · /addbase · /removebase (admins)", "the saved bases", _admin, _bases),
+    Topic("whitelist", "\N{SCROLL} /whitelist add · remove · list (admins)", "who may build", _admin,
+          _whitelist),
+    Topic("updates", "\N{CHEERING MEGAPHONE} /updates channel · off · status", "bot news in your server",
+          lambda v: True, _updates),
+]
+# Other names people might type for a topic.
+ALIASES = {"build it": "build", "cancel": "build", "save": "share", "save & share": "share", "link": "share",
+           "queue": "status", "token": "tokens", "shop": "buy", "season": "buy", "refund": "buy",
+           "addbase": "bases", "removebase": "bases", "library": "bases", "announce": "updates",
+           "servers": "updates", "info": "scan", "admins": "admin", "give": "admin", "take": "admin"}
+
+
+def topics_for(v: Viewer) -> list[Topic]:
+    """The topics this person is offered."""
+    return [t for t in TOPICS if t.shown(v)]
+
+
+def find(key: str) -> Topic | None:
+    key = key.strip().lower().lstrip("/")
+    key = ALIASES.get(key, key)
+    return next((t for t in TOPICS if t.key == key), None)
+
+
+def topic_embed(v: Viewer, key: str) -> discord.Embed:
+    """The card for ``/help key``; an unknown or not-allowed one lists what there is."""
+    t = find(key)
+    if t is None or not t.shown(v):
+        why = f"There's no help for `{key.strip()[:40]}`."
+        e = discord.Embed(title="\N{BLACK QUESTION MARK ORNAMENT} Help", colour=discord.Colour.gold(),
+                          description=why + " Try one of these:\n" + topic_list(v))
+        return e
+    e = discord.Embed(title=t.title, colour=discord.Colour.gold(), description=t.text(v)[:4096])
+    e.set_footer(text="/help on its own for everything at a glance")
+    return e
+
+
+def topic_list(v: Viewer) -> str:
+    return "\n".join(f"`/help {t.key}`: {t.summary}" for t in topics_for(v))

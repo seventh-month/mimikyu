@@ -122,18 +122,18 @@ def test_builds_only_go_to_allowed_accounts(tmp_path):
     assert alt.reserve()
     i = interaction(member(ALICE))
     assert asyncio.run(start_build(bot, i, Layout(), "x")) is False
-    assert "on account alt" in i.response.sent[-1]  # her one account is busy, not "all accounts"
+    assert "busy" in i.response.sent[-1] and "account" not in i.response.sent[-1]  # no account names
     alt.release()
 
     i = interaction(member(ALICE))
     assert asyncio.run(resume_build(bot, i, "main")) is False
-    assert i.response.sent == ["You aren't allowed to use account main."]
+    assert i.response.sent == ["That isn't one of your builds."]
     i = interaction(member(ALICE))
     assert asyncio.run(share_layout(bot, i, save=True, service=main)) is False
-    assert i.response.sent == ["You aren't allowed to use account main."]
+    assert i.response.sent == ["That isn't one of your builds."]
     i = interaction(member(BOB))
     assert asyncio.run(start_build(bot, i, Layout(), "x")) is False
-    assert i.response.sent == ["Only the account owner can start builds."]
+    assert i.response.sent == ["You don't have access to building."]
 
 
 def test_whitelist_command(tmp_path):

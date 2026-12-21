@@ -28,7 +28,7 @@ def test_builds_and_summarises(tmp_path, edit_mode, grid, blank_editor):
     assert service.current.finished and service.current.placed == 2
     assert "2 of 3 on target" in outcome.summary
     assert "Cannon at (30, 30)" in outcome.summary  # no labelled icon: left by hand
-    assert "no Town Hall" in outcome.summary and "Save" in outcome.summary
+    assert "no Town Hall" in outcome.summary and "saves nothing" in outcome.summary
     for name in ("layout.json", "build.log", "report.json", "final.png", "final_overlay.png", "summary.txt"):
         assert (outcome.out_dir / name).exists(), name
     assert outcome.final_png[:4] == b"\x89PNG"
@@ -66,7 +66,7 @@ def test_only_allowed_users_can_build(tmp_path):
     bot.may_build = lambda user: BaseBot.may_build(bot, user)
     stranger = SimpleNamespace(user=SimpleNamespace(id=7), response=Response())
     assert asyncio.run(start_build(bot, stranger, Layout(), "x")) is False
-    assert sent == [("Only the account owner can start builds.", True)]
+    assert sent == [("You don't have access to building.", True)]
 
 
 class HangingEditor(FakeEditor):
@@ -136,7 +136,7 @@ def test_resume_command_with_nothing_stopped(tmp_path):
     assert sent == [("Nothing to carry on with: the last build finished and placed everything it could.", True)]
     stranger = SimpleNamespace(user=SimpleNamespace(id=7), response=Response())
     assert asyncio.run(resume_build(bot, stranger)) is False
-    assert sent[-1] == ("Only the account owner can start builds.", True)
+    assert sent[-1] == ("You don't have access to building.", True)
 
 
 def test_resumes_a_finished_build_that_left_pieces(tmp_path):
@@ -222,7 +222,7 @@ def test_a_second_request_during_setup_is_turned_away(tmp_path):
         return bot.builder.busy
 
     assert asyncio.run(scenario()) is False  # released once the first request ended
-    assert sum("busy with the game" in t for t in sent) == 2
+    assert sum("The bot is busy right now" in t for t in sent) == 2
     assert sent[-1] == "Can't start yet: stopped for the test"
 
 
@@ -240,7 +240,7 @@ def test_help_explains_the_bot_within_discord_limits(tmp_path):
             assert ("/resume" in text) == (builder is not None)
         if builder is not None:
             assert "You can start builds" in help_embed(bot, SimpleNamespace(id=42)).footer.text
-            assert "limited to the account owner" in help_embed(bot, SimpleNamespace(id=7)).footer.text
+            assert "limited to the bot's owner" in help_embed(bot, SimpleNamespace(id=7)).footer.text
 
 
 def test_members_of_a_whitelisted_role_can_build(tmp_path):
@@ -334,15 +334,18 @@ def test_builds_go_to_a_free_account(tmp_path):
     assert {"accounts", "share", "resume"} <= {c.name for c in bot.tree.get_commands()}
     assert main.reserve()  # main is busy with something else
     assert asyncio.run(start_build(bot, who(), Layout(), "x")) is False
-    assert started == ["alt"] and sent[-1] == "Can't start yet (account alt): stopped for the test"
+    assert started == ["alt"] and sent[-1] == "Can't start yet: stopped for the test"  # no account named
     assert not alt.busy  # released after the failed setup
     assert "**main**: busy" in accounts_text(bot) and "**alt**: free" in accounts_text(bot)
     assert alt.reserve()
     assert asyncio.run(start_build(bot, who(), Layout(), "y")) is False
-    assert sent[-1].startswith("All 2 accounts are busy")
-    assert "on account main" in busy_message(bot, main)
+    assert sent[-1].startswith("The bot is busy with other builds")
+    assert "account" not in busy_message(bot, main)
     text = " ".join(f.name + f.value for f in help_embed(bot, SimpleNamespace(id=42)).fields)
-    assert "/accounts" in text and "One job per account" in text
+    assert "/accounts" not in text and "account" not in text.lower() and "emulator" not in text.lower()
+    bot.admin_ids = frozenset({42})
+    text = " ".join(f.name + f.value for f in help_embed(bot, SimpleNamespace(id=42)).fields)
+    assert "/accounts" in text  # bot admins still see it
 
 
 def test_resume_and_share_name_an_unknown_account(tmp_path):
@@ -359,7 +362,10 @@ def test_resume_and_share_name_an_unknown_account(tmp_path):
                                          BuildService(out_root=tmp_path / "b", name="alt")]), frozenset({42}))
     who = SimpleNamespace(user=SimpleNamespace(id=42), response=Response())
     assert asyncio.run(resume_build(bot, who, "nope")) is False
-    assert sent == ["No account called 'nope'. Accounts: main, alt."]
+    assert sent == ["Leave `account` empty: it's only for bot admins."]  # members don't hear the names
+    bot.admin_ids = frozenset({42})
+    assert asyncio.run(resume_build(bot, who, "nope")) is False
+    assert sent[-1] == "No account called 'nope'. Accounts: main, alt."
 
 
 def test_cancel_stops_a_build_before_its_next_piece(tmp_path, edit_mode, grid, blank_editor):
@@ -412,7 +418,7 @@ def test_cancel_button_is_for_builders_only(tmp_path):
         return view
 
     asyncio.run(press(7))
-    assert sent[-1] == "Only the account owner can cancel builds."
+    assert sent[-1] == "Only the bot's owner can cancel builds."
     asyncio.run(press(42))
     assert sent[-1] == "That build has already finished."
     assert svc.reserve()
@@ -619,9 +625,12 @@ def test_new_builds_go_to_an_account_that_is_ready(tmp_path):
     state["two"] = ("offline", "MuMu instance 1 isn't running")
     assert asyncio.run(start_build(bot, who(), Layout(), "y")) is False
     assert started == ["two"]  # nothing ready: no setup tried
-    assert sent[-1].startswith("No account is ready")
-    assert "**one** is offline (MuMu instance 0 isn't running)" in sent[-1]
-    assert "**three** has the game closed" in sent[-1]
+    assert sent[-1] == "The bot can't start a build right now. Try again in a few minutes."  # a member
+    from basebot.bot import not_ready_message
+    detail = not_ready_message(accounts, {s: state[s.name] for s in accounts})  # what bot admins get
+    assert detail.startswith("No account is ready")
+    assert "**one** is offline (MuMu instance 0 isn't running)" in detail
+    assert "**three** has the game closed" in detail
 
 
 def test_summary_mentions_cards_it_couldnt_name():
@@ -631,3 +640,49 @@ def test_summary_mentions_cards_it_couldnt_name():
     text, _ = summarise(Layout([Building("town_hall", 20, 20)]), BuildReport(), None, 5.0, unrecognised=2)
     assert "2 kind(s) of card left in the tray weren't recognised" in text
     assert "weren't recognised" not in summarise(Layout(), BuildReport(), None, 5.0)[0]
+
+
+def test_summary_leaves_traps_and_hidden_teslas_off_the_place_by_hand_list():
+    from basebot.autobuild import BuildReport, StepResult
+    from basebot.remote_build import summarise
+
+    report = BuildReport([StepResult("bomb", 3, 4, "failed"), StepResult("hidden_tesla", 9, 9, "not_found"),
+                          StepResult("seeking_air_mine", 5, 5, "failed"), StepResult("cannon", 7, 7, "failed")])
+    filled = [StepResult("bomb", 20, 20, "placed")]
+    text, left = summarise(Layout([Building("town_hall", 1, 1)]), report, None, 3.0, filled)
+    assert left == ["Cannon at (7, 7)"]
+    assert "Place by hand (1)" in text and "Tesla" not in text.split("Place by hand")[1].split("\n")[1]
+
+
+def test_saving_an_unfinished_layout_puts_the_leftovers_down_and_tries_again(tmp_path, monkeypatch):
+    from basebot import share
+    from basebot.share import NotFinished
+
+    tries = []
+
+    def save_layout(device, log=print):
+        tries.append("save")
+        if len(tries) < 3:
+            raise NotFinished("something is still in the tray")
+
+    monkeypatch.setattr(share, "save_layout", save_layout)
+    monkeypatch.setattr(share, "share_link", lambda device, slot=3, log=print: "https://link.clashofclans.com/x")
+    svc = BuildService(out_root=tmp_path, device_factory=lambda: object())
+    rounds = iter([["Unrecognised card", "Unrecognised card"], ["Bomb"]])
+    monkeypatch.setattr(svc, "place_leftovers", lambda device: next(rounds))
+    assert svc.share(save=True) == "https://link.clashofclans.com/x"
+    assert len(tries) == 3 and svc.last_leftovers == ["Unrecognised card", "Unrecognised card", "Bomb"]
+
+    # Nothing would go down: it stops, saying so, rather than trying again and again.
+    tries.clear()
+    monkeypatch.setattr(svc, "place_leftovers", lambda device: [])
+    with pytest.raises(BuildNotReady, match="couldn't put"):
+        svc.share(save=True)
+    assert len(tries) == 1
+
+    # A layout that never finishes stops after LEFTOVER_ROUNDS goes.
+    monkeypatch.setattr(share, "save_layout", lambda device, log=print: (_ for _ in ()).throw(NotFinished("no")))
+    monkeypatch.setattr(svc, "place_leftovers", lambda device: ["Bomb"])
+    with pytest.raises(BuildNotReady):
+        svc.share(save=True)
+    assert len(svc.last_leftovers) == svc.LEFTOVER_ROUNDS

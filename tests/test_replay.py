@@ -216,10 +216,12 @@ def test_replay_command_failures(tmp_path):
     assert not asyncio.run(replay_scan(bot, who, 1, "attack"))
     assert "Couldn't open the replay" in who.sent[-1] and not scanned and not svc.busy
 
-    for uid in (7, 43):  # a stranger; a member allowed to build, but not an admin
-        other = _interaction(uid)
-        assert not asyncio.run(replay_scan(bot, other, link=LINK))
-        assert other.sent == ["Only bot admins can use /replay."]
+    stranger = _interaction(7)  # no whitelist, no tokens
+    assert not asyncio.run(replay_scan(bot, stranger, link=LINK))
+    assert stranger.sent == ["You aren't on the whitelist for /replay, and have no tokens."]
+    member = _interaction(43)  # may build, not an admin: links only, not the bot's own battle log
+    assert not asyncio.run(replay_scan(bot, member, 1, "attack"))
+    assert member.sent[-1].startswith("Paste a replay `link`")
     assert not hasattr(game, "intents")
 
     assert svc.reserve()  # a build is being set up
@@ -229,19 +231,20 @@ def test_replay_command_failures(tmp_path):
     svc.release()
 
 
-def test_members_with_tokens_cant_use_it(tmp_path):
+def test_members_with_tokens_use_it_with_a_link(tmp_path):
     from basebot.bot import help_embed, replay_scan
 
     game = FakeGame()
     bot, svc, _ = _bot(tmp_path, game)
-    bot.tokens.give(9, 1)  # a member who pays: may build on every account
+    bot.tokens.give(9, 1)  # a member who pays
     who = _interaction(9)
-    assert not asyncio.run(replay_scan(bot, who))
-    assert who.sent == ["Only bot admins can use /replay."]
-    assert bot.tokens.balance(9) == 1 and game.state == "village" and not svc.busy
-    help_for = lambda uid: [f.name for f in help_embed(bot, SimpleNamespace(id=uid)).fields]  # noqa: E731
-    assert any("/replay" in n for n in help_for(42))
-    assert not any("/replay" in n for n in help_for(9) + help_for(43))
+    assert not asyncio.run(replay_scan(bot, who))  # the bot's own battle log: admins only
+    assert who.sent[-1].startswith("Paste a replay `link`")
+    assert bot.tokens.balance(9) == 1 and game.state == "village" and not svc.busy  # nothing spent
+    text_for = lambda uid: " ".join(f.name + f.value for f in help_embed(bot, SimpleNamespace(id=uid)).fields)  # noqa: E731
+    assert all("/replay link" in text_for(uid) for uid in (9, 42, 43))  # everyone's /help has it
+    assert "Bot admins" in text_for(42) and "/tokens give" in text_for(42)
+    assert not any("Bot admins" in text_for(uid) or "/tokens give" in text_for(uid) for uid in (9, 43))
 
 
 # ---- replay links -----------------------------------------------------------

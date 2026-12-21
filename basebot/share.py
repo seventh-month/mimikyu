@@ -40,6 +40,11 @@ class ShareError(RuntimeError):
     pass
 
 
+class NotFinished(ShareError):
+    """Save was refused: something is still in the tray (the menu's Save reads "Finish later").
+    The spanner menu has been closed again, so the tray is in view."""
+
+
 def _find(frame: np.ndarray, template: str, threshold: float = 0.75) -> tuple[float, float] | None:
     """Centre of a saved UI template on screen, or None. Normalised correlation copes with the
     dimming popups put over the screen."""
@@ -101,23 +106,39 @@ def _read_link(device) -> str | None:
 
 def save_layout(device, log=print) -> None:
     """Save the layout open in Village Edit Mode (spanner menu -> Save). The game goes back to the
-    Layout Editor afterwards."""
+    Layout Editor afterwards. Since December 2026 the game asks first, "Save Changes - Are you
+    sure you want to save your changes?" (Cancel / Okay): Okay. If that question is already up
+    (an earlier try stopped at it), it just answers it."""
     frame = device.screenshot()
-    if _find(frame, "save_button.png") is None:  # menu closed: open it
-        spanner = _find(frame, "edit_spanner.png") or _wait_for(device, "edit_spanner.png", timeout=8)
-        if spanner is None:
-            raise ShareError("The game isn't in Village Edit Mode, so there's nothing to save.")
-        device.tap(*spanner)
-    save = _wait_for(device, "save_button.png", timeout=6)
-    if save is None:
-        if _find(device.screenshot(), "cancel_button.png") is not None:  # Save reads "Finish later"
-            raise ShareError("The layout isn't finished yet (something is still in the tray), so it can't be "
-                             "saved and shared. Place what's left, then try again.")
-        raise ShareError("The spanner menu didn't open.")
-    device.tap(*save)
-    if _wait_for(device, "layout_editor_title.png", timeout=15) is None:
-        raise ShareError("Pressed Save but the game didn't go back to the Layout Editor (is the layout finished?).")
-    log("layout saved")
+    if _find(frame, "save_changes_title.png") is None:
+        if _find(frame, "save_button.png") is None:  # menu closed: open it
+            spanner = _find(frame, "edit_spanner.png") or _wait_for(device, "edit_spanner.png", timeout=8)
+            if spanner is None:
+                raise ShareError("The game isn't in Village Edit Mode, so there's nothing to save.")
+            device.tap(*spanner)
+        save = _wait_for(device, "save_button.png", timeout=6)
+        if save is None:
+            if _find(device.screenshot(), "cancel_button.png") is not None:  # Save reads "Finish later"
+                from .navigate import _close_menu
+                try:
+                    _close_menu(device)  # back to the tray, so what's left can be put down
+                except ShareError:
+                    pass  # putting the leftovers down then finds no tray, and says so
+                raise NotFinished("The layout isn't finished yet (something is still in the tray), so it can't be "
+                                  "saved and shared. Place what's left, then try again.")
+            raise ShareError("The spanner menu didn't open.")
+        device.tap(*save)
+    end = time.time() + 15
+    while time.time() < end:
+        frame = device.screenshot()
+        if _find(frame, "layout_editor_title.png") is not None:
+            log("layout saved")
+            return
+        if _find(frame, "save_changes_title.png") is not None and (ok := _find(frame, "collect_all_okay.png")):
+            device.tap(*ok)
+            end = max(end, time.time() + 10)  # the save itself can take a moment
+        time.sleep(0.5)
+    raise ShareError("Pressed Save but the game didn't go back to the Layout Editor (is the layout finished?).")
 
 
 def share_link(device, slot: int = 3, log=print) -> str:

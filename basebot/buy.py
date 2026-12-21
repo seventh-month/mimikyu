@@ -115,47 +115,37 @@ def support_mention(shop: "Shop") -> str:
 
 
 def welcome_embed(shop: "Shop", member, pack: Pack) -> discord.Embed:
+    """The first message in a buyer's new channel: what they got, and three steps to a copied base."""
     who = support_mention(shop)
-    help_line = f"\n\n**Need a hand?** Ping {who} here." if who else ""
     e = discord.Embed(
         title="Welcome to Mimikyu \N{GHOST}",
         colour=looks.GOOD,
-        description=(
-            "**Mimikyu** copies Clash of Clans bases for you. Show it any base and it reads every building "
-            "and wall, draws you a blueprint, then **builds the base for real** on one of our game accounts and "
-            "gives you a share link that opens it straight in your game, ready to copy."
-            + help_line
-        ),
+        description=f"Thanks for your purchase! You got **{pack.gives}**.\n"
+        "Show Mimikyu any base and it builds it for you, then sends a link that copies it into your game.",
     )
     e.add_field(
-        name="How to use it (right here, in this channel)",
+        name="How it works (right here, in this channel)",
         inline=False,
         value=(
-            "**1.** `/scan` with a screenshot of the base: zoomed all the way out, the whole base on screen. "
-            "Up to 3 more close-ups (`image2`–`image4`) help with buildings hidden behind tall ones. A screen "
-            "recording of a replay works too.\n"
-            "**2.** Check the blueprint. If something's off, press **Rescan** with a clearer screenshot (free).\n"
-            "**3.** Press **Build it**. A full base takes about 30–60 minutes; progress is posted here.\n"
-            "**4.** When it's done, check the result picture, then press **Save & share** for the link. Tap it "
-            "in Clash of Clans to copy the base."
+            "**1. `/scan`** a screenshot of the base, zoomed all the way out (or `/replay` a replay link).\n"
+            "**2. Check the blueprint.** Something wrong? **Rescan** is free.\n"
+            "**3. Press Build it.** About 15–25 min later you're pinged with a link: tap it in Clash of Clans "
+            "to copy the base."
         ),
     )
     e.add_field(
         name="Tokens",
         inline=False,
         value=(
-            "One token is one `/scan` and one build of it (also for a base we've already built: you get its "
-            "link straight away). A scan that can't read the base, or a build that can't start, gives the token "
-            "back. "
-            + ("A **season pass** means unlimited scans and builds until the season ends. " if shop.sells_pass
+            "1 token = 1 scan + its build. If it fails, you get the token back."
+            + (" A **season pass** gives unlimited scans and builds until the season ends." if shop.sells_pass
                else "")
-            + "`/tokens balance` shows what you have; `/buy` for more."
+            + "\n`/tokens balance` to check · `/buy` for more · `/help` for everything else"
         ),
     )
-    e.add_field(name="You just got", value=pack.gives, inline=False)
-    e.set_footer(
-        text="Only you and the admins can see this channel. /help shows every command."
-    )
+    if who:
+        e.add_field(name="Need a hand?", value=f"Ping {who} here.", inline=False)
+    e.set_footer(text="Only you and the admins can see this channel.")
     return e
 
 

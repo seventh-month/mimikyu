@@ -53,7 +53,9 @@ def test_result_card_groups_what_to_place_by_hand():
     e = looks.result_embed("Base", outcome)
     f = fields(e)
     assert "**8** of 9 on target" in e.description and "34 min" in e.description
-    assert f["\N{HAMMER AND WRENCH} Place by hand (3)"].startswith("Wall ×2 · Hero Hall")
+    assert f["\N{HAMMER AND WRENCH} Place by hand (3)"].startswith("\N{BULLET} Wall at (3, 4)")  # few: with spots
+    grouped = fields(looks.result_embed("Base", BuildOutcome(BuildReport(steps), "", None, b"", b"", 34.0, left * 3)))
+    assert grouped["\N{HAMMER AND WRENCH} Place by hand (9)"].startswith("Wall ×6 · Hero Hall ×3")  # many: grouped
     assert "\N{LEFT-POINTING MAGNIFYING GLASS} Worth a look (1)" in f
     assert f["\N{PACKAGE} Put in free space (3)"] == "Bomb ×3"
     assert f["\N{NO ENTRY SIGN} No room left for"] == "X-Bow"
@@ -92,3 +94,22 @@ def test_result_card_mentions_cards_it_couldnt_name():
     e = looks.result_embed("Base", outcome)
     assert "\N{BLACK QUESTION MARK ORNAMENT} Not recognised (1)" in fields(e)
     assert e.colour == looks.CHECK  # something's left to do by hand
+
+
+def test_result_card_carries_the_share_link_and_what_went_down_to_save_it():
+    steps = [StepResult("x_bow", 1, 1, "placed")] * 8
+    left = ["Hero Hall at (41, 9): no room", "Cannon (meant for (3, 4)): put in free space, move it"]
+    outcome = BuildOutcome(BuildReport(steps), "", None, b"", b"", 12.0, left, [], unrecognised=1)
+    link = "https://link.clashofclans.com/en?action=OpenLayout&id=TH19%3AHV%3AAAAA"
+    e = looks.result_embed("Base", outcome, "main", link=link, leftovers=["unrecognised card"] * 2, auto=True)
+    f = fields(e)
+    assert link in e.description and "Open it in Clash of Clans" in e.description
+    # a few pieces to place by hand are listed with their spots, not just their names
+    assert f["\N{HAMMER AND WRENCH} Place by hand (2)"] == "\N{BULLET} " + "\n\N{BULLET} ".join(left)
+    assert f["\N{INBOX TRAY} Put down so the game would save (2)"].startswith("unrecognised card ×2")
+    assert "went down in free space" in f["\N{BLACK QUESTION MARK ORNAMENT} Not recognised (1)"]
+    assert e.colour == looks.GOOD and e.footer.text == "Account main · Saved and shared"
+
+    failed = looks.result_embed("Base", outcome, share_error="The spanner menu didn't open.", auto=True)
+    assert "spanner menu" in fields(failed)["\N{WARNING SIGN} Not saved yet"]
+    assert failed.colour == looks.CHECK and failed.footer.text == "Not saved yet"

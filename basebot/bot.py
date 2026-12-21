@@ -76,7 +76,7 @@ from pathlib import Path
 import discord
 from discord import app_commands
 
-from . import looks
+from . import helptext, looks
 from .autobuild import BuildCancelled
 from .catalogue import get_type
 from .build_queue import BUSY_SECONDS, BuildQueue, Waiting, job_seconds, plan
@@ -547,12 +547,19 @@ async def replay_scan(bot: BaseBot, interaction: discord.Interaction, number: in
     """/replay: open a replay on a game account's emulator, from that account's battle log or
     from a replay ``link`` (the game's Share link, opened in the game), screenshot the base
     paused at the replay's start, and reply as /scan does (blueprint, Build it, Rescan).
-    Bot admins (WHITELIST_ADMINS) only: it drives the game's battle log and opens links on the
-    accounts, so it isn't for everyone who may build."""
+    Anyone who may /scan can use it with a link (it costs what a scan costs); the bot account's
+    own battle log (no link) is for bot admins."""
     from .replay import replay_link
 
-    if not bot.is_admin(interaction.user):
-        await interaction.response.send_message("Only bot admins can use /replay.", ephemeral=True)
+    admin = bot.is_admin(interaction.user)
+    if not bot.may_scan(interaction.user):
+        await interaction.response.send_message("You aren't on the whitelist for /replay, and have no tokens.",
+                                                ephemeral=True)
+        return False
+    if not admin and not link:
+        await interaction.response.send_message(
+            "Paste a replay `link`: in the game, battle log, the share icon next to **Replay**, then **Share link**.",
+            ephemeral=True)
         return False
     if link:
         link = replay_link(link)
@@ -566,8 +573,8 @@ async def replay_scan(bot: BaseBot, interaction: discord.Interaction, number: in
         await interaction.response.send_message("Reading replays needs the bot's emulator, which isn't set up.",
                                                 ephemeral=True)
         return False
-    allowed = list(pool(bot).services)  # admins may use every account
-    svc = await pick_account(bot, interaction, account)
+    allowed = list(pool(bot).services)  # a replay builds nothing: any account can open it
+    svc = await pick_account(bot, interaction, account) if admin else None
     if svc is False:
         return False
     if svc is not None and svc not in allowed:
@@ -596,19 +603,20 @@ async def replay_scan(bot: BaseBot, interaction: discord.Interaction, number: in
                 refund_scan(bot, ticket)
             await interaction.followup.send(embed=looks.error_embed(
                 "Couldn't open the replay",
-                f"{e}{on_account(svc, bot)}" + ("\n\nYour token was given back." if charged else "")))
+                f"{e}{on_account(svc, bot) if admin else ''}" + ("\n\nYour token was given back." if charged else "")))
             return False
     finally:
         free_account(bot, svc)
     import cv2
 
     ok, png = cv2.imencode(".png", frame)
+    where_ = on_account(svc, bot) if admin else ""
     if link:
-        name, said, default = "replay_link.png", f"The linked replay{on_account(svc, bot)}", "Linked replay"
+        name, said, default = "replay_link.png", f"The linked replay{where_}", "Linked replay"
     else:
         where = f"{'ranked ' if ranked else ''}{REPLAY_LOGS[which]}"
         name = f"replay{number}_{which}{'_ranked' if ranked else ''}.png"
-        said, default = f"Replay {number} from the {where}{on_account(svc, bot)}", f"Replay {number} ({where})"
+        said, default = f"Replay {number} from the {where}{where_}", f"Replay {number} ({where})"
     await interaction.followup.send(f"{said}, paused at its start:",
                                     file=discord.File(io.BytesIO(png.tobytes()), filename=name))
     await send_scan(bot, interaction, [CapturedImage(png.tobytes(), name)], title or default, None, *paid)
@@ -704,9 +712,9 @@ class CancelView(discord.ui.View):
     @discord.ui.button(label="Cancel build", emoji="\N{OCTAGONAL SIGN}", style=discord.ButtonStyle.danger)
     async def cancel(self, interaction: discord.Interaction, button: discord.ui.Button):
         if self.svc not in mine(self.bot, interaction.user):
-            await interaction.response.send_message("Only whoever started it (or the account owner) can cancel "
+            await interaction.response.send_message("Only whoever started it (or the bot's owner) can cancel "
                                                     "this build." if usable(self.bot, interaction.user) else
-                                                    "Only the account owner can cancel builds.", ephemeral=True)
+                                                    "Only the bot's owner can cancel builds.", ephemeral=True)
             return
         if not self.svc.cancel():
             await interaction.response.send_message("That build has already finished.", ephemeral=True)
@@ -732,9 +740,9 @@ DONE = {"view": None, "attachments": []}
 
 
 def account_name(svc: BuildService, bot) -> str:
-    """The account's name for a card's footer when the bot has several, else ""."""
-    p = pool(bot)
-    return svc.name if p and p.multi and svc.name else ""
+    """The account's name for a card's footer: none. Members don't need to know the bot builds
+    on game accounts in emulators (2026-12-21); bot admins have /accounts and /status."""
+    return ""
 
 
 def pool(bot) -> BuildPool | None:
@@ -798,7 +806,7 @@ def mine(bot, user: discord.abc.User) -> list[BuildService]:
 
 
 def not_yours(svc: BuildService) -> str:
-    return f"You aren't allowed to use account {svc.name or 'main'}."
+    return "That isn't one of your builds."
 
 
 def on_account(svc: BuildService, bot) -> str:
@@ -859,7 +867,7 @@ async def _start_build(bot: BaseBot, interaction: discord.Interaction, layout: L
         return False
     allowed = usable(bot, interaction.user)
     if not allowed:
-        await interaction.response.send_message("Only the account owner can start builds.", ephemeral=True)
+        await interaction.response.send_message("You don't have access to building.", ephemeral=True)
         return False
     if service is not None and service not in (mine(bot, interaction.user) if resume else allowed):
         await interaction.response.send_message(not_yours(service), ephemeral=True)
@@ -881,7 +889,8 @@ async def _start_build(bot: BaseBot, interaction: discord.Interaction, layout: L
         checks = await check_accounts(bot, open_)
         svc = next((s for s in open_ if checks.get(s, ("",))[0] == "online" and s.reserve()), None)
         if svc is None and not (queue is not None and len(open_) < len(targets)):
-            await interaction.followup.send(not_ready_message(allowed, checks), ephemeral=True)
+            await interaction.followup.send(not_ready_message(allowed, checks, bot.is_admin(interaction.user)),
+                                            ephemeral=True)
             return False
     elif open_:
         # Held until run_build finishes, so setup counts as busy too.
@@ -895,7 +904,7 @@ async def _start_build(bot: BaseBot, interaction: discord.Interaction, layout: L
             return False
         deferred = queued = True
     _job_started(bot, svc, left)
-    where = f" (account {svc.name})" if accounts.multi and svc.name else ""
+    where = f" (account {svc.name})" if accounts.multi and svc.name and bot.is_admin(interaction.user) else ""
     try:
         if not deferred:
             await interaction.response.defer(ephemeral=True, thinking=True)
@@ -933,7 +942,7 @@ async def _start_build(bot: BaseBot, interaction: discord.Interaction, layout: L
             view=cancel, **gif_file,
         )
         if not queued:  # a queued request's interaction may have expired (15 min)
-            await interaction.followup.send("Started. Leave the emulator alone until it's finished.", ephemeral=True)
+            await interaction.followup.send("Started: you'll be pinged here when it's done.", ephemeral=True)
     except BaseException:
         free_account(bot, svc)
         raise
@@ -1057,10 +1066,8 @@ async def wait_in_queue(bot: BaseBot, interaction: discord.Interaction, targets:
     entry = queue.add(interaction.user.id, title, pieces, targets, resume)
     starts, _ = plan(free_in(bot, checks), list(queue))
     start_in = starts.get(entry, (None, None))[1]
-    when = f"about **{looks.minutes(start_in)}**" if start_in is not None else "once its emulator is back online"
-    one = len(targets) == 1
-    busy = (f"Account **{discord.utils.escape_markdown(targets[0].name)}** is busy" if one and targets[0].name
-            else "The bot is busy" if one else f"All {len(targets)} accounts you can use are busy")
+    when = f"about **{looks.minutes(start_in)}**" if start_in is not None else "as soon as the bot can build again"
+    busy = "The bot is busy"
     view = QueueView(bot, entry)
     try:
         await _say(interaction, deferred, (
@@ -1121,9 +1128,11 @@ def status_embed(bot: BaseBot, user: discord.abc.User, checks: dict | None = Non
     for e in entries[:limit]:
         svc, start_in = starts.get(e, (None, None))
         queue.append((discord.utils.escape_markdown(e.title), e.pieces, start_in,
-                      discord.utils.escape_markdown(svc.name or "main") if multi and svc is not None else "",
+                      discord.utils.escape_markdown(svc.name or "main") if multi and svc is not None
+                      and getattr(bot, "is_admin", lambda u: False)(user) else "",
                       e.user == user.id))
-    return looks.status_embed(rows, queue, more=max(0, len(entries) - limit))
+    return looks.status_embed(rows, queue, more=max(0, len(entries) - limit),
+                              show_accounts=bool(getattr(bot, "is_admin", lambda u: False)(user)))
 
 
 def busy_message(bot: BaseBot, service: BuildService | None = None,
@@ -1133,15 +1142,12 @@ def busy_message(bot: BaseBot, service: BuildService | None = None,
     accounts = pool(bot)
     allowed = allowed or accounts.services
     if service is None and len(allowed) > 1:
-        yours = "" if len(allowed) == len(accounts.services) else " you can use"
-        return f"All {len(allowed)} accounts{yours} are busy (see `/accounts`)."
+        return "The bot is busy with other builds."
     svc = service or allowed[0]
     p = svc.current
-    named = f" on account {svc.name}" if accounts.multi and svc.name else ""
     if p is not None and not p.finished:
-        return f"A build is already running{named} ({p.line()})."
-    return (f"The bot is busy with the game{named} right now (getting it ready for a build, or "
-            "saving/sharing).")
+        return f"A build is already running ({p.line()})."
+    return "The bot is busy right now (getting ready for a build, or saving and sharing one)."
 
 
 async def run_build(bot: BaseBot, status: discord.Message, layout: Layout, title: str, prepared,
@@ -1162,7 +1168,7 @@ async def _run_build(bot: BaseBot, svc: BuildService, status: discord.Message, l
     name = discord.utils.escape_markdown(title)
     payment = BUILD_PAYMENT.get()  # None for /resume and for members who don't pay
     account = account_name(svc, bot)
-    again = f"/resume {svc.name}" if pool(bot).multi and svc.name else "/resume"
+    again = "/resume"
     gif = build_gif(bot)[0]  # already attached to the status message, if it's a file
 
     async def keep_posting() -> None:
@@ -1200,14 +1206,32 @@ async def _run_build(bot: BaseBot, svc: BuildService, status: discord.Message, l
         return
     finally:
         ticker.cancel()
+    auto = getattr(bot, "auto_share", False)
+    link, share_error, leftovers = None, None, []
+    if auto:  # save and share it now, while the account is still reserved for this build
+        try:
+            await status.edit(**DONE, embed=looks.sharing_embed(name, outcome.minutes))
+        except discord.HTTPException:
+            pass
+        try:
+            link = await asyncio.to_thread(svc.share, True)
+        except Exception as e:  # noqa: BLE001 - the result still goes out, with the button to try again
+            if not isinstance(e, (BuildNotReady, RuntimeError)):
+                log.exception("auto share failed")
+            share_error = str(e) or type(e).__name__
+        leftovers = list(getattr(svc, "last_leftovers", None) or [])
+        if link:
+            await remember_link(bot, layout, link, title, user.id, outcome.final_png)
     await status.edit(**DONE, embed=discord.Embed(
         title=f"\N{WHITE HEAVY CHECK MARK} Built {name}", colour=looks.GOOD,
         description=f"Done in {looks.minutes(outcome.minutes * 60)}. Results below \N{DOWNWARDS BLACK ARROW}"))
     files = [discord.File(io.BytesIO(outcome.overlay_png), filename="result_with_targets.png"),
              discord.File(io.BytesIO(outcome.final_png), filename="result.png"),
              discord.File(io.BytesIO(outcome.summary.encode()), filename="summary.txt")]
-    await status.channel.send(user.mention, embed=looks.result_embed(name, outcome, account), files=files,
-                              view=SaveShareView(bot, svc, layout, title, outcome.final_png))
+    view = link_view(link) if link else SaveShareView(bot, svc, layout, title, outcome.final_png,
+                                                      again=share_error is not None)
+    await status.channel.send(user.mention, files=files, view=view, embed=looks.result_embed(
+        name, outcome, account, link=link, leftovers=leftovers, share_error=share_error, auto=auto))
 
 
 def _give_back_if_nothing_placed(bot: BaseBot, svc: BuildService, payment: Payment | None) -> str:
@@ -1224,10 +1248,12 @@ class SaveShareView(discord.ui.View):
     scans of the same base get the link without building it again."""
 
     def __init__(self, bot: BaseBot, svc: BuildService | None = None, layout: Layout | None = None,
-                 title: str = "", screenshot: bytes | None = None):
+                 title: str = "", screenshot: bytes | None = None, again: bool = False):
         super().__init__(timeout=6 * 3600)
         self.bot, self.svc, self.layout, self.title = bot, svc, layout, title
         self.screenshot = screenshot  # the finished build, kept with the saved layout
+        if again:  # sharing straight after the build didn't work
+            self.save_share.label = "Try Save & share again"
 
     @discord.ui.button(label="Save & share", emoji="\N{LINK SYMBOL}", style=discord.ButtonStyle.success)
     async def save_share(self, interaction: discord.Interaction, button: discord.ui.Button):
@@ -1249,7 +1275,7 @@ async def share_layout(bot: BaseBot, interaction: discord.Interaction, save: boo
     later scans of the same base."""
     accounts = pool(bot)
     if not usable(bot, interaction.user):
-        await interaction.response.send_message("Only the account owner can save and share layouts.", ephemeral=True)
+        await interaction.response.send_message("You don't have access to saving and sharing.", ephemeral=True)
         return False
     allowed = mine(bot, interaction.user)
     if not allowed:
@@ -1267,23 +1293,38 @@ async def share_layout(bot: BaseBot, interaction: discord.Interaction, save: boo
         await interaction.response.defer(thinking=True)
         link = await asyncio.to_thread(svc.share, save)
     except (BuildNotReady, RuntimeError) as e:
-        await interaction.followup.send(f"Can't {'save and ' if save else ''}share yet{on_account(svc, bot)}: {e}")
+        await interaction.followup.send(f"Can't {'save and ' if save else ''}share yet: {e}")
         return False
     finally:
         free_account(bot, svc)
-    library = getattr(bot, "library", None)
-    if save and layout is not None and layout.buildings and library is not None:
-        try:
-            await asyncio.to_thread(library.save, layout, link, title, interaction.user.id, screenshot=screenshot)
-        except Exception:  # noqa: BLE001 - the link still goes out; only remembering it failed
-            log.exception("couldn't keep the saved layout's link")
-    where = f"Account {svc.name} · layout slot {svc.SHARE_SLOT}" if accounts.multi and svc.name \
-        else f"Layout slot {svc.SHARE_SLOT}"
-    view = discord.ui.View()
-    if link.startswith(("http://", "https://")):  # a button straight into the game
-        view.add_item(discord.ui.Button(label="Open in Clash of Clans", url=link, emoji="\N{CROSSED SWORDS}"))
-    await interaction.followup.send(embed=looks.link_embed(link, where, save), view=view)
+    if save:
+        await remember_link(bot, layout, link, title, interaction.user.id, screenshot)
+    where = f"Account {svc.name} · layout slot {svc.SHARE_SLOT}" if accounts.multi and svc.name and \
+        bot.is_admin(interaction.user) else ""
+    leftovers = list(getattr(svc, "last_leftovers", None) or []) if save else []
+    await interaction.followup.send(embed=looks.link_embed(link, where, save, leftovers), view=link_view(link))
     return True
+
+
+async def remember_link(bot: BaseBot, layout: Layout | None, link: str, title: str, user_id: int,
+                        screenshot: bytes | None) -> None:
+    """Keep a saved layout with its link (``bot.library``), so later scans of the same base get
+    the link without building it again."""
+    library = getattr(bot, "library", None)
+    if layout is None or not layout.buildings or library is None:
+        return
+    try:
+        await asyncio.to_thread(library.save, layout, link, title, user_id, screenshot=screenshot)
+    except Exception:  # noqa: BLE001 - the link still goes out; only remembering it failed
+        log.exception("couldn't keep the saved layout's link")
+
+
+def link_view(link: str | None) -> discord.ui.View:
+    """A button straight into the game, for a share link."""
+    view = discord.ui.View()
+    if link and link.startswith(("http://", "https://")):
+        view.add_item(discord.ui.Button(label="Open in Clash of Clans", url=link, emoji="\N{CROSSED SWORDS}"))
+    return view
 
 
 def accounts_text(bot: BaseBot, checks: dict | None = None) -> str:
@@ -1300,8 +1341,11 @@ def accounts_text(bot: BaseBot, checks: dict | None = None) -> str:
     return "\n".join(lines)
 
 
-def not_ready_message(allowed: list[BuildService], checks: dict) -> str:
-    """Why no account could take a new build: each one busy, offline or with the game closed."""
+def not_ready_message(allowed: list[BuildService], checks: dict, admin: bool = True) -> str:
+    """Why no account could take a new build: each one busy, offline or with the game closed
+    (for bot admins; others are just told to try again later)."""
+    if not admin:
+        return "The bot can't start a build right now. Try again in a few minutes."
     why = []
     for s in allowed:
         name = f"**{discord.utils.escape_markdown(s.name or 'main')}**"
@@ -1347,94 +1391,65 @@ def account_rows(bot: BaseBot, checks: dict | None = None) -> list[tuple[str, st
 
 
 def help_embed(bot: BaseBot, user: discord.abc.User) -> discord.Embed:
-    """What /help and /info show: what the bot does, and how to use each command."""
+    """What /help and /info show: what the bot does, and how to use each command. Short on
+    purpose: one or two lines per command, the details are on the cards the bot posts."""
+    building = bot.builder is not None
     e = discord.Embed(
         title="Base Bot",
         colour=discord.Colour.gold(),
-        description=(
-            "Turns a Clash of Clans base screenshot or replay recording into a **blueprint**: a picture "
-            "of the layout (the **layout.json** button gives you the list of every building and wall)."
-            + (" It can also **build** that layout on the account linked to the bot, then save it and "
-               "post a share link so anyone can copy it." if bot.builder is not None else "")
-        ),
+        description="Turns a screenshot or replay of a Clash of Clans base into a **blueprint**"
+        + (", builds it in the game and posts a **share link** anyone can copy." if building else "."),
     )
-    e.add_field(name="/scan `image` `[title]` `[image2–4]`", inline=False, value=(
-        "Send a screenshot (PNG, JPG, WEBP) or a short screen recording (MP4, MOV, WEBM, up to 50 MB) of a "
-        "base. You get the blueprint image back.\n"
-        "**Tips:** zoom all the way out so the whole base is on screen; for a replay, the first few "
-        "seconds before troops are deployed are enough. Up to 3 more screenshots of the same base "
-        "(`image2`–`image4`), e.g. zoomed-in close-ups of parts hidden behind tall buildings, fill in what "
-        "the first one missed. Check the blueprint: a missed or misread "
-        "building can be fixed by editing the `layout.json` (button under the blueprint), or press **Rescan** to scan again (the same files, "
-        "or upload clearer ones). Only whoever ran the scan (or an admin) can press its buttons."
+    e.add_field(name="\N{TRIANGULAR RULER} /scan `image` `[title]` `[image2–4]`", inline=False, value=(
+        "A screenshot or short replay recording (up to 50 MB) of a base, zoomed all the way out. Up to 3 "
+        "extra close-ups help with buildings hidden behind tall ones.\n"
+        "Something misread? **Rescan**, or fix the **layout.json** and use `/build`."
     ))
-    if bot.builder is None:
-        e.set_footer(text="Building on an account isn't switched on for this bot.")
+    if not building:
+        e.set_footer(text="Building isn't switched on for this bot." + MORE_HELP)
         return e
-    e.add_field(name="Build it (button under a /scan) · /build `layout` `[title]`", inline=False, value=(
-        "Builds the layout in the game on the bot's account, in spare **layout slot 3**. The bot opens "
-        "the Layout Editor, clears slot 3 and places everything piece by piece, then fills any spare "
-        "space with traps and leftovers. A full base takes about 30–60 min; progress is posted as it goes. "
-        "**Cancel build** on the progress message stops it after the current piece (nothing is saved).\n"
-        "`/build` does the same from a `layout.json` (e.g. one you corrected by hand)."
+    auto = getattr(bot, "auto_share", False)
+    e.add_field(name="\N{HAMMER} Build it (under a scan) · /build `layout`", inline=False, value=(
+        "Builds it in the game for you: about 15–25 min, progress posted as it goes. "
+        + ("When it's done you're pinged with the result and its share link." if auto else
+           "When it's done, check it, then press **Save & share** for the link.")
+        + " `/build` takes a `layout.json` instead."
     ))
-    if bot.is_admin(user):
-        e.add_field(name="/replay `[link]` `[number]` `[battle_log]` `[ranked]` (admins)", inline=False, value=(
-            "Paste a **replay link** (in the game: battle log, the share icon next to Replay, **Share link**) and the "
-            "bot opens it in the game and reads the base. Without a link it reads a replay from the bot account's "
-            "battle log instead. Either way the bot opens the replay, "
-            "pauses it before any troops land, screenshots the base and replies like `/scan` (with **Build it**). "
-            "The **attack log** has the bases the account attacked; the **defense log** its own base. `number` 1 is "
-            "the newest replay still kept (old battles lose their replay)."
+    e.add_field(name="\N{CLOCKWISE RIGHTWARDS AND LEFTWARDS OPEN CIRCLE ARROWS} Other commands", inline=False,
+                value="\n".join([
+                    "`/replay link`: scan a base from a replay link",
+                    "`/resume`: carry on with a build that stopped part way",
+                    "`/share`: post your latest build's link again",
+                    "`/status`: the queue and how long until your build starts",
+                ]))
+    if bot.is_admin(user):  # never shown to anyone else
+        e.add_field(name="\N{CROWN} Bot admins", inline=False, value=(
+            "`/tokens give` · `take` · `set` · `remove` · `list` · `balance member`: members' tokens\n"
+            "`/whitelist add` · `remove` · `list`: who may build for free\n"
+            "`/replay` without a link · `/generate` · `/bases` · `/addbase` · `/removebase`\n"
+            + ("`/accounts` · " if pool(bot).multi else "") + "`/servers` · `/announce`"
+            + (" · `/refund`" if getattr(bot, "shop", None) is not None else "")
+            + "\n`/help admin` explains each one."
         ))
-        e.add_field(name="/generate `[seed]` `[title]` `[style]` (admins)", inline=False, value=(
-            "Makes a new TH19 base on its own. By default it takes the walls and building spots of one of the "
-            "saved bases (turned or mirrored) and decides which building goes where, so defences cover the base "
-            "and each building sits as deep as the saved bases keep it. `style: Rings` uses a new ring-shaped wall "
-            "plan instead. Replies with the blueprint, "
-            "**Build it**, **layout.json** and **Another one**. The same `seed` makes the same base again."
-        ))
-    e.add_field(name="Save & share (button under a finished build) · /share", inline=False, value=(
-        "**Save & share** saves slot 3 and posts its share link (the game only allows this once nothing "
-        "is left in the tray). `/share` posts slot 3's link without saving; it opens the Layout Editor "
-        "itself from wherever the game is (but won't close an open edit mode, so unsaved work isn't lost)."
-    ))
-    e.add_field(name="/resume", inline=False, value=(
-        "Carries on with the last build if it stopped part way or left pieces unplaced. Disconnects "
-        "(\"Anyone there?\") are reloaded and resumed automatically."
-    ))
-    accounts = pool(bot)
-    if accounts.multi:
-        e.add_field(name=f"Accounts ({len(accounts.services)}) · /accounts", inline=False, value=(
-            "The bot builds on several game accounts at once. A new build goes to the first free account; "
-            "**Save & share** saves on the account that built it. `/share` and `/resume` take an optional "
-            "account name (default: the newest build). `/accounts` shows what each one is doing."
-        ))
-        one_job = "• One job per account: when every account you can use is busy, "
-    else:
-        one_job = "• One job at a time: while a build, save or share is running, "
-    e.add_field(name="Good to know", inline=False, value=(
-        one_job + "a new build joins the queue and starts by itself (you're pinged); `/status` shows the queue "
-        "and the wait for each emulator.\n"
-        "• Leave the emulator alone during a build.\n"
-        "• The bot only ever builds in and saves slot 3; your active base isn't touched.\n"
-        "• Check the result in the game before pressing Save & share: pieces that couldn't be placed "
-        "are listed in the build summary."
+    e.add_field(name="\N{INFORMATION SOURCE} Good to know", inline=False, value=(
+        "\N{BULLET} If the bot is busy, your build joins the queue and starts by itself (you're pinged).\n"
+        "\N{BULLET} Pieces that missed their spot are listed on the result (traps and Hidden Teslas aren't)."
     ))
     if pays(bot, user):
         n = bot.tokens.balance(user.id)
-        e.add_field(name="Tokens · /tokens balance", inline=False, value=(
-            f"You have **{n}** token{'s' if n != 1 else ''}. One token is one `/scan` plus one **Build it** of "
-            "that scan (also for a base that was already built: the scan shows its link). Rescans are free until "
-            "it builds, and if you never build it your next `/scan` reuses that token; `/build` from a layout.json costs a token; `/resume` and **Save & share** are free. A "
-            "scan that can't read the base, or a build that can't start, gives the token back. "
+        e.add_field(name=f"\N{ADMISSION TICKETS} Tokens: you have {n} · /tokens balance", inline=False, value=(
+            "One token = one `/scan` + one **Build it** of it. Rescans, `/resume` and sharing are free, and a scan "
+            "or build that fails gives the token back. "
             + (f"Buy more with `/buy` in <#{bot.shop.buy_channel_id}>." if bot.shop is not None
                else "Ask an admin for more.")))
-        e.set_footer(text="You can cancel, resume, save and share your own builds.")
+        e.set_footer(text="You can cancel, resume, save and share your own builds." + MORE_HELP)
         return e
-    e.set_footer(text="You can start builds." if bot.may_build(user)
-                 else "Building, saving and sharing are limited to the account owner.")
+    e.set_footer(text=("You can start builds." if bot.may_build(user)
+                       else "Building, saving and sharing are limited to the bot's owner.") + MORE_HELP)
     return e
+
+
+MORE_HELP = " · /help command (e.g. /help share) for the details of one command"
 
 
 def servers_embed(guilds) -> discord.Embed:
@@ -1455,9 +1470,31 @@ def servers_embed(guilds) -> discord.Embed:
                          description="\n".join(lines) or "No servers yet.")
 
 
+def help_viewer(bot: BaseBot, user: discord.abc.User) -> helptext.Viewer:
+    """What /help needs to know about the bot and the person asking."""
+    building = bot.builder is not None
+    shop = getattr(bot, "shop", None)
+    return helptext.Viewer(
+        building=building, may_build=building and bot.may_build(user), admin=bot.is_admin(user),
+        pays=pays(bot, user), multi=building and pool(bot).multi, auto_share=getattr(bot, "auto_share", False),
+        shop=shop is not None, season_pass=bool(shop is not None and getattr(shop, "sells_pass", False)),
+        buy_channel_id=getattr(shop, "buy_channel_id", None))
+
+
 def _register_commands(bot: BaseBot) -> None:
-    async def show_help(interaction: discord.Interaction):
-        await interaction.response.send_message(embed=help_embed(bot, interaction.user), ephemeral=True)
+    async def help_topics(interaction: discord.Interaction, current: str) -> list[app_commands.Choice[str]]:
+        v = help_viewer(bot, interaction.user)
+        return [app_commands.Choice(name=f"{t.key}: {t.summary}"[:100], value=t.key)
+                for t in helptext.topics_for(v) if current.lower().lstrip("/") in t.key][:25]
+
+    @app_commands.describe(command="Optional: a command to explain in detail, e.g. share")
+    @app_commands.autocomplete(command=help_topics)
+    async def show_help(interaction: discord.Interaction, command: str = ""):
+        if command.strip():
+            embed = helptext.topic_embed(help_viewer(bot, interaction.user), command)
+        else:
+            embed = help_embed(bot, interaction.user)
+        await interaction.response.send_message(embed=embed, ephemeral=True)
 
     bot.tree.command(name="help", description="What this bot does and how to use it")(show_help)
     bot.tree.command(name="info", description="What this bot does and how to use it")(show_help)
@@ -1484,7 +1521,7 @@ def _register_commands(bot: BaseBot) -> None:
         images = [a for a in (image, image2, image3, image4) if a is not None]
         await send_scan(bot, interaction, images, title.strip()[:80], None, *paid)
 
-    @bot.tree.command(name="build", description="Build a layout.json on the account attached to the bot")
+    @bot.tree.command(name="build", description="Build a layout.json in the game")
     @app_commands.describe(layout="A layout.json from /scan (edit it first if something was misread)",
                            title="Optional name for the build")
     async def build(interaction: discord.Interaction, layout: discord.Attachment, title: str = ""):
@@ -1500,24 +1537,25 @@ def _register_commands(bot: BaseBot) -> None:
 
 
     async def account_names(interaction: discord.Interaction, current: str) -> list[app_commands.Choice[str]]:
+        if not bot.is_admin(interaction.user):  # members never pick one (or see their names)
+            return []
         names = [s.name for s in usable(bot, interaction.user) if s.name]
         return [app_commands.Choice(name=n, value=n) for n in names if current.lower() in n.lower()][:25]
 
     @bot.tree.command(name="resume", description="Carry on with the last build (if it stopped part way or left pieces unbuilt)")
-    @app_commands.describe(account="Which game account (default: the newest stopped build)")
+    @app_commands.describe(account="Bot admins only: which game account (default: the newest stopped build)")
     @app_commands.autocomplete(account=account_names)
     async def resume(interaction: discord.Interaction, account: str = ""):
         await resume_build(bot, interaction, account.strip())
 
-    @bot.tree.command(name="replay", description="Scan a base from a replay link, or a replay in the bot account's "
-                                                 "battle log (bot admins only)")
+    @bot.tree.command(name="replay", description="Scan a base from a replay link")
     @app_commands.describe(
         link="A replay link from the game (battle log, share icon, Share link): the bot opens it in the game",
-        number="Which replay: 1 = the newest that still has a Replay button (up to 4)",
-        battle_log="Attack log: bases the account attacked. Defense log: the account's own base",
-        ranked="Use the Ranked Battle log instead of normal battles",
+        number="Bot admins, without a link: which replay in the bot's battle log (1 = the newest)",
+        battle_log="Bot admins, without a link: the attack log or the defense log",
+        ranked="Bot admins, without a link: the Ranked Battle log instead of normal battles",
         title="Optional title for the blueprint",
-        account="Which game account's battle log (default: the first free one)",
+        account="Bot admins only: which game account opens it (default: the first free one)",
     )
     @app_commands.choices(battle_log=[app_commands.Choice(name="Attack log", value="attack"),
                                       app_commands.Choice(name="Defense log", value="defense")])
@@ -1527,16 +1565,20 @@ def _register_commands(bot: BaseBot) -> None:
         await replay_scan(bot, interaction, number, battle_log, ranked, title.strip()[:80], account.strip(),
                           link.strip())
 
-    @bot.tree.command(name="share", description="Post the share link of the built layout (slot 3)")
-    @app_commands.describe(account="Which game account (default: the one with the newest build)")
+    @bot.tree.command(name="share", description="Post the share link of your latest build again")
+    @app_commands.describe(account="Bot admins only: which game account (default: the newest build)")
     @app_commands.autocomplete(account=account_names)
     async def share(interaction: discord.Interaction, account: str = ""):
         svc = await pick_account(bot, interaction, account.strip())
         if svc is not False:
             await share_layout(bot, interaction, save=False, service=svc)
 
-    @bot.tree.command(name="accounts", description="The game accounts the bot builds on, and what each is doing")
+    @bot.tree.command(name="accounts", description="The game accounts the bot builds on, and what each is doing "
+                                                   "(bot admins only)")
     async def accounts(interaction: discord.Interaction):
+        if not bot.is_admin(interaction.user):
+            await interaction.response.send_message("Only bot admins can see the accounts.", ephemeral=True)
+            return
         if bot.builder is None:
             await interaction.response.send_message("Building isn't switched on for this bot.", ephemeral=True)
             return
@@ -1544,8 +1586,7 @@ def _register_commands(bot: BaseBot) -> None:
         checks = await check_accounts(bot)
         await interaction.followup.send(embed=looks.accounts_embed(account_rows(bot, checks)), ephemeral=True)
 
-    @bot.tree.command(name="status", description="What each emulator is building, the queue, and how long "
-                                                 "a new build would wait")
+    @bot.tree.command(name="status", description="The build queue, and how long a new build would wait")
     async def status(interaction: discord.Interaction):
         if bot.builder is None:
             await interaction.response.send_message("Building isn't switched on for this bot.", ephemeral=True)
@@ -2214,7 +2255,9 @@ async def pick_account(bot: BaseBot, interaction: discord.Interaction, name: str
     svc = pool(bot).get(name)
     if svc is None:
         names = ", ".join(s.name for s in pool(bot).services if s.name) or "none"
-        await interaction.response.send_message(f"No account called {name!r}. Accounts: {names}.", ephemeral=True)
+        await interaction.response.send_message(
+            f"No account called {name!r}. Accounts: {names}." if bot.is_admin(interaction.user)
+            else "Leave `account` empty: it's only for bot admins.", ephemeral=True)
         return False
     if bot.may_build(interaction.user) and svc not in mine(bot, interaction.user):
         await interaction.response.send_message(not_yours(svc), ephemeral=True)
@@ -2436,6 +2479,7 @@ def main() -> None:
                                 support_role_id=cfg.support_role_id))
         log.info("shop on: /buy in channel %s", cfg.buy_channel_id)
     bot.build_gif = cfg.build_gif
+    bot.auto_share = cfg.auto_share
     if cfg.build_gif and not cfg.build_gif.startswith(("http://", "https://")) and not Path(cfg.build_gif).is_file():
         log.warning("BUILD_GIF %s isn't a link or an existing file; builds will show no GIF", cfg.build_gif)
         bot.build_gif = None

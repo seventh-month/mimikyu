@@ -1253,3 +1253,38 @@ def test_wall_runs_drag_an_arrow_hidden_behind_walls_when_the_others_show(tmp_pa
     assert all(s.status == "placed" for s in report.steps), report.to_json()
     assert "didn't show" not in log and "nearly out" not in log and not editor.moved, log
     assert editor.drops == 1 and editor.arrow_drags == 4, log
+
+
+def test_place_leftmost_puts_down_every_piece_of_an_unrecognised_card(tmp_path, edit_mode, grid, blank_editor):
+    # Saving a layout with something left in the tray is refused; what's left after the fill
+    # is usually a card no labelled picture matches. Its size is unknown, so it goes where a
+    # 4x4 piece would fit, every piece of it, then stops once the card's picture changes.
+    blank, tray = blank_editor
+    lib = make_library(tmp_path, edit_mode, {6: "bomb"})
+    leftmost = min(range(len(tray.cards)), key=lambda i: tray.cards[i].x0)
+    assert lib.classify(tray.cards[leftmost].icon(blank))[0] is None
+    editor = FakeEditor(blank, grid, tray, {i: "cannon" for i in range(len(tray.cards))}, counts={leftmost: 2})
+    builder = AutoBuilder(editor, lib, grid, wall_runs=False, log=lambda m: None)
+    got = builder.place_leftmost()
+    assert got == ["unrecognised card"] * 2
+    assert len(editor.placed) == 2 and editor.counts[leftmost] == 0
+    a, b = editor.placed  # side by side, not on top of each other
+    assert abs(a[1] - b[1]) + abs(a[2] - b[2]) >= 3
+
+
+def test_place_leftmost_gives_up_when_every_drop_is_refused(tmp_path, edit_mode, grid, blank_editor):
+    blank, tray = blank_editor
+    lib = make_library(tmp_path, edit_mode, {6: "bomb"})
+    leftmost = min(range(len(tray.cards)), key=lambda i: tray.cards[i].x0)
+
+    class Refusing(FakeEditor):
+        drops = 0
+
+        def drag_path(self, points, step=0.15):
+            if abs(points[-1][1] - points[0][1]) >= 20:  # a drop from the tray, not a scroll
+                self.drops += 1
+
+    editor = Refusing(blank, grid, tray, {i: "cannon" for i in range(len(tray.cards))}, counts={leftmost: 1})
+    builder = AutoBuilder(editor, lib, grid, wall_runs=False, log=lambda m: None)
+    assert builder.place_leftmost() == []  # nothing went down, so the caller stops trying
+    assert editor.drops == 8  # two spots for each size it could be, 4x4 down to 1x1

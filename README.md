@@ -63,7 +63,14 @@ where the emulator runs (set up as in "Auto-building a layout" below). Then:
   screenshot in the pop-up, or leave it empty to rescan the same file.
 * **Cancel build** (on the build's progress message) stops it after the piece being
   placed. Nothing is saved; `/resume` carries on from there, or a new build clears slot 3.
-* **Save & share** also keeps the built layout with its link (`data/saved_layouts.db`). When
+* When a build is done the bot **saves and shares it by itself** and the result card carries the
+  share link (and an **Open in Clash of Clans** button). The game won't save while anything is
+  left in the tray, so if Save is refused the bot puts the leftmost card in the tray down in free
+  space (all of its pieces; a card it can't recognise goes where a 4x4 would fit) and tries again,
+  up to 6 times; the result lists what went down that way. If saving still fails, the result says
+  why and has a **Save & share** button to try again. `AUTO_SHARE=off` in `.env` brings back the
+  button for every build. Traps and Hidden Teslas aren't listed under "Place by hand".
+* Saving also keeps the built layout with its link (`data/saved_layouts.db`). When
   anyone later scans the same base (at least 90% of the pieces on the same tiles, give or
   take one), the scan reply says **Already built** with the link and an **Open saved layout**
   button, so it needn't be built again (**Build again** is still there). Saving the same base
@@ -71,8 +78,9 @@ where the emulator runs (set up as in "Auto-building a layout" below). Then:
 
 Only the listed users (or members with a listed role) can start a build, one at a time. Before starting, the bot
 checks the emulator is in Village Edit Mode on an empty layout and says what to fix
-if not. Progress is posted as it goes (about 5 s a piece, 35–40 min for a maxed base),
-then a screenshot with the targets outlined and a list of anything to place by hand.
+if not. Progress is posted as it goes (walls first in straight runs, then about 2–5 s a
+building; 15–25 min for a maxed base), then a screenshot with the targets outlined, the share
+link and a list of anything to place by hand.
 It never presses Save. Each run is kept in `out/builds/<time>/`; a stopped one can be
 carried on with `cli autobuild build <its layout.json> --resume <its build.log>`.
 
