@@ -129,6 +129,27 @@ threads inside them; elsewhere the bot privately says which channel to use. Serv
 channel listed, and DMs, work everywhere. Whitelist admins can use it anywhere. On startup
 the bot logs each server's channel, and warns about IDs it can't see.
 
+### Generating a base
+
+`/generate [seed] [title] [style]` (`WHITELIST_ADMINS` only) makes a new maxed TH19 base on its own
+(`basebot/generate.py`) and replies like a scan, with **Build it**, **layout.json** and **Another one**.
+
+By default it takes the walls and building spots of one of the saved bases (picked by the seed,
+always turned or mirrored) and decides which building goes on which spot. The spots are kept
+because real bases end wall lines at buildings and let the buildings close the gap. With
+`style: Rings` it lays out 350 walls as three rings with spokes instead and places buildings freely.
+Either way it moves pieces around to score better on:
+
+* ground and air cover of every building by the defences in reach (rough reach numbers in
+  `DEFENCES`, `basebot/catalogue.py`);
+* how deep in the walls each building type sits, compared with the rest of its base, learned from
+  the saved bases (`data/saved_layouts.db`): every **Save & share** teaches it a little more;
+* defences of one type spread apart, defences round the Town Hall, and few defences an attacker
+  reaches without breaking a wall.
+
+The same seed makes the same base again. The score is only an estimate: the bot can't attack its own
+bases. `python -m basebot.cli generate --seed 42` does the same without Discord.
+
 ## Working without Discord
 
 ```bash
@@ -168,8 +189,13 @@ inventory tray to its tile, checks where it landed and moves it if needed.
    .venv/Scripts/python -m basebot.cli autobuild build out/base.json
    ```
    It first writes `out/autobuild_plan.png` (grid, targets and recognised cards).
-   Don't touch the screen while it runs. Big buildings go first, walls last (about
-   5 s each; `--fast-walls` skips checking walls once the drop offset is learnt).
+   Don't touch the screen while it runs. Walls go first, while the lawn is empty: the
+   builder drops one wall, then drags the editor's wall arrow to lay a whole straight
+   line, turning corners from each line's end (a maxed base's ~350 walls in about
+   6 minutes). Walls the lines can't reach are dropped one by one, then the buildings,
+   big ones first. `--no-wall-runs` drops every wall one by one after the buildings
+   instead (about 5 s each; `--fast-walls` then skips checking walls once the drop
+   offset is learnt).
    Anything that lands on the wrong tile is reported as `misplaced`, not moved: the
    game ignores short drags, so moving buildings by script isn't reliable.
 4. It never saves. Check `out/autobuild_report.json` for anything `misplaced` or

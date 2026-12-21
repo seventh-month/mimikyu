@@ -36,6 +36,10 @@ Slash commands:
                          basebot/layout_link.py, or takes your own screenshot for one link). The
                          screenshot is scanned, so later scans of that base show the link. Or take
                          one out by its #
+  /generate [seed] [title] [style]
+                         (WHITELIST_ADMINS only) makes a new TH19 base on its own (basebot/generate.py):
+                         a saved base's walls and building spots with the buildings rearranged, or
+                         (style Rings) a ring template; same buttons as a scan plus "Another one"
   /buy, /season, /refund  the Stripe shop (basebot/buy.py), when STRIPE_KEY is set
   /tokens give|take|set|remove|list|balance
                          (WHITELIST_ADMINS, except balance) gives members tokens: one token is one
@@ -78,6 +82,7 @@ from .catalogue import get_type
 from .build_queue import BUSY_SECONDS, BuildQueue, Waiting, job_seconds, plan
 from .config import load_config
 from .frames import IMAGE_EXTS, VIDEO_EXTS
+from .generate import Generated, generate_from_library
 from .grid import GridNotFound
 from .pipeline import Scanner, ScanResult
 from .layout import Layout
@@ -399,6 +404,86 @@ class RescanModal(discord.ui.Modal, title="Rescan the base"):
             return
         await interaction.response.defer(thinking=True)
         await send_scan(self.bot, interaction, images, (self.name.value or "").strip()[:80], self.owner, *paid)
+
+
+class GenerateView(discord.ui.View):
+    """The buttons under a /generate reply: **Build it** (when building is on), **layout.json**
+    and **Another one** (a new base with a new seed). Bot admins only, like the command."""
+
+    def __init__(self, bot: BaseBot, made: Generated, title: str = "", style: str = "saved"):
+        super().__init__(timeout=6 * 3600)
+        self.bot, self.made, self.title, self.style = bot, made, title, style
+        if bot.builder is None:
+            self.remove_item(self.build_it)
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if self.bot.is_admin(interaction.user):
+            return True
+        await interaction.response.send_message("Only bot admins can use generated bases.", ephemeral=True)
+        return False
+
+    @discord.ui.button(label="Build it", emoji="\N{HAMMER}", style=discord.ButtonStyle.primary)
+    async def build_it(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if await start_build(self.bot, interaction, self.made.layout, self.made.layout.title, pay=False):
+            button.disabled = True
+            button.label = "Building"
+            try:
+                await interaction.message.edit(view=self)
+            except discord.HTTPException:
+                pass
+
+    @discord.ui.button(label="layout.json", emoji="\N{PAGE FACING UP}", style=discord.ButtonStyle.secondary)
+    async def get_json(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.send_message(
+            "Edit it if you like, then use `/build` with it.", ephemeral=True,
+            file=discord.File(io.BytesIO(self.made.layout.to_json().encode()), filename="layout.json"))
+
+    @discord.ui.button(label="Another one", emoji="\N{GAME DIE}", style=discord.ButtonStyle.secondary)
+    async def another(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.defer(thinking=True)
+        await send_generated(self.bot, interaction, None, self.title, self.style)
+
+
+def generated_embed(made: Generated, can_build: bool) -> discord.Embed:
+    s = made.score
+    e = discord.Embed(
+        title=f"\N{GAME DIE} {discord.utils.escape_markdown(made.layout.title)}",
+        colour=looks.SCAN,
+        description=(f"A new TH19 base: **{len(made.layout.buildings)}** buildings and walls, seed `{made.seed}`. "
+                     + (f"Walls and building spots from saved base **{discord.utils.escape_markdown(made.walls_from)}** "
+                        "(turned or mirrored), every building placed again. " if made.walls_from else
+                        "Walls from the ring template. ")
+                     + (f"Where buildings go was learned from **{made.learned_from}** saved bases."
+                        if made.learned_from else "No saved bases to learn from yet: built from defaults.")),
+    )
+    e.add_field(name="Cover", inline=True, value=f"ground **{s.ground:.0%}**\nair **{s.air:.0%}**")
+    e.add_field(name="Fit", inline=True, value=f"depth **{s.depth:.0%}**\nspread **{s.spread:.0%}**")
+    e.add_field(name="Town Hall", inline=True, value=f"covered **{s.town_hall:.0%}**")
+    if s.exposed:
+        e.add_field(name="Open to attack", inline=False,
+                    value=f"{s.exposed} defence{'s' if s.exposed != 1 else ''} reachable without breaking a wall")
+    if made.left_out:
+        e.add_field(name="\N{WARNING SIGN} Didn't fit", inline=False,
+                    value=", ".join(get_type(t).name for t in made.left_out)[:1024])
+    e.set_image(url="attachment://blueprint.png")
+    e.set_footer(text=("Check it, then press Build it. " if can_build else "")
+                 + "The score is an estimate from defence reach: the bot can't attack its own bases.")
+    return e
+
+
+async def send_generated(bot: BaseBot, interaction: discord.Interaction, seed: int | None, title: str,
+                         style: str = "saved") -> None:
+    """Make a base and reply (the interaction is already deferred) with its blueprint and buttons."""
+    try:
+        made = await asyncio.to_thread(generate_from_library, bot.library, seed, title=title, style=style)
+    except Exception as e:  # noqa: BLE001 - tell the admin rather than fail silently
+        log.exception("generate failed")
+        await interaction.followup.send(embed=looks.error_embed("Couldn't make a base", str(e)))
+        return
+    png = await asyncio.to_thread(render_png_bytes, made.layout)
+    await interaction.followup.send(embed=generated_embed(made, bot.builder is not None),
+                                    file=discord.File(io.BytesIO(png), filename="blueprint.png"),
+                                    view=GenerateView(bot, made, title, style))
 
 
 def out_of_tokens(bot: BaseBot) -> str:
@@ -1302,6 +1387,13 @@ def help_embed(bot: BaseBot, user: discord.abc.User) -> discord.Embed:
             "The **attack log** has the bases the account attacked; the **defense log** its own base. `number` 1 is "
             "the newest replay still kept (old battles lose their replay)."
         ))
+        e.add_field(name="/generate `[seed]` `[title]` `[style]` (admins)", inline=False, value=(
+            "Makes a new TH19 base on its own. By default it takes the walls and building spots of one of the "
+            "saved bases (turned or mirrored) and decides which building goes where, so defences cover the base "
+            "and each building sits as deep as the saved bases keep it. `style: Rings` uses a new ring-shaped wall "
+            "plan instead. Replies with the blueprint, "
+            "**Build it**, **layout.json** and **Another one**. The same `seed` makes the same base again."
+        ))
     e.add_field(name="Save & share (button under a finished build) · /share", inline=False, value=(
         "**Save & share** saves slot 3 and posts its share link (the game only allows this once nothing "
         "is left in the tray). `/share` posts slot 3's link without saving; it opens the Layout Editor "
@@ -1468,6 +1560,21 @@ def _register_commands(bot: BaseBot) -> None:
             await interaction.response.send_message("Only bot admins can see the bot's servers.", ephemeral=True)
             return
         await interaction.response.send_message(embed=servers_embed(bot.guilds), ephemeral=True)
+
+    @bot.tree.command(name="generate", description="Make a new TH19 base on its own (bot admins only)")
+    @app_commands.describe(seed="Optional number: the same seed makes the same base again",
+                           title="Optional name for the base",
+                           style="Saved base (default): the walls and building spots of a saved base, "
+                                 "buildings rearranged. Rings: a new ring-shaped wall plan")
+    @app_commands.choices(style=[app_commands.Choice(name="Saved base", value="saved"),
+                                 app_commands.Choice(name="Rings", value="rings")])
+    async def generate_cmd(interaction: discord.Interaction, seed: app_commands.Range[int, 0, 999999] | None = None,
+                           title: str = "", style: str = "saved"):
+        if not bot.is_admin(interaction.user):
+            await interaction.response.send_message("Only bot admins can use /generate.", ephemeral=True)
+            return
+        await interaction.response.defer(thinking=True)  # takes a few seconds
+        await send_generated(bot, interaction, seed, title.strip()[:80], style)
 
     _register_whitelist(bot)
     _register_bases(bot)

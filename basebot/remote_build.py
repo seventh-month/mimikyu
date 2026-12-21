@@ -28,6 +28,7 @@ from .layout import Layout
 from .tray import IconLibrary, TrayNotFound, find_tray, tray_dimmed
 
 PROGRESS = re.compile(r"^\[(\d+)/(\d+)\]")
+RUN_STEP = re.compile(r"^\[run \d+/\d+\] wall -> \(\d+, \d+\): (placed|corrected|misplaced)")  # walls laid in runs
 # The latest empty-lawn screenshot and its grid: the reference for getting the camera back to
 # the same view and finding the grid when the lawn is covered.
 REF_FRAME = Path("data/autobuild_grid.png")
@@ -48,7 +49,39 @@ class Progress:
     finished: bool = False
     stage: str = "buildings"  # buildings | walls | fill (traps and leftovers into free space)
     filled: int = 0  # pieces put down in free space so far
+    ahead: int = 0  # walls laid in runs, before the one-by-one steps (counted ahead of their [i/n])
     started: float = field(default_factory=time.time)
+
+    def track(self, line: str) -> None:
+        """Count one line of the builder's log."""
+        m = PROGRESS.match(line)
+        if line.startswith("--- filling"):
+            self.stage = "fill"
+        elif line.startswith("[fill "):
+            self.filled += 1
+        if r := RUN_STEP.match(line):
+            self.stage = "walls"
+            self.ahead += 1
+            self.done = self.ahead
+            if r.group(1) == "placed":
+                self.placed += 1
+            else:
+                self.problems += 1
+        elif m:
+            self.stage = "walls" if " wall -> " in line else "buildings"
+            self.done, self.total = self.ahead + int(m.group(1)), self.ahead + int(m.group(2))
+            if ": placed" in line:  # "placed", or "placed (not checked)" for a skipped wall check
+                self.placed += 1
+            else:
+                self.problems += 1
+        elif line.startswith("[recheck]"):  # a wall counted as placed didn't go down
+            self.placed = max(0, self.placed - 1)
+            if "went with" in line:  # laid in a run, then gone: it goes down again one by one, counted then
+                self.ahead = max(0, self.ahead - 1)
+                self.done = max(0, self.done - 1)
+            else:
+                self.problems += 1
+        self.last = line
 
     def line(self) -> str:
         if not self.total:
@@ -446,6 +479,7 @@ class BuildService:
         out.mkdir(parents=True)
         layout.save(out / "layout.json")
         progress = self.current = Progress()
+        progress.total = len(layout.buildings) - (len(resume.done) if resume else 0)  # until the steps say
         log_file = (out / "build.log").open("w", encoding="utf-8")
         if resume:
             # Keep the first run's screenshot and grid (a later resume lines the view up with
@@ -465,22 +499,7 @@ class BuildService:
         def log(line: str) -> None:
             log_file.write(line + "\n")
             log_file.flush()
-            m = PROGRESS.match(line)
-            if line.startswith("--- filling"):
-                progress.stage = "fill"
-            elif line.startswith("[fill "):
-                progress.filled += 1
-            if m:
-                progress.stage = "walls" if " wall -> " in line else "buildings"
-                progress.done, progress.total = int(m.group(1)), int(m.group(2))
-                if ": placed" in line:  # "placed", or "placed (not checked)" for a skipped wall check
-                    progress.placed += 1
-                else:
-                    progress.problems += 1
-            elif line.startswith("[recheck]"):  # an unchecked wall counted as placed didn't go down
-                progress.placed = max(0, progress.placed - 1)
-                progress.problems += 1
-            progress.last = line
+            progress.track(line)
             if on_line:
                 on_line(line)
 

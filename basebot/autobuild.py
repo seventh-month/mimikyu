@@ -37,6 +37,7 @@ from .catalogue import GRID_SIZE, get_type
 from .grid import VillageGrid
 from .layout import Building, Layout
 from .tray import IGNORE, Card, IconLibrary, Tray, TrayNotFound, find_tray, tray_changed, tray_dimmed
+from .wallruns import ARROW_CHECKS, ARROW_GRAB, AXES, MIN_START, ArrowAim, Leg, Tile, is_short, on_grid, plan_legs
 
 
 class Screen(Protocol):
@@ -97,6 +98,21 @@ DROP_STEP = 0.12
 DROP_OFFSET = {1: (-1.5, -1.0), 0: (-1.5, -1.5)}
 # Score bonus for the intended tile when reading where a building landed.
 TARGET_PRIOR = 4
+# A tile holds a new wall when the back half of its footprint changed by more than this (mean
+# of the brightest channel's difference at WALL_SAMPLES). The back half, because a wall's
+# sprite rises over the tile behind it, but its own body always covers it. Measured on MuMu
+# (2026-12-21, classic and colosseum lawns, level 1 and 18 walls): new walls 79-119; grass
+# rings, the tile past a run's end and tiles behind a wall at most 48. (The whole middle of
+# the tile: walls down to 53 on the colosseum lawn, others up to 61.)
+WALL_SEEN = 64
+WALL_SAMPLES = (0.15, 0.3, 0.45)
+# A wall's big arrow shows when the spots ARROW_CHECKS tiles out changed by more than this on
+# average. The big arrows pulse in and out (~1.2 s): measured 46-116 there over a pulse; the
+# small arrows that move a wall reach 33 at most. A miss gets a second look half a pulse later.
+ARROW_SEEN = 45
+ARROW_PULSE = 0.6
+# Longest finger move between two points of an arrow drag, in tiles.
+ARROW_STEP = 3.0
 
 
 def footprint_centre(b: Building) -> tuple[float, float]:
@@ -105,7 +121,8 @@ def footprint_centre(b: Building) -> tuple[float, float]:
 
 
 def build_order(layout: Layout) -> list[Building]:
-    """Big buildings first (they're easiest to locate and teach the drop offset), walls last."""
+    """Big buildings first (they're easiest to locate and teach the drop offset), walls last.
+    (With ``wall_runs`` the builder lays the walls first anyway, as straight runs.)"""
     rest = [b for b in layout.buildings if b.type != "wall"]
     walls = [b for b in layout.buildings if b.type == "wall"]
     rest.sort(key=lambda b: (-get_type(b.type).size, b.type, b.y, b.x))
@@ -185,6 +202,15 @@ def scroll_tray(screen: Screen, frame: np.ndarray, tray: Tray, direction: int) -
     a, b = (0.75 * w, 0.25 * w) if direction > 0 else (0.25 * w, 0.75 * w)
     screen.drag(a, y, b, y, ms=1200)
     time.sleep(0.4)  # let the tray stop
+
+
+def card_picture(card: Card, frame: np.ndarray) -> np.ndarray:
+    """A tray card's building picture, small: enough to tell one wall level's card from another's."""
+    return cv2.resize(card.icon(frame), (24, 24), interpolation=cv2.INTER_AREA).astype(np.float32)
+
+
+def same_picture(a: np.ndarray, b: np.ndarray) -> bool:
+    return float(np.abs(a - b).mean()) < 10
 
 
 def camera_shift(ref: np.ndarray, frame: np.ndarray, grid: VillageGrid, tray_top: int) -> tuple[float, float] | None:
@@ -314,8 +340,23 @@ class AutoBuilder:
         debug_dir: str | Path | None = None,
         cancelled: Callable[[], bool] | None = None,
         wall_check_every: int = 1,
+        wall_runs: bool = True,
     ):
         self.cancelled = cancelled  # checked before each piece; True stops with BuildCancelled
+        # Lay the walls first, as straight runs with the editor's wall arrows (see wallruns.py),
+        # before any building: an empty lawn never blocks a run.
+        self.wall_runs = wall_runs
+        self.arrow = ArrowAim()
+        self.select_pause = 0.25  # after tapping a wall, for its arrows to show
+        self.force_check = False  # check the next wall drop whatever wall_check_every says
+        self.tray_top: int | None = None
+        self.arrow_drags = 0
+        # Wall cards (their pictures) that seemed to have too few walls left for the arrows to
+        # show, with how many times; and the card the chain being laid came from. New chains
+        # start from a card with no strikes if there is one, then one with a single strike.
+        self.low_walls: list[list] = []  # [picture, strikes]
+        self.run_card: np.ndarray | None = None
+        self.run_blocked = False  # the last extend_run stopped at a wall it couldn't go on from
         # With verify_walls, check one wall in this many (1: every wall). A wall that's off target
         # or refused switches checking back on for the next WALL_ALERT walls. In between, a
         # refused wall still shows: its tray count hasn't dropped on the next piece's screenshot.
@@ -630,13 +671,18 @@ class AutoBuilder:
         for b in [b for b in todo if b.type in unknown]:
             report.steps.append(StepResult(b.type, b.x, b.y, "not_found", note="no labelled icon"))
         todo = [b for b in todo if b.type not in unknown]
+        if self.wall_runs:
+            self.build_wall_runs(todo, report)
 
         total = len(todo)
         while todo or self.pending_wall is not None:
             if not todo:  # the last wall went unchecked: look before finishing (it may need a retry)
                 self.settle_wall(self.still()[0], report, todo)
                 continue
-            phase = [b for b in todo if b.type != "wall"] or todo
+            if self.wall_runs:  # walls first: the ones the runs left, before any building
+                phase = [b for b in todo if b.type == "wall"] or todo
+            else:
+                phase = [b for b in todo if b.type != "wall"] or todo
             wanted = {b.type for b in phase} - self.exhausted
             if not wanted:
                 for b in phase:
@@ -734,7 +780,7 @@ class AutoBuilder:
 
     def check_this_wall(self) -> bool:
         """Should the wall about to be dropped be checked (see ``wall_check_every``)?"""
-        if self.checked < 5 or self.filling or self.wall_alert > 0:
+        if self.checked < 5 or self.filling or self.wall_alert > 0 or self.force_check:
             return True
         if not self.verify_walls:
             return False
@@ -878,6 +924,313 @@ class AutoBuilder:
         note = "move it by hand" if confident else "probably; hard to tell in a crowded spot, check it"
         return StepResult(b.type, b.x, b.y, "misplaced", landed, note=note)
 
+    # ---- walls in straight runs (the editor's wall arrows) ---------------
+    def build_wall_runs(self, todo: list[Building], report: BuildReport) -> None:
+        """Lay the walls in ``todo`` as straight runs (see wallruns.py), taking them out of
+        ``todo``. Walls the runs don't put down go back at its front, to drop one by one."""
+        walls = [b for b in todo if b.type == "wall"]
+        if not walls:
+            return
+        legs, singles = plan_legs({(b.x, b.y) for b in walls})
+        self.log(f"walls: {sum(len(g.tiles) for g in legs)} in {len(legs)} straight runs "
+                 f"({sum(g.anchor is None for g in legs)} start with a drop), {len(singles)} to drop one by one")
+        todo[:] = [b for b in todo if b.type != "wall"]
+        # The lawn as it is now: runs are read against it, so walls a run laid that weren't
+        # counted at the time (it went further than it seemed) still count next time.
+        self.runs_ref, tray = self.read_tray()
+        self.tray_top = tray.top
+        # The wall cards lead the tray, and Remove All leaves the tray scrolled where it was:
+        # look for them leftwards first (rightwards, a full build once scrolled to the far end
+        # and all the way back, 48 slides, two minutes).
+        self.tray_dir = -1
+        self.runs_stopped = False
+        self.runs_wanted = {(b.x, b.y) for b in walls}
+        self.runs_lost: list[Tile] = []  # laid, then gone again (a take-back removed the wrong wall)
+        left: list[Tile] = list(singles)
+        self.arrow_drags = 0
+        for i, leg in enumerate(legs, 1):
+            if self.cancelled is not None and self.cancelled():
+                raise BuildCancelled()
+            if self.runs_stopped:
+                left += leg.tiles
+                continue
+            left += self.lay_leg(leg, report, f"run {i}/{len(legs)}")
+            if self.requeue:  # pieces a removal took back off: place them again
+                todo += [p for p in self.requeue if p not in todo]
+                self.requeue.clear()
+        # A run that went further than its own walls may have laid some of these already.
+        left = [t for t in dict.fromkeys(left + self.runs_lost) if not self.walls[t]]
+        laid = sum(1 for s in report.steps if s.type == "wall" and s.status == "placed")
+        self.log(f"walls: {laid} down after {self.arrow_drags} arrow drags; {len(left)} left to drop one by one")
+        todo[:0] = [Building("wall", x, y) for x, y in left]
+
+    def lay_leg(self, leg: Leg, report: BuildReport, tag: str) -> list[Tile]:
+        """Lay one run of walls: drop its first wall if it has no wall to start from, then drag
+        on with the arrow. Returns the walls it didn't put down."""
+        tiles = list(leg.tiles)
+        anchor = leg.anchor
+        while tiles and self.walls[tiles[0]]:  # laid already, by a run that went further: go on from it
+            anchor = tiles.pop(0)
+        if not tiles:
+            return []
+        if anchor is not None and not self.walls[anchor]:  # the wall to start from isn't down
+            if len(tiles) < MIN_START:
+                return tiles
+            anchor = None
+        if anchor is None:
+            found = self.find_card({"wall"})
+            if found is None:
+                return tiles
+            card, frame, tray = found
+            if self.low_walls:
+                # The wall cards sit side by side in the tray: take the one on screen with the
+                # fewest strikes (searching the whole tray for one took minutes on a full build).
+                card = min((c for c in tray.cards if c.label == "wall"),
+                           key=lambda c: self.wall_strikes(card_picture(c, frame)))
+                if self.wall_strikes(card_picture(card, frame)) >= 2:
+                    self.log(f"  [{tag}] no wall card has enough walls left for a run; the rest go down one by one")
+                    self.runs_stopped = True
+                    return tiles
+            self.run_card = card_picture(card, frame)
+            self.tray_top = tray.top
+            b = Building("wall", *tiles[0])
+            self.force_check = True  # the run starts from it: it must be where it's meant to be
+            try:
+                res = self.place(b, card, frame, tray)
+            finally:
+                self.force_check = False
+            where = f" (landed {res.landed})" if res.status in ("misplaced", "corrected", "removed") else ""
+            self.log(f"[{tag}] wall -> ({b.x}, {b.y}): {res.status}{where} {res.note}".rstrip())
+            if res.status not in ("placed", "corrected", "misplaced"):  # failed, removed, off screen:
+                return tiles  # it's dropped again later, one by one
+            report.steps.append(res)
+            if res.status == "misplaced":  # not where the run starts: the rest go one by one
+                return tiles[1:]
+            anchor = tiles.pop(0)
+        left = self.extend_run(anchor, leg.direction, tiles, report, tag)
+        if self.run_blocked and len(left) >= MIN_START and not self.runs_stopped:
+            # It couldn't go on from a wall (no big arrows: the tray is nearly out of its level).
+            # Start the rest afresh with a drop, from another card.
+            return self.lay_leg(Leg(None, leg.direction, left), report, tag)
+        return left
+
+    def extend_run(self, anchor: Tile, direction: str, tiles: list[Tile], report: BuildReport,
+                   tag: str) -> list[Tile]:
+        """Drag ``anchor``'s arrow to lay ``tiles`` (the next walls along ``direction``), then
+        read how far the run went: short, drag again from its end; too far, take the extra
+        walls back off. Returns the walls still not down."""
+        dx, dy = AXES[direction]
+        tray_top = self.tray_top
+        clean = self.screen.last if self.screen.last is not None else self.screen.screenshot()
+        misses = unseen = 0
+        push = 0.0  # tiles further than the aim, after drags that laid nothing
+        self.run_blocked = False
+        while tiles and misses < 3:
+            while tiles and self.walls[tiles[0]]:  # laid already, by a run that went further
+                anchor = tiles.pop(0)
+            if not tiles:
+                break
+            if self.free_run(anchor, direction) < 2:
+                # The editor shows no arrow towards a gap of one tile (a full trial build,
+                # 2026-12-21): that wall goes down by itself, one by one.
+                self.log(f"  [{tag}] only one tile free {direction} of {anchor}; it goes down one by one")
+                break
+            n = len(tiles)
+            aim = self.arrow.finger(direction, n) + push
+            status, desel = self.arrow_drag(anchor, direction, aim, clean, tray_top)
+            if status == "off":
+                self.log(f"  [{tag}] the run from {anchor} goes off screen; its walls go down one by one")
+                break
+            if status == "unselected":
+                self.log(f"  [{tag}] tapping the wall at {anchor} didn't show its {direction} arrow")
+                clean, misses, unseen = self.screen.screenshot(), misses + 1, unseen + 1
+                if unseen >= 2:  # looked four times over two taps: its level is nearly out in the tray
+                    self.run_blocked = True
+                    if self.run_card is not None:
+                        self.strike_wall(self.run_card)
+                        self.log(f"  [{tag}] that wall's level must be nearly out in the tray; "
+                                 "new runs start from another wall card")
+                    break
+                continue
+            self.arrow_drags += 1
+            after = self.close_popup(self.screen.screenshot(), avoid_x=desel[0])
+            shift = camera_shift(clean, after, self.grid, tray_top)
+            if shift is None or np.hypot(*shift) > 3:
+                # Everything read since is in doubt: leave the rest of the walls to the one by
+                # one drops, which follow the camera.
+                self.log(f"  [{tag}] the view moved during an arrow drag; no more runs")
+                self.track_camera(after, tray_top)
+                self.runs_stopped = True
+                break
+            got = self.count_run(self.runs_ref, after, anchor, direction, tray_top)
+            if got == 0:
+                # Seen on -y turns of one wall: the out-and-back drag came back too far and took
+                # the wall it laid back up. Aim a tile further next time.
+                self.log(f"  [{tag}] dragging the arrow from {anchor} laid nothing")
+                clean, misses, push = after, misses + 1, push + 1.0
+                continue
+            push = 0.0
+            self.arrow.learn(direction, aim, got)
+            extra = [(anchor[0] + k * dx, anchor[1] + k * dy) for k in range(n + 1, got + 1)]
+            # Past the run's own walls onto walls the layout wants anyway: keep them (taking one
+            # back off can take its neighbour instead: a trial build lost a wall that way).
+            keep = 0
+            while keep < len(extra) and (extra[keep] in self.runs_wanted or self.walls[extra[keep]]):
+                keep += 1
+            laid = [t for t in tiles[:got] + extra[:keep] if not self.walls[t]]  # not the ones already down
+            for t in laid:
+                self.mark_patch("wall", *t)
+                self.targets[("wall", *t)] = Building("wall", *t)
+                report.steps.append(StepResult("wall", t[0], t[1], "placed", t, note="(arrow drag)"))
+                self.log(f"[{tag}] wall -> ({t[0]}, {t[1]}): placed (arrow drag)")
+            anchor = tiles[min(got, n) - 1]
+            if back := [t for t in extra[keep:] if not self.walls[t]]:
+                after = self.take_back_extra(back, laid, report, desel)
+            tiles = tiles[got:]
+            clean = after
+        return tiles
+
+    def arrow_drag(self, anchor: Tile, direction: str, aim: float, frame: np.ndarray,
+                   tray_top: int) -> tuple[str, tuple[float, float] | None]:
+        """Tap ``anchor``, check its big ``direction`` arrow showed, drag the arrow until the
+        finger is ``aim`` tiles from the wall's centre, let go and deselect. ``frame``: the lawn
+        just before, nothing selected. ("dragged" | "unselected" | "off", the deselect point);
+        off: the drag would leave the lawn on screen. Hence the check: a drag that misses the
+        arrow pans the camera, and one on a small arrow moves the wall."""
+        v = np.array(AXES[direction], float)
+        c0 = np.array(anchor, float) + 0.5
+        centre = self.tile_px(*c0)
+        s = self.tile_px(*(c0 + ARROW_GRAB * v))
+        e = self.tile_px(*(c0 + aim * v))
+        h, w = frame.shape[:2]
+
+        def inside(p) -> bool:
+            return 0 <= p[0] < w and 0 <= p[1] < tray_top - 5
+
+        if not (inside(centre) and inside(s) and inside(e)):
+            return "off", None
+        if is_short(aim):  # a short drag doesn't count: go further out, then come back
+            for further in (4.0, 3.0, 2.0):
+                far = self.tile_px(*(c0 + (max(aim, ARROW_GRAB) + further) * v))
+                if inside(far):
+                    break
+            else:
+                return "off", None
+            path = [s, (s + far) / 2, far, (far + e) / 2, e, e]
+        else:  # in steps of up to ARROW_STEP tiles, then hold still
+            m = max(2, int(np.ceil((aim - ARROW_GRAB) / ARROW_STEP)))
+            path = [s] + [s + (e - s) * k / m for k in range(1, m + 1)] + [e]
+        desel = self.scenery_point(frame, centre[0])
+        self.screen.tap(*centre)
+        if self.select_pause:
+            time.sleep(self.select_pause)
+        def spots(d: str) -> list[np.ndarray]:
+            u = np.array(AXES[d], float)
+            return [self.tile_px(*(c0 + k * u)) for k in ARROW_CHECKS]
+
+        looks = [self.screen.screenshot()]
+        if not self.arrow_shown(frame, looks[0], spots(direction)):
+            time.sleep(ARROW_PULSE)  # caught it pulled in, maybe: look again half a pulse later
+            looks.append(self.screen.screenshot())
+            if not self.arrow_shown(frame, looks[1], spots(direction)):
+                # The big arrows come all together (they hang on the tray's stock), but walls in
+                # front can hide one pointing down the screen (+x, +y) from this check: a full
+                # trial build blamed the tray three times over for it. Another free way's arrow
+                # showing says this one is there too.
+                others = [d for d in AXES if d != direction and self.free_run(anchor, d) >= 2]
+                if not any(self.arrow_shown(frame, f, spots(d)) for d in others for f in looks):
+                    self.screen.tap(*desel)
+                    return "unselected", desel
+        self.drop_and_deselect(path, desel)
+        return "dragged", desel
+
+    def arrow_shown(self, before: np.ndarray, after: np.ndarray, spots: list[np.ndarray]) -> bool:
+        """Is a big arrow drawn over ``spots`` on ``after`` (they changed since ``before``)?"""
+        r = 0.25 * self.grid.tile_width_px
+        h, w = after.shape[:2]
+        pts = np.array([(p[0] + a * r, p[1] + b * r) for p in spots for a in (-1, 0, 1) for b in (-1, 0, 1)]).astype(int)
+        pts[:, 0] = pts[:, 0].clip(0, w - 1)
+        pts[:, 1] = pts[:, 1].clip(0, h - 1)
+        a = before[pts[:, 1], pts[:, 0]].astype(np.int16)
+        b = after[pts[:, 1], pts[:, 0]].astype(np.int16)
+        return float(np.abs(a - b).max(axis=1).mean()) > ARROW_SEEN
+
+    def wall_strikes(self, pic: np.ndarray) -> int:
+        return next((k for p, k in self.low_walls if same_picture(pic, p)), 0)
+
+    def strike_wall(self, pic: np.ndarray) -> None:
+        for entry in self.low_walls:
+            if same_picture(pic, entry[0]):
+                entry[1] += 1
+                return
+        self.low_walls.append([pic, 1])
+
+    def free_run(self, t: Tile, direction: str, most: int = 2) -> int:
+        """Free tiles in a row from ``t`` along ``direction`` (counting up to ``most``)."""
+        dx, dy = AXES[direction]
+        k = 0
+        while k < most and on_grid(p := (t[0] + (k + 1) * dx, t[1] + (k + 1) * dy)) and not self.occupied[p]:
+            k += 1
+        return k
+
+    def count_run(self, before: np.ndarray, after: np.ndarray, anchor: Tile, direction: str,
+                  tray_top: int) -> int:
+        """How far a run from ``anchor`` along ``direction`` reached on ``after``, in tiles: to
+        the last new wall (one that wasn't on ``before`` and isn't a wall already counted) in an
+        unbroken row. The row goes on through walls already down: the game lays a line past one
+        (a trial build's run went on past a wall it met, 2026-12-21). 0: no new wall."""
+        dx, dy = AXES[direction]
+        k = reach = 0
+        t = (anchor[0] + dx, anchor[1] + dy)
+        while on_grid(t):
+            if self.walls[t]:
+                pass
+            elif self.wall_seen(before, after, t, tray_top):
+                reach = k + 1
+            else:
+                break
+            k += 1
+            t = (t[0] + dx, t[1] + dy)
+        return reach
+
+    def wall_seen(self, before: np.ndarray, after: np.ndarray, t: Tile, tray_top: int) -> bool:
+        """Has a wall gone down on tile ``t`` (the back half of its footprint changed as much as
+        a wall changes it)?"""
+        u = WALL_SAMPLES
+        pts = self.grid.to_px([(t[0] + a, t[1] + b) for a in u for b in u]).astype(int)
+        h, w = after.shape[:2]
+        if not ((pts[:, 0] >= 0) & (pts[:, 0] < w) & (pts[:, 1] >= 0) & (pts[:, 1] < tray_top)).all():
+            return False
+        a = before[pts[:, 1], pts[:, 0]].astype(np.int16)
+        b = after[pts[:, 1], pts[:, 0]].astype(np.int16)
+        return float(np.abs(a - b).max(axis=1).mean()) > WALL_SEEN
+
+    def take_back_extra(self, extra: list[Tile], laid: list[Tile], report: BuildReport,
+                        desel: tuple[float, float]) -> np.ndarray:
+        """A run went past its last wall: put the walls it laid beyond (``extra``) back in the
+        tray. The walls it did lay (``laid``) are looked for again afterwards: Remove can take a
+        neighbour instead, and any gone are forgotten, to drop later. The screen after."""
+        for t in reversed(extra):  # from the far end: each is then the end of the run
+            self.mark_patch("wall", *t)
+            frame, tray = self.still()
+            removed = self.remove_piece("wall", t, frame, tray, desel)
+            if removed is None:
+                self.log(f"  a run laid an extra wall at {t}: take it off by hand")
+            else:
+                self.log(f"  a run laid an extra wall at {t}; took it back off")
+        after, _ = self.still()
+        for t in laid:
+            if self.walls[t] and not self.wall_seen(self.runs_ref, after, t, self.tray_top):
+                # In the form read_build_log takes back, so a resume lays it again.
+                self.log(f"[recheck] wall -> ({t[0]}, {t[1]}): failed (went with an extra wall taken off; it'll go down again)")
+                self.unmark("wall", *t)
+                self.targets.pop(("wall", *t), None)
+                report.steps = [s for s in report.steps if not (s.type == "wall" and (s.x, s.y) == t)]
+                self.runs_lost.append(t)
+        for t in extra:
+            if self.wall_seen(self.runs_ref, after, t, self.tray_top):
+                self.log(f"  the extra wall at {t} is still there: take it off by hand")
+        return after
 
     # ---- taking pieces back off the layout -----------------------------
     def remove_piece(self, key: str, landed: tuple[int, int], before: np.ndarray, tray: Tray,

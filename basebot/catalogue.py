@@ -149,6 +149,52 @@ TH19_MAX: dict[str, int] = {
 # Walls on a maxed base. Kept out of TH19_MAX, which training/synth uses for building sprites.
 WALL_MAX = 350
 
+@dataclass(frozen=True)
+class Defence:
+    """What a defence can hit, for the base generator's coverage scoring (basebot/generate.py).
+
+    ``reach``/``min_reach`` are in tiles from the building's centre, ``weight`` is a rough
+    strength (1 = an average single-target defence). The numbers are approximate, not the
+    game's exact stats: they only need to rank layouts sensibly."""
+    reach: float
+    ground: bool
+    air: bool
+    weight: float = 1.0
+    min_reach: float = 0.0
+    splash: bool = False
+
+
+DEFENCES: dict[str, Defence] = {
+    "town_hall": Defence(7.0, True, True, 1.5, splash=True),  # TH17+ has its own weapon
+    "clan_castle": Defence(12.0, True, True, 1.0),  # defending troops come out
+    "monolith": Defence(11.0, True, True, 2.0),
+    "x_bow": Defence(11.5, True, True, 1.5),
+    "inferno_tower": Defence(9.0, True, True, 1.8),
+    "air_defense": Defence(10.0, False, True, 1.5),
+    "air_sweeper": Defence(15.0, False, True, 0.4),
+    "wizard_tower": Defence(7.0, True, True, 1.0, splash=True),
+    "super_wizard_tower": Defence(7.0, True, True, 1.3, splash=True),
+    "mortar": Defence(11.0, True, False, 0.8, min_reach=4.0, splash=True),
+    "multi_mortar": Defence(11.0, True, False, 1.0, min_reach=4.0, splash=True),
+    "bomb_tower": Defence(6.0, True, False, 1.0, splash=True),
+    "hidden_tesla": Defence(7.0, True, True, 1.0),
+    "spell_tower": Defence(7.0, True, True, 0.6),
+    "multi_archer_tower": Defence(10.0, True, True, 1.3),
+    "ricochet_cannon": Defence(9.0, True, False, 1.3),
+    "multi_gear_tower": Defence(9.0, True, True, 1.3),
+    "firespitter": Defence(7.0, True, True, 1.2, splash=True),
+    "revenge_tower": Defence(7.0, True, True, 1.0),
+    "guardian_shrine": Defence(9.0, True, True, 1.0),
+    "firecracker_tower": Defence(9.0, False, True, 1.0, splash=True),
+    "spiky_tower": Defence(7.0, True, False, 1.0),
+    "seasonal_defense": Defence(7.0, True, True, 1.0),
+    "giga_bomb": Defence(3.0, True, False, 1.0, splash=True),
+    # gone from a maxed TH19 base, kept for lower Town Halls
+    "cannon": Defence(9.0, True, False, 1.0),
+    "archer_tower": Defence(10.0, True, True, 1.0),
+    "scattershot": Defence(10.0, True, True, 1.5, min_reach=3.0, splash=True),
+}
+
 UNKNOWN = BuildingType("unknown", "Unknown", 1, "other")
 
 

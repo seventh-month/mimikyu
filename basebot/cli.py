@@ -5,6 +5,8 @@
     python -m basebot.cli frames <video> <dir> [--every 1.0]   # dump frames for labelling
     python -m basebot.cli replay [--link URL | --number 1] [--log attack|defense] [--ranked] [--serial ...]
                                                                 # screenshot a replay's base
+    python -m basebot.cli generate [--seed N] [--style saved|rings] [--no-learn] [--out out/]
+                                                                # make a new base on its own
     python -m basebot.cli autobuild calibrate                   # collect tray icons from the device
     python -m basebot.cli autobuild label 1 town_hall 2 wall    # label collected icons
     python -m basebot.cli autobuild build <layout.json> [--dry-run screenshot.png]
@@ -291,7 +293,8 @@ def cmd_build(args) -> None:
             return
 
     started = time.time()
-    builder = AutoBuilder(screen, lib, grid, verify_walls=not args.fast_walls, debug_dir=out / "autobuild_debug")
+    builder = AutoBuilder(screen, lib, grid, verify_walls=not args.fast_walls, debug_dir=out / "autobuild_debug",
+                          wall_runs=not args.no_wall_runs)
     if args.resume:
         from .autobuild import read_build_log
 
@@ -339,6 +342,27 @@ def cmd_blueprint(args) -> None:
         print("every building matches the image")
 
 
+def cmd_generate(args) -> None:
+    from .generate import generate, generate_from_library
+    from .library import LayoutLibrary
+
+    if args.no_learn:
+        made = generate(args.seed, iterations=args.iterations)
+    else:
+        made = generate_from_library(LayoutLibrary(), args.seed, args.iterations, style=args.style)
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    stem = out / f"generated_{made.seed}"
+    made.layout.save(stem.with_suffix(".json"))
+    render_layout(made.layout).save(stem.with_suffix(".png"))
+    print(f"seed {made.seed}, learned from {made.learned_from} saved bases, "
+          f"walls from {made.walls_from or 'the ring template'}")
+    print(made.score.summary())
+    if made.left_out:
+        print("didn't fit:", ", ".join(made.left_out))
+    print(f"wrote {stem.with_suffix('.json')} and {stem.with_suffix('.png')}")
+
+
 def main() -> None:
     p = argparse.ArgumentParser(prog="basebot")
     sub = p.add_subparsers(required=True)
@@ -377,6 +401,15 @@ def main() -> None:
     rp.add_argument("--adb", default=None)
     rp.set_defaults(func=cmd_replay)
 
+    g = sub.add_parser("generate", help="make a new TH19 base on its own")
+    g.add_argument("--seed", type=int, default=None, help="the same seed makes the same base again")
+    g.add_argument("--iterations", type=int, default=4000, help="search steps (more: slower, better)")
+    g.add_argument("--no-learn", action="store_true", help="use the default profile and rings, not the saved bases")
+    g.add_argument("--style", choices=["saved", "rings"], default="saved",
+                   help="saved: a saved base's walls and building spots, rearranged (default); rings: a ring template")
+    g.add_argument("--out", default="out")
+    g.set_defaults(func=cmd_generate)
+
     a = sub.add_parser("autobuild", help="rebuild a layout in the game's layout editor over ADB")
     asub = a.add_subparsers(required=True)
 
@@ -403,6 +436,9 @@ def main() -> None:
     bd.add_argument("--dry-run", default=None, metavar="SCREENSHOT",
                     help="don't touch a device: check grid and tray recognition on a saved screenshot")
     bd.add_argument("--fast-walls", action="store_true", help="don't check each wall after the drop offset is learnt")
+    bd.add_argument("--no-wall-runs", action="store_true",
+                    help="drop every wall one by one, after the buildings, instead of laying them first in "
+                         "straight runs with the editor's wall arrows")
     bd.add_argument("--yes", action="store_true", help="don't ask before starting")
     bd.add_argument("--resume", default=None, metavar="LOG",
                     help="carry on a stopped build: skip what its printed log says was placed")
