@@ -1,0 +1,1834 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mimikyu · Base Editor</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%91%BB%3C/text%3E%3C/svg%3E">
+<style>
+  :root {
+    /* Mimikyu: costume yellow, scribble brown-black, cream, cheek pink */
+    --bg: #17120f; --panel: #211a16; --panel2: #2b231d; --border: #3e3229;
+    --text: #f5ecd6; --muted: #b3a58c; --accent: #f2d35b; --accent-dim: #4d3f1a;
+    --cheek: #e8877d; --bad: #e5564b; --warn: #f2d35b; --ok: #9cc97a;
+    --radius: 8px;
+  }
+  * { box-sizing: border-box; }
+  /* slim, rounded scroll bars in the theme instead of the browser's grey ones */
+  @supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: #5a4a3c transparent; } }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #4a3c30; border-radius: 8px; border: 2px solid transparent;
+    background-clip: padding-box; }
+  ::-webkit-scrollbar-thumb:hover { background: #6b5845; background-clip: padding-box; }
+  ::-webkit-scrollbar-button { display: none; height: 0; width: 0; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  button, input, textarea { font: inherit; color: inherit; }
+  button { background: var(--panel2); border: 1px solid var(--border); border-radius: 6px;
+    padding: 6px 10px; cursor: pointer; min-height: 34px; }
+  button:hover { border-color: #5a4a3c; }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #2a1f14; font-weight: 700; }
+  button.big { width: 100%; padding: 12px; font-size: 15px; }
+  #discordBox { display: none; }
+  body.in-discord #discordBox { display: block; }
+  body.in-discord #webExport, body.in-discord #secLoad { display: none; }
+  #closeRow[hidden] { display: none; }
+  #buildStatus.bad { color: var(--bad); }
+  #buildStatus.ok { color: var(--ok); }
+  button.danger { color: var(--bad); }
+  button.active { background: var(--accent-dim); border-color: var(--accent); }
+  input[type=text], input[type=search], textarea { background: #120e0b; border: 1px solid var(--border);
+    border-radius: 6px; padding: 6px 8px; width: 100%; }
+  textarea { resize: vertical; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+  kbd { background: var(--panel2); border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px;
+    padding: 0 4px; font-size: 11px; font-family: inherit; }
+  code { background: #120e0b; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+
+  #app { display: grid; height: 100%; grid-template-rows: auto 1fr;
+    grid-template-columns: 230px 1fr 290px;
+    grid-template-areas: "head head head" "pal stage side";
+    /* keep clear of phone notches, rounded corners and the home bar: Discord's own insets when it
+       gives them (mobile Activities), else the browser's, else none */
+    padding: var(--discord-safe-area-inset-top, env(safe-area-inset-top, 0px))
+             var(--discord-safe-area-inset-right, env(safe-area-inset-right, 0px))
+             var(--discord-safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))
+             var(--discord-safe-area-inset-left, env(safe-area-inset-left, 0px)); }
+  header { grid-area: head; display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+    padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--border); }
+  .brand { font-weight: 700; letter-spacing: .3px; white-space: nowrap; }
+  .brand span { color: var(--accent); }
+  #titleInput { max-width: 260px; }
+  .stats { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { background: var(--panel2); border: 1px solid var(--border); border-radius: 999px; padding: 3px 10px;
+    font-size: 12px; white-space: nowrap; }
+  .chip b { font-variant-numeric: tabular-nums; }
+  .chip.bad { border-color: var(--bad); color: var(--bad); }
+  .chip.warn { border-color: var(--warn); color: var(--warn); }
+  .spacer { flex: 1; }
+  .hgroup { display: flex; gap: 6px; }
+
+  #palette { grid-area: pal; background: var(--panel); border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; min-height: 0; }
+  #palette .search { padding: 10px; border-bottom: 1px solid var(--border); }
+  #paletteList { overflow-y: auto; padding: 4px 6px 12px; flex: 1; }
+  .pgroup h4 { margin: 10px 6px 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); }
+  .pitem { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; background: none;
+    border: 1px solid transparent; padding: 4px 6px; min-height: 30px; }
+  .pitem:hover { background: var(--panel2); }
+  .pitem.active { background: var(--accent-dim); border-color: var(--accent); }
+  .pitem .sw { width: 14px; height: 14px; border-radius: 3px; flex: none; }
+  .pitem .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pitem .meta { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+  #stage { grid-area: stage; position: relative; min-width: 0; min-height: 0; overflow: hidden; background: #120e0b; }
+  #canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; outline: none; }
+  .toolbar { position: absolute; top: 10px; display: flex; gap: 4px; background: rgba(33,26,22,.94);
+    border: 1px solid var(--border); border-radius: var(--radius); padding: 4px; z-index: 2; }
+  #tools { left: 10px; }
+  #zoomBar { right: 10px; }
+  .toolbar button { min-width: 38px; padding: 6px 8px; }
+  #statusBar { position: absolute; left: 10px; right: 10px; bottom: 10px; display: flex; gap: 10px; align-items: center;
+    pointer-events: none; font-size: 12px; color: var(--muted); z-index: 2; }
+  #statusBar > span { background: rgba(33,26,22,.9); border: 1px solid var(--border); border-radius: 6px; padding: 3px 8px; }
+  #tip { position: absolute; pointer-events: none; background: #120e0b; border: 1px solid var(--border); border-radius: 6px;
+    padding: 3px 8px; font-size: 12px; white-space: nowrap; z-index: 3; display: none; }
+  #dropOverlay { position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+    background: rgba(242,211,91,.12); border: 3px dashed var(--accent); font-size: 18px; z-index: 5; }
+  #emptyHint { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); text-align: center;
+    color: var(--muted); pointer-events: none; max-width: 320px; z-index: 1; }
+
+  #side { grid-area: side; background: var(--panel); border-left: 1px solid var(--border); overflow-y: auto; min-height: 0; }
+  details { border-bottom: 1px solid var(--border); }
+  summary { cursor: pointer; padding: 10px 12px; font-weight: 600; list-style: none; display: flex; align-items: center; gap: 6px; }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B8"; color: var(--muted); font-size: 11px; transition: transform .15s; }
+  details[open] > summary::before { transform: rotate(90deg); }
+  summary .count { margin-left: auto; font-weight: 400; font-size: 12px; color: var(--muted); }
+  .sec { padding: 0 12px 12px; }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: 13px; margin-bottom: 8px; }
+  .kv dt { color: var(--muted); }
+  .kv dd { margin: 0; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  .row > button { flex: 1; }
+  table.counts { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.counts td { padding: 2px 0; }
+  table.counts td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  table.counts .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
+  .jlist { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow-y: auto; }
+  .jlist button { width: 100%; text-align: left; background: none; border: none; border-radius: 4px; padding: 4px 6px;
+    min-height: 28px; font-size: 13px; display: flex; gap: 6px; }
+  .jlist button:hover { background: var(--panel2); }
+  .jlist .why { margin-left: auto; color: var(--muted); font-size: 12px; }
+  .instr { background: #120e0b; border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; font-size: 13px; margin-top: 8px; }
+  #codeOut { height: 70px; margin-top: 8px; }
+  #pasteIn { height: 60px; }
+  .help { font-size: 12px; color: var(--muted); line-height: 1.7; }
+
+  #toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%) translateY(20px); opacity: 0;
+    background: #120e0b; border: 1px solid var(--border); border-radius: 8px; padding: 8px 14px; z-index: 20;
+    transition: opacity .2s, transform .2s; pointer-events: none; max-width: 90vw; }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  #toast.error { border-color: var(--bad); color: #ffd6cf; }
+  #toast.ok { border-color: var(--ok); }
+
+  @media (max-width: 900px) {
+    html, body { height: auto; }
+    #app { height: auto; grid-template-columns: 1fr; grid-template-rows: auto 62vh auto auto;
+      grid-template-areas: "head" "stage" "pal" "side"; }
+    #palette { border-right: none; border-bottom: 1px solid var(--border); }
+    #paletteList { max-height: 260px; }
+    #side { border-left: none; overflow: visible; }
+    #titleInput { max-width: none; flex: 1 1 160px; }
+    .toolbar button { min-width: 42px; min-height: 40px; }
+    #statusBar .hintText { display: none; }
+  }
+.sw.pic { object-fit: contain; background: none; border-radius: 0; width: 18px; height: 18px; }
+  .pitem.full { opacity: .45; }
+  .pitem.full .cnt { color: var(--cheek); }
+  .mOnly, #mobileBar, #selBar, .sheetHead, #sheetBackdrop, .phoneHint { display: none; }
+  body.mobile .phoneHint { display: inline; }
+  body.mobile .deskHint { display: none; }
+
+  /* ---- Phones and tablets (body.mobile, set from the screen size and a touch screen) ---- */
+  html.mobile, html.mobile body { height: 100%; overflow: hidden; }
+  body.mobile #app { height: 100%; grid-template-columns: 1fr; grid-template-rows: auto 1fr auto;
+    grid-template-areas: "head" "stage" "bar"; }
+  body.mobile header { padding: 6px 8px; gap: 6px; flex-wrap: nowrap; }
+  body.mobile .brand { display: none; }
+  body.mobile #titleInput { flex: 1 1 auto; min-width: 0; max-width: none; }
+  body.mobile .stats { display: none; }
+  body.mobile .hgroup button { min-width: 40px; min-height: 40px; padding: 4px 8px; }
+  body.mobile .lbl { display: none; }
+  body.mobile.in-discord #mBuildBtn { display: inline-block; min-height: 40px; white-space: nowrap; }
+  body.mobile #tools, body.mobile #statusBar, body.mobile #zoomOut, body.mobile #zoomIn { display: none; }
+  body.mobile #zoomBar { top: 8px; right: 8px; }
+  body.mobile #zoomBar button { min-height: 36px; }
+  /* the bottom bar: the tools, big enough for a thumb */
+  body.mobile #mobileBar { grid-area: bar; display: flex; background: var(--panel); border-top: 1px solid var(--border); }
+  #mobileBar button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; background: none;
+    border: none; border-radius: 0; padding: 7px 2px 8px; min-height: 58px; font-size: 11px; color: var(--muted); }
+  #mobileBar button .ic { font-size: 20px; line-height: 1; color: var(--text); }
+  #mobileBar button.active { color: var(--accent); background: var(--accent-dim); }
+  #mobileBar button.active .ic { color: var(--accent); }
+  #mobileBar .badge { background: var(--bad); color: #fff; border-radius: 999px; font-size: 10px; padding: 0 5px;
+    margin-left: 2px; }
+  /* the selected piece: arrows to move it a tile at a time, delete, done */
+  body.mobile #selBar.show { display: flex; }
+  #selBar { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 4; gap: 10px;
+    align-items: center; background: rgba(33,26,22,.96); border: 1px solid var(--border); border-radius: 14px;
+    padding: 8px 10px; box-shadow: 0 6px 22px rgba(0,0,0,.45); }
+  #selBar .pad { display: grid; grid-template-columns: repeat(3, 44px); grid-template-rows: repeat(2, 40px); gap: 4px; }
+  #selBar .pad button { min-height: 0; padding: 0; font-size: 18px; }
+  #selBar .pad .up { grid-column: 2; grid-row: 1; }
+  #selBar .pad .left { grid-column: 1; grid-row: 2; }
+  #selBar .pad .down { grid-column: 2; grid-row: 2; }
+  #selBar .pad .right { grid-column: 3; grid-row: 2; }
+  #selBar .acts { display: flex; flex-direction: column; gap: 4px; min-width: 92px; }
+  #selBar .acts button { min-height: 40px; }
+  #selBar .what { font-size: 12px; color: var(--muted); text-align: center; max-width: 92px; overflow: hidden;
+    text-overflow: ellipsis; white-space: nowrap; }
+  /* the piece list and the side panel become sheets sliding up from the bottom */
+  body.mobile #palette, body.mobile #side { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+    max-height: 78%; display: flex; flex-direction: column; border: 1px solid var(--border); border-bottom: none;
+    border-radius: 16px 16px 0 0; transform: translateY(105%); transition: transform .22s ease-out;
+    padding-bottom: var(--discord-safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+    box-shadow: 0 -10px 30px rgba(0,0,0,.5); }
+  body.mobile #side { overflow: hidden; }
+  body.mobile #side > .sideBody { overflow-y: auto; flex: 1; min-height: 0; }
+  body.mobile #palette.open, body.mobile #side.open { transform: translateY(0); }
+  body.mobile .sheetHead { display: flex; align-items: center; padding: 10px 12px 6px; gap: 8px; }
+  body.mobile .sheetHead b { flex: 1; font-size: 16px; }
+  body.mobile .sheetHead button { min-width: 40px; min-height: 40px; }
+  body.mobile #sheetBackdrop.show { display: block; position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 29; }
+  body.mobile #palette .search { padding: 0 12px 8px; border-bottom: none; }
+  body.mobile #paletteList { max-height: none; padding: 0 10px 14px; }
+  body.mobile .pgroup > div.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; }
+  body.mobile .pitem { flex-direction: column; justify-content: center; gap: 4px; min-height: 96px; padding: 8px 4px;
+    background: var(--panel2); border: 1px solid var(--border); border-radius: 10px; text-align: center; }
+  body.mobile .pitem .sw { width: 30px; height: 30px; }
+  body.mobile .pitem .sw.pic { width: 44px; height: 44px; }
+  body.mobile .pitem .nm { white-space: normal; font-size: 12px; line-height: 1.2; flex: none; }
+  body.mobile .pitem .meta { font-size: 11px; }
+  body.mobile .pitem.full { opacity: .4; }
+  /* notices at the top on phones: the bottom has the tools and the move pad */
+  body.mobile #toast { bottom: auto; top: calc(58px + var(--discord-safe-area-inset-top, env(safe-area-inset-top, 0px)));
+    transform: translateX(-50%) translateY(-12px); }
+  body.mobile #toast.show { transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="brand">&#128123; Mimikyu <span>Editor</span></div>
+    <input id="titleInput" type="text" placeholder="Layout title" maxlength="80" aria-label="Layout title">
+    <div class="stats">
+      <span class="chip" title="Buildings (not walls or traps)">Buildings <b id="statBuildings">0</b></span>
+      <span class="chip" title="Walls">Walls <b id="statWalls">0</b></span>
+      <span class="chip" title="Traps">Traps <b id="statTraps">0</b></span>
+      <span class="chip" id="statProblemsChip" title="Pieces outside the grid, overlapping, or of an unknown type">Problems <b id="statProblems">0</b></span>
+      <span class="chip" id="statUnsureChip" title="Pieces the scan was unsure about">Unsure <b id="statUnsure">0</b></span>
+    </div>
+    <div class="spacer"></div>
+    <div class="hgroup">
+      <button id="undoBtn" title="Undo (Ctrl+Z)" aria-label="Undo">&#8630;<span class="lbl"> Undo</span></button>
+      <button id="redoBtn" title="Redo (Ctrl+Y)" aria-label="Redo">&#8631;<span class="lbl"> Redo</span></button>
+    </div>
+    <button id="mBuildBtn" class="primary mOnly">Build</button>
+  </header>
+
+  <aside id="palette">
+    <div class="sheetHead"><b>Add a piece</b><button data-close aria-label="Close">&#10005;</button></div>
+    <div class="search"><input id="paletteSearch" type="search" placeholder="Search pieces&hellip;" aria-label="Search pieces"></div>
+    <div id="paletteList"></div>
+  </aside>
+
+  <main id="stage">
+    <canvas id="canvas" tabindex="0" aria-label="Base layout grid"></canvas>
+    <div class="toolbar" id="tools" role="toolbar" aria-label="Tools">
+      <button id="toolSelect" data-tool="select" title="Select / move (V)">&#10148; Select</button>
+      <button id="toolBox" data-tool="box" title="Box select (B)">&#9633; Box</button>
+      <button id="toolWall" data-tool="wall" title="Draw walls (W)">&#9638; Wall</button>
+      <button id="toolErase" data-tool="erase" title="Eraser (E)">&#10007; Erase</button>
+    </div>
+    <div class="toolbar" id="zoomBar" aria-label="Zoom">
+      <button id="zoomOut" title="Zoom out (-)" aria-label="Zoom out">&minus;</button>
+      <button id="zoomIn" title="Zoom in (+)" aria-label="Zoom in">+</button>
+      <button id="zoomFit" title="Fit (F)">Fit</button>
+      <button id="picToggle" title="Pictures of the buildings, or plain coloured squares (P)" aria-pressed="true">Pictures</button>
+    </div>
+    <div id="statusBar"><span id="tileReadout">&ndash;</span><span class="hintText" id="hintText"></span></div>
+    <div id="tip"></div>
+    <div id="emptyHint">Empty grid.<br><span class="deskHint">Load a layout from the panel, or pick a piece on the left and click a tile to place it.</span><span class="phoneHint">Tap <b>Add</b> below to put down a piece.</span></div>
+    <div id="dropOverlay">Drop layout.json to load it</div>
+    <div id="selBar" role="toolbar" aria-label="Move the selected piece">
+      <div class="pad">
+        <button class="up" data-nudge="0,-1" aria-label="Move up">&#9650;</button>
+        <button class="left" data-nudge="-1,0" aria-label="Move left">&#9664;</button>
+        <button class="down" data-nudge="0,1" aria-label="Move down">&#9660;</button>
+        <button class="right" data-nudge="1,0" aria-label="Move right">&#9654;</button>
+      </div>
+      <div class="acts">
+        <div class="what" id="selWhat"></div>
+        <button id="selDelete" class="danger">&#128465; Delete</button>
+        <button id="selDone">Done</button>
+      </div>
+    </div>
+  </main>
+
+  <aside id="side">
+    <div class="sheetHead"><b>More</b><button data-close aria-label="Close">&#10005;</button></div>
+    <div class="sideBody">
+    <details open id="secSelection">
+      <summary>Selection <span class="count" id="selCount"></span></summary>
+      <div class="sec" id="selBody"></div>
+    </details>
+    <details open id="secProblems">
+      <summary>Problems <span class="count" id="problemsCount">0</span></summary>
+      <div class="sec"><ul class="jlist" id="problemsList"></ul><div class="muted" id="problemsEmpty">None. Every piece is inside the grid with no overlaps.</div></div>
+    </details>
+    <details open id="secUnsure">
+      <summary>Unsure pieces <span class="count" id="unsureCount">0</span></summary>
+      <div class="sec">
+        <div class="muted" style="margin-bottom:6px">The scan wasn't confident about these. Check each one; moving a piece clears its flag.</div>
+        <ul class="jlist" id="unsureList"></ul>
+        <div class="row"><button id="clearUnsureBtn">Mark all as checked</button></div>
+      </div>
+    </details>
+    <details open id="secExport">
+      <summary>Save &amp; send to the bot</summary>
+      <div class="sec">
+        <div id="discordBox">
+          <div class="row"><button id="buildBtn" class="primary big" disabled>Build it in the game</button></div>
+          <div class="instr" id="buildStatus">Connecting to the bot&hellip;</div>
+          <div class="row" id="closeRow" hidden><button id="closeBtn">Close the editor</button></div>
+        </div>
+        <div id="webExport">
+        <div class="row">
+          <button id="copyCodeBtn" class="primary">Copy code</button>
+          <button id="downloadBtn">Download layout.json</button>
+        </div>
+        <div class="row"><button id="copyLinkBtn">Copy editor link</button></div>
+        <textarea id="codeOut" readonly placeholder="Your code appears here after &ldquo;Copy code&rdquo;." aria-label="Layout code"></textarea>
+        <div class="instr" id="exportInstructions">In Discord: <code>/build code:</code> and paste the code &mdash; or <code>/build layout:</code> with the file.</div>
+        </div>
+        <div class="muted" id="exportWarn" style="margin-top:6px"></div>
+      </div>
+    </details>
+    <details id="secLoad">
+      <summary>Load a layout</summary>
+      <div class="sec">
+        <div class="row">
+          <button id="openFileBtn">Open layout.json&hellip;</button>
+          <input id="fileInput" type="file" accept=".json,application/json" hidden>
+        </div>
+        <div class="muted" style="margin:6px 0">&hellip;or drop the file anywhere on the page, or paste a code / layout JSON:</div>
+        <textarea id="pasteIn" placeholder="BB1.&hellip;" aria-label="Paste code or layout JSON"></textarea>
+        <div class="row"><button id="pasteLoadBtn">Load pasted</button><button id="newBtn" class="danger">Clear grid</button></div>
+      </div>
+    </details>
+    <details id="secCounts">
+      <summary>Counts by category</summary>
+      <div class="sec"><table class="counts" id="countsTable"></table></div>
+    </details>
+    <details id="secHelp">
+      <summary>Controls</summary>
+      <div class="sec help">
+        <b>Select</b> (<kbd>V</kbd>): tap a piece; drag to move. <kbd>Shift</kbd>+click adds/removes; <kbd>Shift</kbd>+drag on empty space box-selects. Drag empty space to pan.<br>
+        <b>Box</b> (<kbd>B</kbd>): drag a rectangle to select.<br>
+        <b>Wall</b> (<kbd>W</kbd>): press and drag a straight line.<br>
+        <b>Erase</b> (<kbd>E</kbd>): tap or drag over pieces.<br>
+        <b>Place</b>: pick a piece on the left, tap tiles. <kbd>Esc</kbd> stops.<br>
+        Arrow keys move the selection one tile.<br>
+        <kbd>Del</kbd> removes, <kbd>Ctrl</kbd>+<kbd>Z</kbd>/<kbd>Y</kbd> undo/redo, <kbd>Ctrl</kbd>+<kbd>A</kbd> select all, <kbd>F</kbd> fit.<br>
+        Zoom: wheel, pinch or +/&minus;. Pan: drag empty space, right/middle drag, or two fingers.<br>
+        <b>On a phone</b>: tap a piece to select it, then drag it or use the arrows. Drag anywhere else to move
+        around; pinch to zoom. <b>Add</b> puts a new piece in the middle of the screen.
+      </div>
+    </details>
+    </div>
+  </aside>
+  <nav id="mobileBar" aria-label="Tools">
+    <button data-m="select"><span class="ic">&#9995;</span>Move</button>
+    <button data-m="add"><span class="ic">&#65291;</span>Add</button>
+    <button data-m="wall"><span class="ic">&#9638;</span>Walls</button>
+    <button data-m="erase"><span class="ic">&#10007;</span>Erase</button>
+    <button data-m="more"><span class="ic">&#9776;</span>More<span class="badge" id="mBadge" hidden></span></button>
+  </nav>
+</div>
+<div id="sheetBackdrop"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+// Discord's Embedded App SDK (web/discord-sdk.js), put in by the build step: inside Discord the
+// editor runs as an Activity, which may not load scripts from anywhere else.
+/*__DISCORD_SDK__*/
+</script>
+<script>
+// The bot's build step replaces the placeholder below with the building catalogue (JSON array).
+// Opened unbuilt, this line fails and the editor falls back to its built-in list.
+const CATALOGUE = __CATALOGUE_JSON__;
+window.BE_CATALOGUE = CATALOGUE;
+</script>
+<script>
+'use strict';
+(function () {
+// ---------------------------------------------------------------------------
+// Constants
+// ---------------------------------------------------------------------------
+const N = 44;            // grid size in tiles
+const TW = 20, TH = 20;  // one tile in world pixels: a top-down square grid
+const MAX_UNDO = 200;
+const CAT_ORDER = ['townhall', 'defense', 'resource', 'army', 'builder', 'wall', 'trap', 'other'];
+const CAT_LABEL = { townhall: 'Town Hall', defense: 'Defenses', resource: 'Resources', army: 'Army',
+  builder: 'Builders', wall: 'Walls', trap: 'Traps', other: 'Other' };
+// Warm, Mimikyu-toned colours per category (the coloured squares, swatches and counts).
+const CAT_COLOR = { townhall: '#f2d35b', defense: '#e8877d', resource: '#9cc97a', army: '#86a1cf',
+  builder: '#c99b6b', wall: '#a8987f', trap: '#b48ac9', other: '#8a7f70' };
+
+// Built-in list used only when the page is opened without the bot's catalogue.
+const FALLBACK = [
+  ['town_hall','Town Hall',4,'townhall'],['clan_castle','Clan Castle',3,'army'],
+  ['gold_mine','Gold Mine',3,'resource'],['elixir_collector','Elixir Collector',3,'resource'],
+  ['dark_elixir_drill','Dark Elixir Drill',3,'resource'],['gold_storage','Gold Storage',3,'resource'],
+  ['elixir_storage','Elixir Storage',3,'resource'],['dark_elixir_storage','Dark Elixir Storage',3,'resource'],
+  ['army_camp','Army Camp',4,'army'],['barracks','Barracks',3,'army'],['laboratory','Laboratory',3,'army'],
+  ['spell_factory','Spell Factory',3,'army'],['builders_hut','Builder\'s Hut',2,'builder'],
+  ['cannon','Cannon',3,'defense'],['archer_tower','Archer Tower',3,'defense'],['mortar','Mortar',3,'defense'],
+  ['air_defense','Air Defense',3,'defense'],['wizard_tower','Wizard Tower',3,'defense'],
+  ['air_sweeper','Air Sweeper',2,'defense'],['hidden_tesla','Hidden Tesla',2,'defense'],
+  ['x_bow','X-Bow',3,'defense'],['inferno_tower','Inferno Tower',2,'defense'],
+  ['wall','Wall',1,'wall'],['bomb','Bomb',1,'trap'],['spring_trap','Spring Trap',1,'trap'],
+  ['giant_bomb','Giant Bomb',2,'trap'],['air_bomb','Air Bomb',1,'trap']
+].map(([key, name, size, category]) => ({ key, name, size, category }));
+
+// ---------------------------------------------------------------------------
+// Share-code codec: "BB1." + base64url_nopad(deflate_raw(utf8(text)))
+// text = title + "\n" + one "type:" line per type with 2 chars (x, y) per piece.
+// ==CODEC START==
+const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqr';
+const CODE_PREFIX = 'BB1.';
+
+function layoutToText(title, pieces) {
+  const lines = [String(title || '').replace(/[\r\n]+/g, ' ')];
+  const groups = new Map();
+  for (const p of pieces) {
+    if (!(p.x >= 0 && p.x < N && p.y >= 0 && p.y < N)) throw new Error('Piece outside the grid: ' + p.type);
+    if (!groups.has(p.type)) groups.set(p.type, []);
+    groups.get(p.type).push(ALPHABET[p.x] + ALPHABET[p.y]);
+  }
+  for (const [type, cells] of groups) lines.push(type + ':' + cells.join(''));
+  return lines.join('\n');
+}
+
+function textToLayout(text) {
+  const lines = String(text).replace(/\r/g, '').split('\n');
+  const title = lines[0] || '';
+  const pieces = [];
+  for (let i = 1; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line.trim()) continue;
+    const c = line.indexOf(':');
+    if (c <= 0) throw new Error('Bad line in code: "' + line.slice(0, 30) + '"');
+    const type = line.slice(0, c).trim();
+    const cells = line.slice(c + 1).trim();
+    if (cells.length % 2) throw new Error('Bad coordinates for ' + type);
+    for (let j = 0; j < cells.length; j += 2) {
+      const x = ALPHABET.indexOf(cells[j]), y = ALPHABET.indexOf(cells[j + 1]);
+      if (x < 0 || y < 0) throw new Error('Bad coordinate character for ' + type);
+      pieces.push({ type, x, y });
+    }
+  }
+  return { title, pieces };
+}
+
+function b64urlEncode(bytes) {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function b64urlDecode(str) {
+  let s = str.replace(/-/g, '+').replace(/_/g, '/');
+  if (!/^[A-Za-z0-9+/]*$/.test(s)) throw new Error('The code contains invalid characters');
+  while (s.length % 4) s += '=';
+  const bin = atob(s);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+async function pipeThrough(bytes, stream) {
+  const rs = new Blob([bytes]).stream().pipeThrough(stream);
+  return new Uint8Array(await new Response(rs).arrayBuffer());
+}
+
+async function encodeCode(title, pieces) {
+  if (typeof CompressionStream === 'undefined') throw new Error('This browser cannot make codes (no CompressionStream). Use "Download layout.json" instead.');
+  const bytes = new TextEncoder().encode(layoutToText(title, pieces));
+  return CODE_PREFIX + b64urlEncode(await pipeThrough(bytes, new CompressionStream('deflate-raw')));
+}
+
+async function decodeCode(code) {
+  code = String(code).trim();
+  if (!code.startsWith(CODE_PREFIX)) throw new Error('Codes start with ' + CODE_PREFIX);
+  if (typeof DecompressionStream === 'undefined') throw new Error('This browser cannot read codes (no DecompressionStream).');
+  let raw;
+  try { raw = await pipeThrough(b64urlDecode(code.slice(CODE_PREFIX.length)), new DecompressionStream('deflate-raw')); }
+  catch (e) { throw new Error('That code is damaged or incomplete'); }
+  return textToLayout(new TextDecoder().decode(raw));
+}
+// ==CODEC END==
+
+// ---------------------------------------------------------------------------
+// Catalogue
+// ---------------------------------------------------------------------------
+function abbreviate(name) {
+  const words = String(name).replace(/\(.*?\)/g, '').split(/[\s\-_.]+/).filter(w => /[A-Za-z0-9]/.test(w));
+  if (words.length >= 2) return words.slice(0, 3).map(w => w.replace(/[^A-Za-z0-9]/g, '')[0] || '').join('').toUpperCase();
+  const w = (words[0] || '?').replace(/[^A-Za-z0-9]/g, '');
+  return w.charAt(0).toUpperCase() + w.slice(1, 3).toLowerCase();
+}
+
+const rawCat = (Array.isArray(window.BE_CATALOGUE) && window.BE_CATALOGUE.length) ? window.BE_CATALOGUE : FALLBACK;
+const CAT = new Map();
+for (const c of rawCat) {
+  if (!c || typeof c.key !== 'string') continue;
+  const size = Math.max(1, Math.min(10, Math.round(+c.size) || 1));
+  const category = CAT_ORDER.includes(c.category) ? c.category : 'other';
+  const name = c.name || c.key;
+  let img = null;
+  if (typeof c.img === 'string' && c.img.startsWith('data:image/')) {
+    img = new Image();
+    img.onload = () => requestDraw();
+    img.src = c.img;
+  }
+  // the most a maxed base can have (null: no limit known)
+  const max = Number.isFinite(c.max) ? Math.max(0, Math.round(c.max)) : null;
+  CAT.set(c.key, { key: c.key, name, size, category, abbr: abbreviate(name), unknown: false, img, max });
+}
+function capOf(type) { const i = CAT.get(type); return i && i.max != null ? i.max : Infinity; }
+// how many more of ``type`` the base has room for (Infinity: no limit)
+function roomFor(type) { ensureDerived(); return capOf(type) - (typeCounts.get(type) || 0); }
+function fullMessage(type) {
+  const inf = info(type), cap = capOf(type);
+  return cap ? 'A base can only have ' + cap + ' ' + inf.name + (cap > 1 && !/s$/.test(inf.name) ? 's' : '')
+    : inf.name + ' isn\u2019t on a Town Hall 19 base';
+}
+// Pictures of the buildings (cut-outs from real screenshots) instead of coloured squares.
+let showPictures = true;
+try { showPictures = localStorage.getItem('be.pictures') !== 'off'; } catch (e) { /* storage blocked */ }
+function pictureOf(inf) {
+  return showPictures && inf.img && inf.img.complete && inf.img.naturalWidth ? inf.img : null;
+}
+const unknownCache = new Map();
+function info(type) {
+  let i = CAT.get(type);
+  if (i) return i;
+  i = unknownCache.get(type);
+  if (!i) { i = { key: type, name: type + ' (unknown type)', size: 1, category: 'other', abbr: '?', unknown: true }; unknownCache.set(type, i); }
+  return i;
+}
+let wallKey = CAT.has('wall') ? 'wall' : ([...CAT.values()].find(c => c.category === 'wall') || {}).key || 'wall';
+
+// colours
+function hexToRgb(h) { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
+function shade(rgb, f) {
+  const m = v => Math.max(0, Math.min(255, Math.round(f >= 1 ? v + (255 - v) * (f - 1) : v * f)));
+  return 'rgb(' + m(rgb[0]) + ',' + m(rgb[1]) + ',' + m(rgb[2]) + ')';
+}
+function makeShades(hex) { const c = hexToRgb(hex); return { top: shade(c, 1.22), left: shade(c, 0.8), right: shade(c, 0.6), base: hex }; }
+const SHADES = {};
+for (const k of CAT_ORDER) SHADES[k] = makeShades(CAT_COLOR[k]);
+const BAD_SHADES = makeShades('#e5564b');
+const UNKNOWN_SHADES = makeShades('#7d7266');
+
+function heightOf(inf) { return 0; }  // seen from straight above: every piece is flat
+function insetOf(inf) {
+  if (inf.category === 'wall') return 0.16;
+  if (inf.category === 'trap') return 0.22;
+  return 0.12;
+}
+
+// ---------------------------------------------------------------------------
+// State
+// ---------------------------------------------------------------------------
+let pieces = [];          // {id, type, x, y, level, unsure}
+let nextId = 1;
+let title = '';
+let selected = new Set(); // ids
+let undoStack = [], redoStack = [];
+let dirtySinceExport = false;
+
+// derived
+let byId = new Map();
+let occ = new Uint16Array(N * N);
+let invalid = new Map();  // id -> reason
+let drawOrder = [];
+let typeCounts = new Map();
+let derivedDirty = true;
+
+function snap() {
+  return { title, pieces: pieces.map(p => [p.id, p.type, p.x, p.y, p.level, p.unsure ? 1 : 0]) };
+}
+function restore(s) {
+  title = s.title;
+  pieces = s.pieces.map(a => ({ id: a[0], type: a[1], x: a[2], y: a[3], level: a[4], unsure: !!a[5] }));
+  for (const p of pieces) if (p.id >= nextId) nextId = p.id + 1;
+  const ids = new Set(pieces.map(p => p.id));
+  selected = new Set([...selected].filter(id => ids.has(id)));
+  $('titleInput').value = title;
+  changed();
+}
+function pushUndo(before) {
+  undoStack.push(before);
+  if (undoStack.length > MAX_UNDO) undoStack.shift();
+  redoStack.length = 0;
+  dirtySinceExport = true;
+}
+function mutate(fn) {
+  const before = snap();
+  const res = fn();
+  if (res === false) return false;
+  pushUndo(before);
+  changed();
+  return true;
+}
+function undo() {
+  if (!undoStack.length) return;
+  cancelGesture();
+  redoStack.push(snap());
+  restore(undoStack.pop());
+  dirtySinceExport = true;
+}
+function redo() {
+  if (!redoStack.length) return;
+  cancelGesture();
+  undoStack.push(snap());
+  restore(redoStack.pop());
+  dirtySinceExport = true;
+}
+
+function recompute() {
+  byId = new Map();
+  occ.fill(0);
+  invalid = new Map();
+  typeCounts = new Map();
+  for (const p of pieces) {
+    byId.set(p.id, p);
+    typeCounts.set(p.type, (typeCounts.get(p.type) || 0) + 1);
+    const s = info(p.type).size;
+    for (let dx = 0; dx < s; dx++) for (let dy = 0; dy < s; dy++) {
+      const x = p.x + dx, y = p.y + dy;
+      if (x >= 0 && y >= 0 && x < N && y < N) occ[x * N + y]++;
+    }
+  }
+  for (const p of pieces) {
+    const inf = info(p.type), s = inf.size;
+    if (p.x < 0 || p.y < 0 || p.x + s > N || p.y + s > N) { invalid.set(p.id, 'outside grid'); continue; }
+    let overlap = false;
+    for (let dx = 0; dx < s && !overlap; dx++) for (let dy = 0; dy < s; dy++) {
+      if (occ[(p.x + dx) * N + p.y + dy] > 1) { overlap = true; break; }
+    }
+    if (overlap) invalid.set(p.id, 'overlaps');
+    else if (inf.unknown) invalid.set(p.id, 'unknown type');
+  }
+  // more of a piece than a base can have: the newest extras are problems (remove them to build)
+  const seen = new Map();
+  for (const p of pieces) {
+    const n = (seen.get(p.type) || 0) + 1;
+    seen.set(p.type, n);
+    const cap = capOf(p.type);
+    if (n > cap && !invalid.has(p.id)) invalid.set(p.id, cap ? 'too many (max ' + cap + ')' : 'not on a TH19 base');
+  }
+  drawOrder = pieces.slice().sort((a, b) => {
+    const sa = info(a.type).size, sb = info(b.type).size;
+    return (a.x + a.y + sa) - (b.x + b.y + sb) || sa - sb || a.id - b.id;
+  });
+  derivedDirty = false;
+}
+function ensureDerived() { if (derivedDirty) recompute(); }
+
+function changed() { derivedDirty = true; panelsDirty = true; requestDraw(); }
+
+// ---------------------------------------------------------------------------
+// DOM helpers
+// ---------------------------------------------------------------------------
+function $(id) { return document.getElementById(id); }
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+let toastTimer = 0;
+function toast(msg, kind) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.className = 'show ' + (kind || '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.className = ''; }, kind === 'error' ? 4500 : 2200);
+}
+
+// ---------------------------------------------------------------------------
+// View / geometry
+// ---------------------------------------------------------------------------
+const canvas = $('canvas');
+const ctx = canvas.getContext('2d');
+const view = { px: 0, py: 0, z: 1 };
+let cssW = 0, cssH = 0, dpr = 1;
+let fitted = false;
+
+// Bird's-eye view: the game's diamond turned 45 degrees, so its top corner (0, 0) is the top-left,
+// x runs to the right and y runs down (a rotation, not a mirror: the base looks as in the game).
+function P(x, y) { return [x * TW, y * TH]; }
+function screenToWorld(sx, sy) { return [(sx - view.px) / view.z, (sy - view.py) / view.z]; }
+function screenToTile(sx, sy) {
+  const [wx, wy] = screenToWorld(sx, sy);
+  return { x: wx / TW, y: wy / TH };
+}
+function clampZ(z) { return Math.max(0.15, Math.min(6, z)); }
+function zoomAt(sx, sy, factor) {
+  const z = clampZ(view.z * factor);
+  const [wx, wy] = screenToWorld(sx, sy);
+  view.z = z; view.px = sx - wx * z; view.py = sy - wy * z;
+  requestDraw();
+}
+function fitView() {
+  if (!cssW || !cssH) return;
+  const m = 24;
+  const ww = N * TW, wh = N * TH;
+  const narrow = cssW < 500;
+  const bar = MOBILE ? 8 : (narrow ? 50 : 40);  // the hint bar along the bottom
+  const tools = MOBILE ? 52 : (narrow ? 84 : 70);  // the tool buttons along the top
+  const z = clampZ(Math.min((cssW - 2 * m) / ww, (cssH - m - bar - tools) / wh));
+  view.z = z;
+  view.px = (cssW - ww * z) / 2;
+  view.py = tools + (cssH - tools - bar - wh * z) / 2;
+  requestDraw();
+}
+function centerOn(p) {
+  const s = info(p.type).size;
+  const [wx, wy] = P(p.x + s / 2, p.y + s / 2);
+  if (view.z < 1) view.z = 1;
+  view.px = cssW / 2 - wx * view.z;
+  view.py = cssH / 2 - wy * view.z;
+  requestDraw();
+}
+
+function resize() {
+  const r = canvas.getBoundingClientRect();
+  dpr = window.devicePixelRatio || 1;
+  cssW = r.width; cssH = r.height;
+  canvas.width = Math.max(1, Math.round(cssW * dpr));
+  canvas.height = Math.max(1, Math.round(cssH * dpr));
+  if (!fitted && cssW > 0 && cssH > 0) { fitted = true; fitView(); }
+  requestDraw();
+}
+
+// geometry of a drawn block (world coords)
+function blockGeom(x, y, s, inf) {
+  const i = insetOf(inf), h = heightOf(inf);
+  const t = P(x + i, y + i), r = P(x + s - i, y + i), b = P(x + s - i, y + s - i), l = P(x + i, y + s - i);
+  return { t, r, b, l, h };
+}
+function hullOf(g) {
+  const h = g.h;
+  return [[g.t[0], g.t[1] - h], [g.r[0], g.r[1] - h], g.r, g.b, g.l, [g.l[0], g.l[1] - h]];
+}
+function pointInPoly(px, py, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i][0], yi = poly[i][1], xj = poly[j][0], yj = poly[j][1];
+    if (((yi > py) !== (yj > py)) && (px < (xj - xi) * (py - yi) / (yj - yi) + xi)) inside = !inside;
+  }
+  return inside;
+}
+function hitTest(sx, sy) {
+  ensureDerived();
+  const [wx, wy] = screenToWorld(sx, sy);
+  for (let k = drawOrder.length - 1; k >= 0; k--) {
+    const p = drawOrder[k], inf = info(p.type);
+    if (pointInPoly(wx, wy, hullOf(blockGeom(p.x, p.y, inf.size, inf)))) return p;
+  }
+  return null;
+}
+// The piece under (sx, sy), or failing that the nearest one within ``r`` screen pixels: pieces
+// are small on a phone, fingers aren't.
+function hitTestNear(sx, sy, r) {
+  const hit = hitTest(sx, sy);
+  if (hit) return hit;
+  let best = null, bestD = r;
+  for (const p of pieces) {
+    const s = info(p.type).size;
+    const x0 = p.x * TW * view.z + view.px, y0 = p.y * TH * view.z + view.py;
+    const x1 = x0 + s * TW * view.z, y1 = y0 + s * TH * view.z;
+    const d = Math.hypot(Math.max(x0 - sx, 0, sx - x1), Math.max(y0 - sy, 0, sy - y1));
+    if (d < bestD) { bestD = d; best = p; }
+  }
+  return best;
+}
+// The free spot for a ``size`` piece nearest tile (cx, cy), or null if the grid is full.
+function freeSpotNear(cx, cy, size) {
+  ensureDerived();
+  let best = null, bestD = Infinity;
+  for (let x = 0; x + size <= N; x++) for (let y = 0; y + size <= N; y++) {
+    const d = (x + size / 2 - cx) ** 2 + (y + size / 2 - cy) ** 2;
+    if (d < bestD && areaFree(x, y, size)) { bestD = d; best = { x, y }; }
+  }
+  return best;
+}
+function areaFree(x, y, s) {
+  if (x < 0 || y < 0 || x + s > N || y + s > N) return false;
+  for (let dx = 0; dx < s; dx++) for (let dy = 0; dy < s; dy++) if (occ[(x + dx) * N + y + dy]) return false;
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// Rendering
+// ---------------------------------------------------------------------------
+let drawQueued = false, panelsDirty = true;
+function requestDraw() {
+  if (drawQueued) return;
+  drawQueued = true;
+  requestAnimationFrame(() => {
+    drawQueued = false;
+    ensureDerived();
+    if (panelsDirty) { panelsDirty = false; updatePanels(); }
+    render();
+  });
+}
+
+function poly(pts) {
+  ctx.beginPath();
+  ctx.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+  ctx.closePath();
+}
+
+function drawBlock(x, y, inf, opt) {
+  const s = inf.size, g = blockGeom(x, y, s, inf), h = g.h;
+  const sh = opt.shades;
+  const up = pt => [pt[0], pt[1] - h];
+  ctx.globalAlpha = opt.alpha == null ? 1 : opt.alpha;
+  if (h > 2) {
+    poly([g.l, g.b, up(g.b), up(g.l)]); ctx.fillStyle = sh.left; ctx.fill();
+    poly([g.b, g.r, up(g.r), up(g.b)]); ctx.fillStyle = sh.right; ctx.fill();
+  }
+  const pic = opt.shades === BAD_SHADES ? null : pictureOf(inf);
+  if (pic) {
+    // the footprint, faintly in its category's colour, then the building's picture fitted in it
+    poly([up(g.t), up(g.r), up(g.b), up(g.l)]);
+    ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.fill();
+    ctx.lineWidth = Math.max(1, 1.5 / view.z); ctx.strokeStyle = sh.base; ctx.stroke();
+    const x0 = g.t[0], y0 = g.t[1], side = g.r[0] - g.t[0];
+    const k = Math.min(side / pic.naturalWidth, side / pic.naturalHeight);
+    const w = pic.naturalWidth * k, hh = pic.naturalHeight * k;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(pic, x0 + (side - w) / 2, y0 + (side - hh) / 2, w, hh);
+  } else {
+    poly([up(g.t), up(g.r), up(g.b), up(g.l)]); ctx.fillStyle = sh.top; ctx.fill();
+    ctx.lineWidth = Math.max(1, 1.5 / view.z); ctx.strokeStyle = sh.right; ctx.stroke();
+  }
+  if (inf.category === 'trap') { ctx.lineWidth = 1 / view.z; ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.stroke(); }
+  // label (pictures say what they are)
+  if (opt.label && inf.category !== 'wall' && !pic) {
+    const fs = inf.category === 'trap' ? 4 + s * 2 : 6 + s * 2;
+    if (fs * view.z >= 7) {
+      const c = P(x + s / 2, y + s / 2);
+      ctx.font = '600 ' + fs + 'px system-ui, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = 'rgba(30,22,16,.9)';
+      ctx.fillText(inf.abbr, c[0], c[1] - h);
+    }
+  }
+  if (opt.outline) {
+    poly(hullOf(g));
+    ctx.lineWidth = opt.outlineWidth / view.z;
+    ctx.strokeStyle = opt.outline;
+    if (opt.dashed) ctx.setLineDash([4 / view.z, 3 / view.z]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  ctx.globalAlpha = 1;
+}
+
+let hoverId = 0;
+let ghost = null;      // {type, x, y, ok}
+let wallPreview = null; // [{x,y}]
+
+function render() {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = '#120e0b';
+  ctx.fillRect(0, 0, cssW, cssH);
+  ctx.setTransform(dpr * view.z, 0, 0, dpr * view.z, dpr * view.px, dpr * view.py);
+
+  // ground
+  poly([P(0, 0), P(N, 0), P(N, N), P(0, N)]);
+  ctx.fillStyle = '#2a221b'; ctx.fill();  // the village ground
+  const tilePx = TW * view.z;
+  const step = tilePx < 6 ? 4 : 1;
+  ctx.lineWidth = 1 / view.z;
+  ctx.beginPath();
+  for (let i = 0; i <= N; i += step) {
+    if (i % 4 === 0 || step > 1) continue;
+    let a = P(i, 0), b = P(i, N); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]);
+    a = P(0, i); b = P(N, i); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]);
+  }
+  ctx.strokeStyle = 'rgba(245,236,214,.05)'; ctx.stroke();
+  ctx.beginPath();
+  for (let i = 0; i <= N; i += 4) {
+    let a = P(i, 0), b = P(i, N); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]);
+    a = P(0, i); b = P(N, i); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]);
+  }
+  ctx.strokeStyle = 'rgba(245,236,214,.11)'; ctx.stroke();
+  poly([P(0, 0), P(N, 0), P(N, N), P(0, N)]);
+  ctx.strokeStyle = 'rgba(242,211,91,.45)'; ctx.lineWidth = 1.5 / view.z; ctx.stroke();
+
+  // pieces
+  for (const p of drawOrder) {
+    const inf = info(p.type);
+    const bad = invalid.has(p.id);
+    const sel = selected.has(p.id);
+    let outline = null, w = 1.5, dashed = false;
+    if (sel) { outline = '#fff6de'; w = 2.2; }
+    else if (p.unsure) { outline = '#f2d35b'; w = 1.6; dashed = true; }
+    else if (p.id === hoverId) { outline = 'rgba(245,236,214,.7)'; w = 1.2; }
+    drawBlock(p.x, p.y, inf, {
+      shades: bad ? BAD_SHADES : (inf.unknown ? UNKNOWN_SHADES : SHADES[inf.category]),
+      label: true, outline, outlineWidth: w, dashed
+    });
+    if (sel && p.unsure) { // selected and unsure: keep the dashed hint visible too
+      drawBlock(p.x, p.y, inf, { shades: SHADES[inf.category], alpha: 0, outline: '#f2d35b', outlineWidth: 1.2, dashed: true });
+    }
+  }
+
+  // wall preview
+  if (wallPreview) {
+    const inf = info(wallKey);
+    for (const t of wallPreview) drawBlock(t.x, t.y, inf, { shades: SHADES.wall, alpha: 0.6, outline: '#e8877d', outlineWidth: 1 });
+  }
+  // placement ghost
+  if (ghost) {
+    const inf = info(ghost.type);
+    drawBlock(ghost.x, ghost.y, inf, { shades: ghost.ok ? SHADES[inf.category] : BAD_SHADES, alpha: 0.55, label: true,
+      outline: ghost.ok ? '#e8877d' : '#e5564b', outlineWidth: 1.5 });
+  }
+
+  // box selection (screen space)
+  if (gesture && gesture.kind === 'box') {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const a = gesture.start, b = gesture.cur;
+    const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y), w = Math.abs(a.x - b.x), h = Math.abs(a.y - b.y);
+    ctx.fillStyle = 'rgba(232,135,125,.14)'; ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = '#e8877d'; ctx.lineWidth = 1; ctx.strokeRect(x + .5, y + .5, w, h);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Panels
+// ---------------------------------------------------------------------------
+function updatePanels() {
+  let buildings = 0, walls = 0, traps = 0, unsure = 0;
+  const catCounts = {};
+  for (const k of CAT_ORDER) catCounts[k] = 0;
+  for (const p of pieces) {
+    const c = info(p.type).category;
+    catCounts[c]++;
+    if (c === 'wall') walls++; else if (c === 'trap') traps++; else buildings++;
+    if (p.unsure) unsure++;
+  }
+  $('statBuildings').textContent = buildings;
+  $('statWalls').textContent = walls;
+  $('statTraps').textContent = traps;
+  $('statProblems').textContent = invalid.size;
+  $('statProblemsChip').classList.toggle('bad', invalid.size > 0);
+  $('statUnsure').textContent = unsure;
+  $('statUnsureChip').classList.toggle('warn', unsure > 0);
+  $('emptyHint').style.display = pieces.length ? 'none' : '';
+
+  // counts table
+  $('countsTable').innerHTML = CAT_ORDER.filter(k => catCounts[k] || k !== 'other').map(k =>
+    '<tr><td><span class="sw" style="background:' + CAT_COLOR[k] + '"></span>' + CAT_LABEL[k] + '</td><td>' + catCounts[k] + '</td></tr>').join('');
+
+  // problems
+  const probs = pieces.filter(p => invalid.has(p.id));
+  $('problemsCount').textContent = probs.length;
+  $('problemsEmpty').style.display = probs.length ? 'none' : '';
+  $('problemsList').innerHTML = probs.slice(0, 300).map(p =>
+    '<li><button data-jump="' + p.id + '">' + esc(info(p.type).name) + ' <span class="muted">(' + p.x + ', ' + p.y + ')</span><span class="why">' + invalid.get(p.id) + '</span></button></li>').join('');
+
+  // unsure
+  const uns = pieces.filter(p => p.unsure);
+  $('unsureCount').textContent = uns.length;
+  $('unsureList').innerHTML = uns.slice(0, 300).map(p =>
+    '<li><button data-jump="' + p.id + '">' + esc(info(p.type).name) + ' <span class="muted">(' + p.x + ', ' + p.y + ')</span></button></li>').join('')
+    || '<li class="muted">Nothing flagged.</li>';
+  $('clearUnsureBtn').disabled = !uns.length;
+
+  // selection
+  const sel = [...selected].map(id => byId.get(id)).filter(Boolean);
+  $('selCount').textContent = sel.length ? sel.length + ' selected' : '';
+  let html;
+  if (!sel.length) {
+    html = '<div class="muted">Nothing selected. Tap a piece to inspect or move it.</div>';
+  } else if (sel.length === 1) {
+    const p = sel[0], inf = info(p.type);
+    const status = invalid.has(p.id) ? '<span style="color:var(--bad)">' + invalid.get(p.id) + '</span>'
+      : (p.unsure ? '<span style="color:var(--warn)">unsure &mdash; please check</span>' : '<span style="color:var(--ok)">ok</span>');
+    html = '<dl class="kv"><dt>Piece</dt><dd><b>' + esc(inf.name) + '</b></dd>' +
+      '<dt>Type</dt><dd><code>' + esc(p.type) + '</code></dd>' +
+      '<dt>Category</dt><dd>' + CAT_LABEL[inf.category] + '</dd>' +
+      '<dt>Tile</dt><dd>x ' + p.x + ', y ' + p.y + '</dd>' +
+      '<dt>Size</dt><dd>' + inf.size + '&times;' + inf.size + '</dd>' +
+      (p.level != null ? '<dt>Level</dt><dd>' + esc(p.level) + '</dd>' : '') +
+      '<dt>Status</dt><dd>' + status + '</dd></dl>';
+  } else {
+    const byType = new Map();
+    for (const p of sel) byType.set(p.type, (byType.get(p.type) || 0) + 1);
+    const rows = [...byType].sort((a, b) => b[1] - a[1]).slice(0, 8)
+      .map(([t, n]) => '<dt>' + n + '&times;</dt><dd>' + esc(info(t).name) + '</dd>').join('');
+    html = '<div style="margin-bottom:6px"><b>' + sel.length + ' pieces</b></div><dl class="kv">' + rows + '</dl>' +
+      (byType.size > 8 ? '<div class="muted">&hellip;and ' + (byType.size - 8) + ' more types</div>' : '');
+  }
+  if (sel.length) {
+    html += '<div class="row"><button id="deleteBtn" class="danger">Delete' + (sel.length > 1 ? ' ' + sel.length : '') + '</button>' +
+      (sel.length === 1 ? '<button id="selectSameBtn">Select all ' + esc(info(sel[0].type).name) + '</button>' : '<button id="deselectBtn">Deselect</button>') + '</div>' +
+      (sel.some(p => p.unsure) ? '<div class="row"><button id="markCheckedBtn">Looks right &mdash; clear unsure</button></div>' : '');
+  }
+  $('selBody').innerHTML = html;
+
+  // palette counts, out of the most a base can have
+  for (const el of paletteItems) {
+    const key = el.dataset.key, n = typeCounts.get(key) || 0, cap = capOf(key);
+    const full = n >= cap;
+    el.querySelector('.cnt').textContent = cap !== Infinity ? n + '/' + cap + ' \u00b7 ' : (n ? n + ' \u00b7 ' : '');
+    el.classList.toggle('full', full);
+    el.title = info(key).name + (full ? ' \u2014 ' + fullMessage(key) : '');
+  }
+  updateMobile();
+
+  // export warnings
+  const outside = probs.filter(p => invalid.get(p.id) === 'outside grid').length;
+  $('exportWarn').innerHTML = outside ? '<span style="color:var(--bad)">' + outside + ' piece(s) are outside the grid &mdash; move or delete them before exporting.</span>'
+    : probs.length ? '<span style="color:var(--warn)">' + probs.length + ' problem(s) left &mdash; the bot may skip or misplace those pieces.</span>' : '';
+
+  $('undoBtn').disabled = !undoStack.length;
+  $('redoBtn').disabled = !redoStack.length;
+}
+
+// ---------------------------------------------------------------------------
+// Palette
+// ---------------------------------------------------------------------------
+const paletteItems = [];
+// Not offered in the list: traps and Hidden Teslas can't be seen in a scan or placed by the bot.
+// A layout that already has them still shows them.
+const NOT_IN_LIST = new Set(['hidden_tesla']);
+const inList = c => c.category !== 'trap' && !NOT_IN_LIST.has(c.key) && c.max !== 0;
+function buildPalette() {
+  const list = $('paletteList');
+  list.innerHTML = '';
+  for (const cat of CAT_ORDER) {
+    const items = [...CAT.values()].filter(c => c.category === cat && inList(c));
+    if (!items.length) continue;
+    const g = document.createElement('div');
+    g.className = 'pgroup';
+    g.innerHTML = '<h4>' + CAT_LABEL[cat] + '</h4>';
+    const tiles = document.createElement('div');
+    tiles.className = 'tiles';
+    g.appendChild(tiles);
+    for (const it of items) {
+      const b = document.createElement('button');
+      b.className = 'pitem';
+      b.dataset.key = it.key;
+      b.dataset.search = (it.name + ' ' + it.key + ' ' + CAT_LABEL[cat]).toLowerCase();
+      b.title = it.name + ' (' + it.size + '\u00d7' + it.size + ')';
+      b.innerHTML = (it.img ? '<img class="sw pic" alt="" src="' + it.img.src + '">'
+        : '<span class="sw" style="background:' + CAT_COLOR[cat] + '"></span>') + '<span class="nm">' + esc(it.name) +
+        '</span><span class="meta"><span class="cnt"></span>' + it.size + '\u00d7' + it.size + '</span>';
+      b.addEventListener('click', () => {
+        if (it.category === 'wall') {
+          wallKey = it.key; setTool('wall'); closeSheets();
+          if (MOBILE) toast('Drag a straight line with one finger to lay walls \u00b7 two fingers to move around');
+        } else if (roomFor(it.key) <= 0) toast(fullMessage(it.key), 'error');
+        else if (MOBILE) addNearCentre(it.key);
+        else if (tool === 'place' && placeKey === it.key) setTool('select');
+        else { placeKey = it.key; setTool('place'); }
+      });
+      tiles.appendChild(b);
+      paletteItems.push(b);
+    }
+    list.appendChild(g);
+  }
+}
+$('paletteSearch').addEventListener('input', e => {
+  const q = e.target.value.trim().toLowerCase();
+  for (const g of $('paletteList').children) {
+    let any = false;
+    for (const b of g.querySelectorAll('.pitem')) {
+      const show = !q || b.dataset.search.includes(q);
+      b.style.display = show ? '' : 'none';
+      any = any || show;
+    }
+    g.style.display = any ? '' : 'none';
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Tools
+// ---------------------------------------------------------------------------
+let tool = 'select';
+let placeKey = null;
+const HINTS = {
+  select: 'Drag a piece to move it \u00b7 drag empty space to pan \u00b7 Shift+click to multi-select',
+  box: 'Drag a rectangle to select \u00b7 Shift adds to the selection',
+  wall: 'Press and drag to draw a straight wall line',
+  erase: 'Tap or drag over pieces to remove them',
+  place: ''
+};
+function setTool(t) {
+  cancelGesture();
+  tool = t;
+  if (t !== 'place') ghost = null;
+  for (const b of document.querySelectorAll('#tools button')) b.classList.toggle('active', b.dataset.tool === t);
+  for (const el of paletteItems) {
+    el.classList.toggle('active', (t === 'place' && el.dataset.key === placeKey) || (t === 'wall' && el.dataset.key === wallKey));
+  }
+  $('hintText').textContent = t === 'place' ? 'Tap a tile to place ' + info(placeKey).name + ' \u00b7 Esc to stop' : HINTS[t];
+  canvas.style.cursor = t === 'select' ? 'default' : (t === 'erase' ? 'cell' : 'crosshair');
+  if (lastPointer && t === 'place') updateGhost(lastPointer);
+  panelsDirty = true;
+  requestDraw();
+}
+for (const b of document.querySelectorAll('#tools button')) b.addEventListener('click', () => setTool(b.dataset.tool));
+function togglePictures(on) {
+  showPictures = on == null ? !showPictures : on;
+  try { localStorage.setItem('be.pictures', showPictures ? 'on' : 'off'); } catch (e) { /* storage blocked */ }
+  const b = $('picToggle');
+  b.classList.toggle('active', showPictures);
+  b.setAttribute('aria-pressed', String(showPictures));
+  requestDraw();
+}
+$('picToggle').addEventListener('click', () => togglePictures());
+togglePictures(showPictures);
+
+function updateGhost(p) {
+  if (tool !== 'place' || !placeKey || !p) { ghost = null; return; }
+  ensureDerived();
+  const inf = info(placeKey), t = screenToTile(p.x, p.y);
+  const x = Math.round(t.x - inf.size / 2), y = Math.round(t.y - inf.size / 2);
+  ghost = { type: placeKey, x, y, ok: areaFree(x, y, inf.size) };
+}
+function placeAt(p) {
+  updateGhost(p);
+  if (!ghost) return;
+  if (roomFor(ghost.type) <= 0) { toast(fullMessage(ghost.type), 'error'); setTool('select'); return; }
+  if (!ghost.ok) { toast(ghost.x < 0 || ghost.y < 0 || ghost.x + info(ghost.type).size > N || ghost.y + info(ghost.type).size > N ? 'That spot is outside the grid' : 'That spot is taken', 'error'); return; }
+  const g = ghost;
+  mutate(() => { pieces.push({ id: nextId++, type: g.type, x: g.x, y: g.y, level: null, unsure: false }); });
+  ensureDerived();
+  updateGhost(p);
+}
+
+function wallLine(g, t) {
+  const cx = Math.floor(t.x), cy = Math.floor(t.y);
+  const dx = cx - g.s.x, dy = cy - g.s.y;
+  const out = [];
+  if (Math.abs(dx) >= Math.abs(dy)) {
+    const st = Math.sign(dx) || 1;
+    for (let i = 0; i <= Math.abs(dx); i++) out.push({ x: g.s.x + i * st, y: g.s.y });
+  } else {
+    const st = Math.sign(dy);
+    for (let i = 0; i <= Math.abs(dy); i++) out.push({ x: g.s.x, y: g.s.y + i * st });
+  }
+  ensureDerived();
+  return out.filter(c => c.x >= 0 && c.y >= 0 && c.x < N && c.y < N && !occ[c.x * N + c.y]);
+}
+
+function eraseAt(p) {
+  const hit = hitTest(p.x, p.y);
+  if (!hit) return 0;
+  pieces = pieces.filter(q => q !== hit);
+  selected.delete(hit.id);
+  changed();
+  recompute();
+  return 1;
+}
+
+function deleteSelected() {
+  if (!selected.size) return;
+  const n = selected.size;
+  mutate(() => { pieces = pieces.filter(p => !selected.has(p.id)); selected.clear(); });
+  toast('Removed ' + n + ' piece' + (n > 1 ? 's' : ''));
+}
+
+function nudge(dx, dy) {
+  if (!selected.size) return;
+  ensureDerived();
+  const sel = [...selected].map(id => byId.get(id)).filter(Boolean);
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const p of sel) { const s = info(p.type).size; minX = Math.min(minX, p.x); minY = Math.min(minY, p.y); maxX = Math.max(maxX, p.x + s); maxY = Math.max(maxY, p.y + s); }
+  if (minX + dx < 0 || minY + dy < 0 || maxX + dx > N || maxY + dy > N) { toast('Edge of the grid'); return; }
+  mutate(() => { for (const p of sel) { p.x += dx; p.y += dy; p.unsure = false; } });
+}
+
+// ---------------------------------------------------------------------------
+// Pointer input
+// ---------------------------------------------------------------------------
+const pointers = new Map();
+let gesture = null;
+let lastPointer = null;
+
+function evPos(e) { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+
+function cancelGesture() {
+  if (!gesture) return;
+  if (gesture.kind === 'move') { for (const o of gesture.orig) { o.q.x = o.x; o.q.y = o.y; } changed(); }
+  if (gesture.kind === 'erase' && gesture.removed) { restore(gesture.before); }
+  wallPreview = null;
+  gesture = null;
+  requestDraw();
+}
+
+function startPinch() {
+  const [a, b] = [...pointers.values()];
+  gesture = { kind: 'pinch', d0: dist(a, b) || 1, m0: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, v0: { ...view } };
+}
+
+canvas.addEventListener('pointerdown', e => {
+  const p = evPos(e);
+  canvas.focus({ preventScroll: true });
+  try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+  pointers.set(e.pointerId, p);
+  hideTip();
+  if (pointers.size === 2) { cancelGesture(); startPinch(); ghost = null; return; }
+  if (pointers.size > 2) return;
+  e.preventDefault();
+  if (e.button === 1 || e.button === 2) { gesture = { kind: 'pan', start: p, v0: { ...view }, moved: false }; return; }
+  if (e.button !== 0) return;
+  const t = screenToTile(p.x, p.y);
+  const additive = e.shiftKey || e.ctrlKey || e.metaKey;
+  switch (tool) {
+    case 'select': {
+      if (e.pointerType !== 'mouse' && !additive) {
+        // touch: a tap selects; only what's already selected is dragged, so dragging over a busy
+        // base moves the view rather than grabbing buildings by accident
+        const near = hitTestNear(p.x, p.y, 14);
+        if (near && selected.has(near.id)) {
+          gesture = { kind: 'move', start: p, t0: t, hitId: near.id, wasSelected: true, before: snap(), dx: 0, dy: 0,
+            moved: false, orig: [...selected].map(id => byId.get(id)).filter(Boolean).map(q => ({ q, x: q.x, y: q.y })) };
+        } else {
+          gesture = { kind: 'pan', start: p, v0: { ...view }, moved: false, clearOnTap: true, tapSelect: near ? near.id : 0 };
+        }
+        break;
+      }
+      const hit = hitTest(p.x, p.y);
+      if (hit) {
+        if (additive) {
+          if (selected.has(hit.id)) selected.delete(hit.id); else selected.add(hit.id);
+          panelsDirty = true; requestDraw();
+          gesture = { kind: 'idle' };
+          return;
+        }
+        const wasSelected = selected.has(hit.id);
+        if (!wasSelected) { selected.clear(); selected.add(hit.id); panelsDirty = true; }
+        gesture = { kind: 'move', start: p, t0: t, hitId: hit.id, wasSelected, before: snap(), dx: 0, dy: 0, moved: false,
+          orig: [...selected].map(id => byId.get(id)).filter(Boolean).map(q => ({ q, x: q.x, y: q.y })) };
+      } else if (additive) {
+        gesture = { kind: 'box', start: p, cur: p, add: true };
+      } else {
+        gesture = { kind: 'pan', start: p, v0: { ...view }, moved: false, clearOnTap: true };
+      }
+      break;
+    }
+    case 'box': gesture = { kind: 'box', start: p, cur: p, add: additive }; break;
+    case 'wall': {
+      gesture = { kind: 'wall', s: { x: Math.floor(t.x), y: Math.floor(t.y) } };
+      wallPreview = wallLine(gesture, t);
+      break;
+    }
+    case 'erase': {
+      gesture = { kind: 'erase', before: snap(), removed: 0 };
+      gesture.removed += eraseAt(p);
+      break;
+    }
+    case 'place': gesture = { kind: 'pan', start: p, v0: { ...view }, moved: false, placeOnTap: true }; break;
+  }
+  requestDraw();
+});
+
+canvas.addEventListener('pointermove', e => {
+  const p = evPos(e);
+  lastPointer = p;
+  if (pointers.has(e.pointerId)) pointers.set(e.pointerId, p);
+  const t = screenToTile(p.x, p.y);
+  const tx = Math.floor(t.x), ty = Math.floor(t.y);
+  $('tileReadout').textContent = (tx >= 0 && ty >= 0 && tx < N && ty < N) ? 'Tile ' + tx + ', ' + ty : '\u2013';
+  const g = gesture;
+  if (!g) {
+    if (e.pointerType === 'mouse') {
+      if (tool === 'place') { updateGhost(p); requestDraw(); }
+      const hit = (tool === 'select' || tool === 'erase' || tool === 'box') ? hitTest(p.x, p.y) : null;
+      const id = hit ? hit.id : 0;
+      if (id !== hoverId) { hoverId = id; requestDraw(); }
+      if (hit) showTip(hit, p); else hideTip();
+    }
+    return;
+  }
+  if (!pointers.has(e.pointerId)) return;
+  const thresh = e.pointerType === 'touch' ? 8 : 4;
+  switch (g.kind) {
+    case 'pinch': {
+      const pts = [...pointers.values()];
+      if (pts.length < 2) return;
+      const [a, b] = pts;
+      const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      const z = clampZ(g.v0.z * dist(a, b) / g.d0);
+      const wx = (g.m0.x - g.v0.px) / g.v0.z, wy = (g.m0.y - g.v0.py) / g.v0.z;
+      view.z = z; view.px = m.x - wx * z; view.py = m.y - wy * z;
+      requestDraw();
+      break;
+    }
+    case 'pan':
+      if (!g.moved && dist(p, g.start) > thresh) { g.moved = true; ghost = null; }
+      if (g.moved) { view.px = g.v0.px + p.x - g.start.x; view.py = g.v0.py + p.y - g.start.y; requestDraw(); }
+      break;
+    case 'move': {
+      if (!g.moved && dist(p, g.start) > thresh) g.moved = true;
+      if (!g.moved) break;
+      let dx = Math.round(t.x - g.t0.x), dy = Math.round(t.y - g.t0.y);
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const o of g.orig) { const s = info(o.q.type).size; minX = Math.min(minX, o.x); minY = Math.min(minY, o.y); maxX = Math.max(maxX, o.x + s); maxY = Math.max(maxY, o.y + s); }
+      // keep the selection inside the grid (unless it already started outside)
+      if (minX >= 0 && maxX <= N) dx = Math.max(-minX, Math.min(N - maxX, dx));
+      if (minY >= 0 && maxY <= N) dy = Math.max(-minY, Math.min(N - maxY, dy));
+      if (dx !== g.dx || dy !== g.dy) {
+        g.dx = dx; g.dy = dy;
+        for (const o of g.orig) { o.q.x = o.x + dx; o.q.y = o.y + dy; }
+        changed();
+      }
+      hideTip();
+      break;
+    }
+    case 'box': g.cur = p; requestDraw(); break;
+    case 'wall': wallPreview = wallLine(g, t).slice(0, Math.max(0, roomFor(wallKey))); requestDraw(); break;
+    case 'erase': g.removed += eraseAt(p); break;
+  }
+});
+
+function endPointer(e) {
+  const p = pointers.get(e.pointerId) || evPos(e);
+  pointers.delete(e.pointerId);
+  const g = gesture;
+  if (!g) return;
+  if (g.kind === 'pinch') { gesture = pointers.size ? { kind: 'idle' } : null; return; }
+  if (e.type === 'pointercancel') { cancelGesture(); return; }
+  gesture = null;
+  switch (g.kind) {
+    case 'pan':
+      if (!g.moved) {
+        if (g.tapSelect) { selected = new Set([g.tapSelect]); panelsDirty = true; }
+        else if (g.clearOnTap && selected.size) { selected.clear(); panelsDirty = true; }
+        if (g.placeOnTap) placeAt(p);
+      }
+      break;
+    case 'move':
+      if (g.dx || g.dy) {
+        for (const o of g.orig) o.q.unsure = false;
+        pushUndo(g.before);
+        changed();
+      } else if (!g.moved && g.wasSelected && selected.size > 1) {
+        selected = new Set([g.hitId]); panelsDirty = true;
+      }
+      break;
+    case 'box': {
+      const a = g.start, b = g.cur;
+      const x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x), y0 = Math.min(a.y, b.y), y1 = Math.max(a.y, b.y);
+      if (!g.add) selected.clear();
+      if (x1 - x0 > 3 || y1 - y0 > 3) {
+        for (const q of pieces) {
+          const s = info(q.type).size;
+          const [wx, wy] = P(q.x + s / 2, q.y + s / 2);
+          const sx = wx * view.z + view.px, sy = wy * view.z + view.py;
+          if (sx >= x0 && sx <= x1 && sy >= y0 && sy <= y1) selected.add(q.id);
+        }
+      }
+      panelsDirty = true;
+      if (tool === 'box' && selected.size) toast(selected.size + ' selected \u2014 switch to Select (V) to drag, or use the arrow keys');
+      break;
+    }
+    case 'wall': {
+      let tiles = wallPreview || [];
+      wallPreview = null;
+      const room = roomFor(wallKey);
+      if (tiles.length > room) {
+        tiles = tiles.slice(0, Math.max(0, room));
+        toast(room > 0 ? 'Only ' + room + ' more wall' + (room > 1 ? 's' : '') + ' fit: ' + fullMessage(wallKey)
+          : fullMessage(wallKey), 'error');
+      }
+      if (tiles.length) {
+        const key = wallKey;
+        mutate(() => { for (const c of tiles) pieces.push({ id: nextId++, type: key, x: c.x, y: c.y, level: null, unsure: false }); });
+      }
+      break;
+    }
+    case 'erase':
+      if (g.removed) pushUndo(g.before);
+      panelsDirty = true;
+      break;
+  }
+  requestDraw();
+}
+canvas.addEventListener('pointerup', endPointer);
+canvas.addEventListener('pointercancel', endPointer);
+canvas.addEventListener('pointerleave', e => {
+  if (e.pointerType === 'mouse' && !gesture) { hoverId = 0; hideTip(); if (tool === 'place') { ghost = null; } requestDraw(); }
+});
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  const p = evPos(e);
+  const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+  zoomAt(p.x, p.y, Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.0015)));
+  if (tool === 'place') updateGhost(p);
+}, { passive: false });
+
+function showTip(p, at) {
+  const inf = info(p.type), tip = $('tip');
+  const why = invalid.get(p.id);
+  tip.textContent = inf.name + ' \u00b7 (' + p.x + ', ' + p.y + ') \u00b7 ' + inf.size + '\u00d7' + inf.size + (why ? ' \u00b7 ' + why : '') + (p.unsure ? ' \u00b7 unsure' : '');
+  tip.style.display = 'block';
+  const x = Math.min(at.x + 14, cssW - tip.offsetWidth - 6), y = at.y + 18 > cssH - 30 ? at.y - 30 : at.y + 18;
+  tip.style.left = Math.max(4, x) + 'px';
+  tip.style.top = y + 'px';
+}
+function hideTip() { $('tip').style.display = 'none'; }
+
+// ---------------------------------------------------------------------------
+// Keyboard
+// ---------------------------------------------------------------------------
+document.addEventListener('keydown', e => {
+  const tg = e.target;
+  if (tg && (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA')) {
+    if (e.key === 'Escape') tg.blur();
+    return;
+  }
+  const mod = e.ctrlKey || e.metaKey;
+  const k = e.key;
+  if (mod && (k === 'z' || k === 'Z')) { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
+  if (mod && (k === 'y' || k === 'Y')) { e.preventDefault(); redo(); return; }
+  if (mod && (k === 'a' || k === 'A')) { e.preventDefault(); selected = new Set(pieces.map(p => p.id)); panelsDirty = true; requestDraw(); return; }
+  if (mod) return;
+  switch (k) {
+    case 'Escape':
+      if (gesture) cancelGesture();
+      else if (tool !== 'select') setTool('select');
+      else if (selected.size) { selected.clear(); panelsDirty = true; requestDraw(); }
+      break;
+    case 'Delete': case 'Backspace': e.preventDefault(); deleteSelected(); break;
+    case 'ArrowUp': e.preventDefault(); nudge(0, -1); break;
+    case 'ArrowDown': e.preventDefault(); nudge(0, 1); break;
+    case 'ArrowLeft': e.preventDefault(); nudge(-1, 0); break;
+    case 'ArrowRight': e.preventDefault(); nudge(1, 0); break;
+    case 'v': case 'V': setTool('select'); break;
+    case 'b': case 'B': setTool('box'); break;
+    case 'w': case 'W': setTool('wall'); break;
+    case 'e': case 'E': setTool('erase'); break;
+    case 'f': case 'F': fitView(); break;
+    case 'p': case 'P': togglePictures(); break;
+    case '+': case '=': zoomAt(cssW / 2, cssH / 2, 1.25); break;
+    case '-': case '_': zoomAt(cssW / 2, cssH / 2, 0.8); break;
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Buttons / panels events
+// ---------------------------------------------------------------------------
+$('undoBtn').addEventListener('click', undo);
+$('redoBtn').addEventListener('click', redo);
+$('zoomIn').addEventListener('click', () => zoomAt(cssW / 2, cssH / 2, 1.25));
+$('zoomOut').addEventListener('click', () => zoomAt(cssW / 2, cssH / 2, 0.8));
+$('zoomFit').addEventListener('click', fitView);
+
+let titleBefore = null;
+$('titleInput').addEventListener('focus', () => { titleBefore = snap(); });
+$('titleInput').addEventListener('input', e => { title = e.target.value.replace(/[\r\n]+/g, ' '); });
+$('titleInput').addEventListener('change', () => {
+  if (titleBefore && titleBefore.title !== title) { pushUndo(titleBefore); panelsDirty = true; requestDraw(); }
+  titleBefore = snap();
+});
+
+function jumpTo(id) {
+  ensureDerived();
+  const p = byId.get(id);
+  if (!p) return;
+  if (tool !== 'select') setTool('select');
+  selected = new Set([id]);
+  panelsDirty = true;
+  centerOn(p);
+}
+for (const listId of ['problemsList', 'unsureList']) {
+  $(listId).addEventListener('click', e => {
+    const b = e.target.closest('[data-jump]');
+    if (b) jumpTo(+b.dataset.jump);
+  });
+}
+$('selBody').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.id === 'deleteBtn') deleteSelected();
+  else if (b.id === 'deselectBtn') { selected.clear(); panelsDirty = true; requestDraw(); }
+  else if (b.id === 'selectSameBtn') {
+    const p = byId.get([...selected][0]);
+    if (p) { selected = new Set(pieces.filter(q => q.type === p.type).map(q => q.id)); panelsDirty = true; requestDraw(); }
+  } else if (b.id === 'markCheckedBtn') {
+    mutate(() => { for (const id of selected) { const p = byId.get(id); if (p) p.unsure = false; } });
+  }
+});
+$('clearUnsureBtn').addEventListener('click', () => {
+  mutate(() => { if (!pieces.some(p => p.unsure)) return false; for (const p of pieces) p.unsure = false; });
+});
+
+// ---------------------------------------------------------------------------
+// Loading
+// ---------------------------------------------------------------------------
+function cleanTitle(t) { return String(t == null ? '' : t).replace(/[\r\n]+/g, ' ').slice(0, 200); }
+
+function piecesFromLayoutObject(obj) {
+  if (!obj || typeof obj !== 'object' || !Array.isArray(obj.buildings)) throw new Error('That JSON has no "buildings" list');
+  const out = [];
+  let skipped = 0;
+  for (const b of obj.buildings) {
+    if (!b || typeof b.type !== 'string' || !b.type || !Number.isFinite(+b.x) || !Number.isFinite(+b.y) || b.x === null || b.y === null) { skipped++; continue; }
+    out.push({ type: b.type, x: Math.round(+b.x), y: Math.round(+b.y),
+      level: b.level === undefined ? null : b.level,
+      unsure: typeof b.confidence === 'number' && b.confidence < 0.5 });
+  }
+  return { title: cleanTitle(obj.title), pieces: out, skipped };
+}
+
+function applyLoaded(data, source) {
+  const before = snap();
+  title = data.title || '';
+  $('titleInput').value = title;
+  pieces = data.pieces.map(p => ({ id: nextId++, type: p.type, x: p.x, y: p.y, level: p.level === undefined ? null : p.level, unsure: !!p.unsure }));
+  selected.clear();
+  if (before.pieces.length || before.title) pushUndo(before);
+  dirtySinceExport = false;
+  changed();
+  recompute();
+  fitView();
+  const uns = pieces.filter(p => p.unsure).length;
+  const unknown = new Set(pieces.filter(p => info(p.type).unknown).map(p => p.type));
+  let msg = 'Loaded ' + pieces.length + ' pieces' + (source ? ' from ' + source : '');
+  if (uns) msg += ' \u00b7 ' + uns + ' unsure';
+  if (data.skipped) msg += ' \u00b7 ' + data.skipped + ' skipped (bad entries)';
+  if (unknown.size) msg += ' \u00b7 unknown types: ' + [...unknown].slice(0, 4).join(', ');
+  toast(msg, unknown.size || data.skipped ? 'error' : 'ok');
+}
+
+async function loadText(text, source) {
+  let s = String(text).trim();
+  if (!s) throw new Error('Nothing to load');
+  const hashAt = s.indexOf('#' + CODE_PREFIX);
+  if (hashAt >= 0) s = s.slice(hashAt + 1);
+  if (s.startsWith(CODE_PREFIX)) {
+    s = s.split(/\s/)[0];
+    try { s = decodeURIComponent(s); } catch (e) { /* keep as-is */ }
+    const d = await decodeCode(s);
+    applyLoaded({ title: cleanTitle(d.title), pieces: d.pieces }, source || 'code');
+    return;
+  }
+  let obj;
+  try { obj = JSON.parse(s); } catch (e) { throw new Error('Not a code (BB1.\u2026) or valid layout JSON'); }
+  applyLoaded(piecesFromLayoutObject(obj), source || 'JSON');
+}
+
+async function loadFile(file) {
+  if (!file) return;
+  if (file.size > 5e6) { toast('That file is too big to be a layout', 'error'); return; }
+  try { await loadText(await file.text(), file.name); }
+  catch (e) { toast(e.message, 'error'); }
+}
+
+$('openFileBtn').addEventListener('click', () => $('fileInput').click());
+$('fileInput').addEventListener('change', e => { loadFile(e.target.files[0]); e.target.value = ''; });
+$('pasteLoadBtn').addEventListener('click', async () => {
+  try { await loadText($('pasteIn').value, 'paste'); $('pasteIn').value = ''; }
+  catch (e) { toast(e.message, 'error'); }
+});
+$('newBtn').addEventListener('click', () => {
+  if (!pieces.length && !title) return;
+  if (!confirm('Clear the whole grid? (You can undo this.)')) return;
+  mutate(() => { pieces = []; selected.clear(); });
+});
+
+// drag & drop anywhere
+let dragDepth = 0;
+function hasFiles(e) { return e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files'); }
+window.addEventListener('dragenter', e => { if (!hasFiles(e)) return; e.preventDefault(); dragDepth++; $('dropOverlay').style.display = 'flex'; });
+window.addEventListener('dragover', e => { if (!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
+window.addEventListener('dragleave', e => { if (!hasFiles(e)) return; dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) $('dropOverlay').style.display = 'none'; });
+window.addEventListener('drop', e => {
+  if (!hasFiles(e)) return;
+  e.preventDefault(); dragDepth = 0; $('dropOverlay').style.display = 'none';
+  loadFile(e.dataTransfer.files[0]);
+});
+
+async function loadFromHash() {
+  const h = location.hash.slice(1);
+  if (!h) return;
+  let code = h;
+  try { code = decodeURIComponent(h); } catch (e) { /* keep */ }
+  if (!code.startsWith(CODE_PREFIX)) return;
+  try { await loadText(code, 'link'); }
+  catch (e) { toast('Could not open the layout in this link: ' + e.message, 'error'); }
+}
+window.addEventListener('hashchange', loadFromHash);
+
+// ---------------------------------------------------------------------------
+// Export
+// ---------------------------------------------------------------------------
+function exportCheck() {
+  ensureDerived();
+  const outside = pieces.filter(p => invalid.get(p.id) === 'outside grid');
+  if (outside.length) { jumpTo(outside[0].id); throw new Error(outside.length + ' piece(s) are outside the grid. Move or delete them first.'); }
+}
+async function makeCode() {
+  exportCheck();
+  const code = await encodeCode(title, pieces);
+  $('codeOut').value = code;
+  try { history.replaceState(null, '', '#' + code); } catch (e) { /* file:// may refuse; not important */ }
+  dirtySinceExport = false;
+  return code;
+}
+async function copyText(text) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return true; }
+  } catch (e) { /* fall through */ }
+  const ta = $('codeOut');
+  const old = ta.value;
+  ta.value = text; ta.focus(); ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+  ta.value = old || text;
+  return ok;
+}
+function problemSuffix() { return invalid.size ? ' (' + invalid.size + ' problem' + (invalid.size > 1 ? 's' : '') + ' left)' : ''; }
+$('copyCodeBtn').addEventListener('click', async () => {
+  try {
+    const code = await makeCode();
+    const ok = await copyText(code);
+    if (ok) toast('Code copied \u2014 paste it into /build code:' + problemSuffix(), invalid.size ? 'error' : 'ok');
+    else { $('codeOut').select(); toast('Copy blocked by the browser \u2014 select the code in the box and copy it', 'error'); }
+  } catch (e) { toast(e.message, 'error'); }
+});
+$('copyLinkBtn').addEventListener('click', async () => {
+  try {
+    const code = await makeCode();
+    const link = location.href.split('#')[0] + '#' + code;
+    const ok = await copyText(link);
+    toast(ok ? 'Editor link copied \u2014 it reopens this layout' : 'Copy blocked \u2014 the code is in the box below', ok ? 'ok' : 'error');
+  } catch (e) { toast(e.message, 'error'); }
+});
+$('downloadBtn').addEventListener('click', () => {
+  try {
+    exportCheck();
+    const data = { title, buildings: pieces.map(p => ({ type: p.type, level: p.level === undefined ? null : p.level, x: p.x, y: p.y })) };
+    const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'layout.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    dirtySinceExport = false;
+    toast('Downloaded layout.json' + problemSuffix(), invalid.size ? 'error' : 'ok');
+  } catch (e) { toast(e.message, 'error'); }
+});
+
+window.addEventListener('beforeunload', e => {
+  if (dirtySinceExport && pieces.length) { e.preventDefault(); e.returnValue = ''; }
+});
+
+// ---------------------------------------------------------------------------
+// Inside Discord (an Activity): sign in through Discord, load the member's scan from the bot,
+// and send the edited base back with Build it. No codes, links or files.
+// ---------------------------------------------------------------------------
+const IN_DISCORD = /[?&]frame_id=/.test(location.search) || /\.discordsays\.com$/.test(location.hostname);
+let discordSdk = null, accessToken = null;
+
+async function api(path, opts) {
+  opts = opts || {};
+  opts.headers = Object.assign({}, opts.headers || {}, accessToken ? { Authorization: 'Bearer ' + accessToken } : {});
+  const r = await fetch('/api/' + path, opts);
+  let j = {};
+  try { j = await r.json(); } catch (e) { /* not JSON */ }
+  if (!r.ok) throw new Error(j.error || ('the bot answered ' + r.status));
+  return j;
+}
+function setBuildStatus(text, kind, quiet) {
+  const el = $('buildStatus');
+  el.textContent = text;
+  el.className = 'instr' + (kind ? ' ' + kind : '');
+  if (MOBILE && !quiet) toast(text, kind === 'bad' ? 'error' : kind);
+}
+async function startDiscord() {
+  document.body.classList.add('in-discord');
+  try {
+    if (!window.DiscordSDK) throw new Error('this page was built without Discord support');
+    const cfg = await api('config');
+    discordSdk = new window.DiscordSDK(cfg.client_id);
+    await discordSdk.ready();
+    const { code } = await discordSdk.commands.authorize({
+      client_id: cfg.client_id, response_type: 'code', state: '', prompt: 'none', scope: ['identify'] });
+    accessToken = (await api('token', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code }) })).access_token;
+    await discordSdk.commands.authenticate({ access_token: accessToken });
+    const s = await api('session');
+    if (s.layout) applyLoaded(piecesFromLayoutObject(s.layout), 'your scan');
+    $('buildBtn').disabled = !s.can_build;
+    setBuildStatus(s.message || 'Move, add or remove pieces, then press Build it.', s.can_build ? '' : 'bad', s.can_build);
+    $('mBuildBtn').disabled = !s.can_build;
+  } catch (e) {
+    setBuildStatus("Couldn't connect to the bot: " + e.message + '. Close this and press Edit again.', 'bad');
+    $('mBuildBtn').disabled = true;
+  }
+}
+$('buildBtn').addEventListener('click', async () => {
+  try { exportCheck(); } catch (e) { setBuildStatus(e.message, 'bad'); return; }
+  ensureDerived();
+  if (invalid.size) {
+    const first = pieces.find(p => invalid.has(p.id));
+    if (first) { jumpTo(first.id); closeSheets(); }
+    setBuildStatus('Fix the ' + invalid.size + ' problem' + (invalid.size > 1 ? 's' : '') + ' first (red pieces, listed under Problems).', 'bad');
+    return;
+  }
+  $('buildBtn').disabled = true;
+  setBuildStatus('Sending it to the bot\u2026', '');
+  try {
+    const r = await api('build', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title, buildings: pieces.map(p => ({ type: p.type, level: p.level, x: p.x, y: p.y })) }) });
+    dirtySinceExport = false;
+    setBuildStatus((r.messages || []).join(' ') || (r.ok ? 'Started!' : 'It didn\'t start.'), r.ok ? 'ok' : 'bad');
+    if (r.ok) { $('closeRow').hidden = false; $('mBuildBtn').disabled = true; }
+    else $('buildBtn').disabled = false;
+  } catch (e) {
+    setBuildStatus("Couldn't reach the bot: " + e.message, 'bad');
+    $('buildBtn').disabled = false;
+  }
+});
+$('mBuildBtn').addEventListener('click', () => $('buildBtn').click());
+$('closeBtn').addEventListener('click', () => { try { discordSdk && discordSdk.close(1000, 'Build started'); } catch (e) { /* closed */ } });
+
+// ---------------------------------------------------------------------------
+// Phones and tablets: bottom bar, sheets, and the move pad for the selected piece
+// ---------------------------------------------------------------------------
+let MOBILE = false;
+const mobileQuery = window.matchMedia('(max-width: 760px), (pointer: coarse) and (max-width: 1100px)');
+function applyMobile() {
+  const was = MOBILE;
+  MOBILE = mobileQuery.matches;
+  document.body.classList.toggle('mobile', MOBILE);
+  document.documentElement.classList.toggle('mobile', MOBILE);
+  if (!MOBILE) closeSheets();
+  if (was !== MOBILE) { fitted = false; requestAnimationFrame(resize); }
+  panelsDirty = true; requestDraw();
+}
+function openSheet(id) {
+  closeSheets();
+  $(id).classList.add('open');
+  $('sheetBackdrop').classList.add('show');
+  if (id === 'palette') $('paletteList').scrollTop = 0;
+  panelsDirty = true; requestDraw();
+}
+function closeSheets() {
+  for (const id of ['palette', 'side']) $(id).classList.remove('open');
+  $('sheetBackdrop').classList.remove('show');
+  panelsDirty = true; requestDraw();
+}
+// Add: the piece goes on the free spot nearest the middle of the screen, selected, ready to move.
+function addNearCentre(key) {
+  if (roomFor(key) <= 0) { toast(fullMessage(key), 'error'); return; }
+  const inf = info(key), c = screenToTile(cssW / 2, cssH / 2);
+  const spot = freeSpotNear(c.x, c.y, inf.size);
+  if (!spot) { toast('No free space left for a ' + inf.name, 'error'); return; }
+  const id = nextId++;
+  mutate(() => { pieces.push({ id, type: key, x: spot.x, y: spot.y, level: null, unsure: false }); });
+  selected = new Set([id]);
+  closeSheets();
+  setTool('select');
+  ensureDerived();
+  const [wx, wy] = P(spot.x + inf.size / 2, spot.y + inf.size / 2);  // keep it in view
+  const sx = wx * view.z + view.px, sy = wy * view.z + view.py;
+  if (sx < 30 || sx > cssW - 30 || sy < 60 || sy > cssH - 140) centerOn(byId.get(id));
+  toast('Added ' + inf.name + ': drag it, or use the arrows');
+}
+function updateMobile() {
+  if (!MOBILE) return;
+  const sheet = $('palette').classList.contains('open') ? 'add' : ($('side').classList.contains('open') ? 'more' : '');
+  for (const b of document.querySelectorAll('#mobileBar button')) {
+    const m = b.dataset.m;
+    b.classList.toggle('active', sheet ? m === sheet : (m === tool || (m === 'select' && (tool === 'box' || tool === 'place'))));
+  }
+  const n = invalid.size;
+  $('mBadge').hidden = !n;
+  $('mBadge').textContent = n;
+  const sel = [...selected].map(id => byId.get(id)).filter(Boolean);
+  const show = sel.length > 0 && tool === 'select' && !sheet;
+  $('selBar').classList.toggle('show', show);
+  if (show) $('selWhat').textContent = sel.length === 1 ? info(sel[0].type).name : sel.length + ' pieces';
+}
+function setupMobile() {
+  applyMobile();
+  if (mobileQuery.addEventListener) mobileQuery.addEventListener('change', applyMobile);
+  else if (mobileQuery.addListener) mobileQuery.addListener(applyMobile);
+  for (const b of document.querySelectorAll('#mobileBar button')) {
+    b.addEventListener('click', () => {
+      const m = b.dataset.m;
+      if (m === 'add') { if ($('palette').classList.contains('open')) closeSheets(); else openSheet('palette'); }
+      else if (m === 'more') { if ($('side').classList.contains('open')) closeSheets(); else openSheet('side'); }
+      else {
+        closeSheets();
+        setTool(m);
+        if (m === 'wall') toast('Drag a straight line with one finger to lay walls \u00b7 two fingers to move around');
+        else if (m === 'erase') toast('Tap or drag over pieces to remove them');
+      }
+    });
+  }
+  for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('click', closeSheets);
+  $('sheetBackdrop').addEventListener('click', closeSheets);
+  // the arrows: one tile a tap, and keep going while held
+  for (const b of document.querySelectorAll('#selBar [data-nudge]')) {
+    const [dx, dy] = b.dataset.nudge.split(',').map(Number);
+    let timer = 0, rep = 0;
+    const stop = () => { clearTimeout(timer); clearInterval(rep); timer = rep = 0; };
+    b.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      stop();
+      nudge(dx, dy);
+      timer = setTimeout(() => { rep = setInterval(() => nudge(dx, dy), 90); }, 380);
+    });
+    for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, stop);
+    b.addEventListener('click', e => e.preventDefault());
+  }
+  $('selDelete').addEventListener('click', deleteSelected);
+  $('selDone').addEventListener('click', () => { selected.clear(); panelsDirty = true; requestDraw(); });
+  // jumping to a problem or an unsure piece from the More sheet: close it to show the piece
+  for (const listId of ['problemsList', 'unsureList']) $(listId).addEventListener('click', e => {
+    if (MOBILE && e.target.closest('[data-jump]')) closeSheets();
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Start
+// ---------------------------------------------------------------------------
+buildPalette();
+setupMobile();
+setTool('select');
+new ResizeObserver(resize).observe($('stage'));
+window.addEventListener('resize', resize);
+resize();
+changed();
+if (IN_DISCORD) startDiscord(); else loadFromHash();
+})();
+</script>
+</body>
+</html>

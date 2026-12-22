@@ -20,7 +20,8 @@ from typing import Callable
 import cv2
 import numpy as np
 
-from .autobuild import AutoBuilder, BuildCancelled, BuildReport, StepResult, camera_transform, draw_plan, frame_view, read_build_log
+from .autobuild import (AutoBuilder, BuildCancelled, BuildReport, StepResult, auto_label, camera_transform, draw_plan,
+                        frame_view, read_build_log)
 from .catalogue import CATALOGUE, get_type
 from .device import Device, DeviceError, probe as probe_device
 from .grid import GridNotFound, VillageGrid, _fit_diamond, checker_grid
@@ -51,6 +52,20 @@ class Progress:
     filled: int = 0  # pieces put down in free space so far
     ahead: int = 0  # walls laid in runs, before the one-by-one steps (counted ahead of their [i/n])
     started: float = field(default_factory=time.time)
+    # The builder's latest screenshot (BGR array, or None between a tap and the next one), for
+    # a live picture on the progress card.
+    snapshot: Callable[[], object] | None = field(default=None, repr=False, compare=False)
+
+    def picture(self, width: int = 800) -> bytes | None:
+        """The latest screenshot as a small JPEG, or None."""
+        frame = self.snapshot() if self.snapshot else None
+        if frame is None:
+            return None
+        h, w = frame.shape[:2]
+        if w > width:
+            frame = cv2.resize(frame, (width, round(h * width / w)), interpolation=cv2.INTER_AREA)
+        ok, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 70])
+        return buf.tobytes() if ok else None
 
     def track(self, line: str) -> None:
         """Count one line of the builder's log."""
@@ -126,6 +141,11 @@ class BuildService:
         # (from the village, the Layout Editor or another slot's edit mode). Off: the user does it.
         self.navigate = navigate
         self.fill = fill  # after a build, put what's left in the tray down in free space
+        # Shared straight after (auto-share): skip the fill's last look for used-up cards, since
+        # saving puts down anything still in the tray anyway. Saves a sweep of the tray.
+        self.quick_fill = False
+        self.last_run_dir: Path | None = None  # the newest build's run folder (kept for training once saved)
+        self.training_root = Path("data/training_builds")
         self.out_root = Path(out_root)
         self.ref_frame, self.ref_grid = Path(ref_frame), Path(ref_grid)
         self.device_factory = device_factory or (lambda: Device(serial, adb))
@@ -208,6 +228,9 @@ class BuildService:
                                     "what's left down: there may be no room for it. Place it by hand, then press "
                                     "Save & share.") from None
                             self.last_leftovers += got
+                    if self.last_run_dir is not None:  # once: the first save after the build
+                        keep_for_training(self.last_run_dir, self.training_root, self.name)
+                        self.last_run_dir = None
                 elif self.navigate:  # from the village (or after a disconnect) to the Layout Editor
                     from .navigate import open_layout_editor
                     open_layout_editor(device, log=lambda m: None)
@@ -216,6 +239,26 @@ class BuildService:
                 raise BuildNotReady(str(e)) from e
         finally:
             self._lock.release()
+
+    def heal(self, state: str) -> bool:
+        """The watchdog's fix-up on an idle account (reserve it first): open the game if it's
+        closed (``state`` "no_game"), or press Reload game if it shows the disconnected dialog.
+        True if it did something."""
+        from .device import GAME_PACKAGE
+        from .navigate import NavigationError, reload_if_disconnected
+
+        try:
+            device = self.device_factory()
+            if state == "no_game":
+                device._run("shell", "monkey", "-p", GAME_PACKAGE, "-c", "android.intent.category.LAUNCHER", "1",
+                            check=False)
+                time.sleep(40)  # loading into the village
+                return True
+            if state == "online":
+                return reload_if_disconnected(device, wait=90, log=lambda m: None)
+        except (DeviceError, NavigationError, OSError):
+            return False
+        return False
 
     def place_leftovers(self, device) -> list[str]:
         """Put the leftmost card in the tray down in free space (see AutoBuilder.place_leftmost).
@@ -237,8 +280,8 @@ class BuildService:
                        link: str | None = None) -> np.ndarray:
         """A screenshot of the base in the ``number``th replay of this account's battle log
         (``which``: "attack" or "defense"; ``tab``: "battle" or "ranked"), or in the replay
-        ``link`` when given, paused at its start. The game must be on the village; it's left
-        there. See basebot/replay.py."""
+        ``link`` when given, paused at its start. The game is brought back to the village first
+        if it was left elsewhere, and is left there. See basebot/replay.py."""
         from .replay import ReplayError, capture_replay, capture_replay_link
 
         if not self._lock.acquire(blocking=False):
@@ -519,6 +562,7 @@ class BuildService:
             out = self.out_root / f"{stamp}-{n}"
         out.mkdir(parents=True)
         layout.save(out / "layout.json")
+        self.last_run_dir = out
         progress = self.current = Progress()
         progress.total = len(layout.buildings) - (len(resume.done) if resume else 0)  # until the steps say
         log_file = (out / "build.log").open("w", encoding="utf-8")
@@ -548,6 +592,8 @@ class BuildService:
         try:
             builder = AutoBuilder(device, lib, grid, log=log, debug_dir=out / "debug",
                                   cancelled=self._cancel.is_set, wall_check_every=self.wall_check_every)
+            builder.final_sweep = not self.quick_fill
+            progress.snapshot = lambda: builder.screen.last
             if resume:
                 builder.resume(resume.done)
             report = builder.build(layout)
@@ -556,6 +602,12 @@ class BuildService:
             if self.fill:
                 log("--- filling free space with what's left in the tray ---")
             filled = builder.fill() if self.fill else []
+            labelled = None
+            if self.fill and builder.unknown_pictures:
+                put = {f.type for f in filled if f.status in ("placed", "misplaced")}
+                missing = {s.type for s in report.steps if s.status == "not_found"
+                           and s.note in ("no labelled icon", "none left in the tray")} - put
+                labelled = auto_label(lib, builder.unknown_pictures, missing, log)
         except BuildCancelled:
             log("--- cancelled ---")
             raise
@@ -569,6 +621,9 @@ class BuildService:
         cv2.imwrite(str(out / "final_overlay.png"), overlay)
         minutes = (time.time() - started) / 60
         summary, left = summarise(layout, report, lib, minutes, filled, unrecognised=builder.unrecognised_count)
+        if labelled:
+            summary += (f"\nThe unrecognised card was worked out to be {get_type(labelled).name}: "
+                        "the next build will place it.")
         (out / "summary.txt").write_text(summary, encoding="utf-8")
         (out / "filled.json").write_text(json.dumps([f.__dict__ for f in filled], indent=1))
         return BuildOutcome(report, summary, out, _png(final), _png(overlay), minutes, left, filled,
@@ -688,6 +743,29 @@ def centre_view(device, tray_top: int) -> np.ndarray:
         time.sleep(0.8)
         frame = device.screenshot()
     return frame
+
+
+TRAINING_FILES = ("final.png", "layout.json", "report.json", "grid.json", "start.png")
+
+
+def keep_for_training(run_dir: Path, root: Path, account: str = "") -> Path | None:
+    """Copy a build the game saved (so the base really is as built) to
+    ``<root>/<account>-<run>/``: the finished village (final.png), the layout it was built from,
+    the report and the grid, a screenshot paired with known answers for training the scan.
+    Missing files are skipped; a failure here never stops a share."""
+    import shutil
+
+    if not run_dir.exists() or not (run_dir / "final.png").exists():
+        return None
+    dest = root / (f"{account}-{run_dir.name}" if account else run_dir.name)
+    try:
+        dest.mkdir(parents=True, exist_ok=True)
+        for name in TRAINING_FILES:
+            if (run_dir / name).exists():
+                shutil.copy2(run_dir / name, dest / name)
+    except OSError:
+        return None
+    return dest
 
 
 def save_grid(path: Path, grid: VillageGrid) -> None:

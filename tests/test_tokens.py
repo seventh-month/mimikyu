@@ -200,7 +200,9 @@ def test_build_takes_a_token_given_back_if_it_cant_start(tmp_path):
     bot = BaseBot(None, None, BuildPool([svc]), admin_ids=frozenset({ADMIN}), tokens=tokens)
     i = interaction(user(ALICE))
     assert not asyncio.run(start_build(bot, i, base(), "x"))  # /build from a layout.json
-    assert "emulator off" in i.response.sent[-2] and tokens.balance(ALICE) == 2  # given back
+    # a member sees a plain "problem on the bot's side", not the emulator's details
+    assert "on its side" in i.response.sent[-2] and "emulator" not in i.response.sent[-2]
+    assert tokens.balance(ALICE) == 2  # given back
     assert i.response.sent[-1] == "Your token was given back."
     assert tokens.history[-1]["why"] == "build didn't start"
 

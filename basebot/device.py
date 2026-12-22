@@ -42,6 +42,11 @@ class DeviceError(RuntimeError):
     pass
 
 
+TAP_HOLD = 0.05  # seconds a tap stays pressed (MuMu's library: adb's `input tap` does its own)
+SWIPE_STEP = 0.016  # seconds between the points of a plain swipe over MuMu's library
+
+
+
 def mumu_serials() -> list[str]:
     """ADB addresses of running MuMu Player instances, from MuMu's own manager tool."""
     return list(mumu_instances().values())
@@ -177,9 +182,15 @@ class _Shell:
 
 
 class Device:
-    def __init__(self, serial: str | None = None, adb: str | None = None, settle: float = 0.35,
-                 press: float = 0.2, hold: float = 0.2):
+    def __init__(self, serial: str | None = None, adb: str | None = None, settle: float | None = None,
+                 press: float | None = None, hold: float | None = None):
+        from .pace import PACE  # every pause in one place; BUILD_PACE=safe for the old ones
+        settle = PACE["settle"] if settle is None else settle
+        press = PACE["press"] if press is None else press
+        hold = PACE["hold"] if hold is None else hold
+        self.gap = PACE["gap"]
         self.adb = find_adb(adb)
+        asked = serial
         self.serial = serial = resolve_serial(serial)
         self._shell: _Shell | None = None
         self._shell_lock = threading.Lock()
@@ -187,7 +198,7 @@ class Device:
         self._display: list[str] = []  # ["-d", id] for screencap once several displays turn up
         self.settle = settle  # seconds to wait after an input for the game to redraw
         # drag_path: seconds to hold still after pressing (so the game sees a grab, not a tap)
-        # and before letting go (so what's dragged doesn't trail behind the finger). Were 0.3.
+        # and before letting go (so what's dragged doesn't trail behind the finger).
         self.press, self.hold = press, hold
         if not serial:
             attached = [
@@ -199,6 +210,13 @@ class Device:
                 serial = self.serial = mumu[0]
         if serial and ":" in serial:  # network serial, e.g. BlueStacks' 127.0.0.1:5555
             subprocess.run([self.adb, "connect", serial], capture_output=True, timeout=15)
+        # MuMu's own library for screenshots and touches (basebot/mumu_ipc.py), much faster than
+        # adb; off with MUMU_IPC=off, and dropped for good the first time it goes wrong.
+        from . import mumu_ipc
+        self._ipc_index = mumu_ipc.instance_index(asked)
+        if self._ipc_index is None:  # asked for nothing in particular, or by address
+            self._ipc_index = mumu_ipc.instance_index(serial)
+        self._ipc_off = os.getenv("MUMU_IPC", "on").strip().lower() in ("0", "off", "no", "false")
         state = self._run("get-state", check=False).stdout.decode(errors="replace").strip()
         if state != "device":
             raise DeviceError(
@@ -223,7 +241,79 @@ class Device:
         self._display = ["-d", main_display_id(self)]
         return self._run("exec-out", "screencap", *self._display, *args).stdout
 
+    # ---- MuMu's library, when it's there -------------------------------------------------
+    def _fast(self, touches: bool = False):
+        """MuMu's library for this emulator (touches: only once ``mumu_ipc check`` has found which
+        way they run), or None: not MuMu, switched off, or it went wrong before."""
+        if self._ipc_index is None or self._ipc_off:
+            return None
+        from . import mumu_ipc
+        try:
+            ipc = mumu_ipc.connect(self._ipc_index)
+        except Exception as e:  # noqa: BLE001 - adb still works
+            self._ipc_failed(e)
+            return None
+        return ipc if not touches or ipc.touch_map else None
+
+    def _ipc_failed(self, e: Exception) -> None:
+        from . import mumu_ipc
+        log.warning("MuMu's screen/touch library failed (%s): using adb from now on", e)
+        self._ipc_off = True
+        mumu_ipc.forget(self._ipc_index)
+
+    def _ipc_gesture(self, ipc, points, step: float, tap: tuple[float, float] | None = None,
+                     gap: float = 0.1) -> bool:
+        """A drag through ``points`` (then a tap at ``tap``) with MuMu's library: the same pauses
+        as over adb, without an Android command per press and move. False if the library failed
+        before anything was pressed (do it over adb instead); an error once it had started."""
+        started = False
+        try:
+            ipc.down(*points[0])
+            started = True
+            time.sleep(self.press)
+            for x, y in points[1:]:
+                ipc.down(x, y)
+                time.sleep(step)
+            time.sleep(self.hold)
+            ipc.up()
+            if tap is not None:
+                time.sleep(gap)
+                ipc.down(*tap)
+                time.sleep(TAP_HOLD)
+                ipc.up()
+            return True
+        except Exception as e:  # noqa: BLE001
+            try:
+                ipc.up()
+            except Exception:  # noqa: BLE001
+                pass
+            self._ipc_failed(e)
+            if started:
+                raise DeviceError(f"a drag stopped half way: {e}") from e
+            return False
+
+    def _ipc_tap(self, ipc, x: float, y: float) -> bool:
+        """A quick press and release with MuMu's library (False: it failed, use adb)."""
+        try:
+            ipc.down(x, y)
+            time.sleep(TAP_HOLD)
+            ipc.up()
+            return True
+        except Exception as e:  # noqa: BLE001
+            try:
+                ipc.up()
+            except Exception:  # noqa: BLE001
+                pass
+            self._ipc_failed(e)
+            return False
+
     def screenshot(self) -> np.ndarray:
+        ipc = self._fast()
+        if ipc is not None:
+            try:
+                return ipc.screenshot()
+            except Exception as e:  # noqa: BLE001 - adb below
+                self._ipc_failed(e)
         if self._raw:
             img = decode_raw_screencap(self._screencap())
             if img is not None:
@@ -262,7 +352,9 @@ class Device:
             shell.close()
 
     def tap(self, x: float, y: float) -> None:
-        self._sh(f"input tap {int(x)} {int(y)}")
+        ipc = self._fast(touches=True)
+        if ipc is None or not self._ipc_tap(ipc, x, y):
+            self._sh(f"input tap {int(x)} {int(y)}")
         time.sleep(self.settle)
 
     def shell(self, *args: str, timeout: float = 30) -> str:
@@ -277,6 +369,19 @@ class Device:
 
     def drag(self, x1: float, y1: float, x2: float, y2: float, ms: int = 700) -> None:
         """Press, move slowly and release. Slow enough that the game sees a drag, not a fling."""
+        ipc = self._fast(touches=True)
+        if ipc is not None:
+            n = max(2, int(ms / 1000 / SWIPE_STEP))
+            pts = [(x1 + (x2 - x1) * i / n, y1 + (y2 - y1) * i / n) for i in range(n + 1)]
+            press, hold = self.press, self.hold
+            self.press = self.hold = 0.0  # a plain swipe: no pause before moving or letting go
+            try:
+                done = self._ipc_gesture(ipc, pts, SWIPE_STEP)
+            finally:
+                self.press, self.hold = press, hold
+            if done:
+                time.sleep(self.settle)
+                return
         self._sh("input swipe " + " ".join(str(int(v)) for v in (x1, y1, x2, y2)) + f" {ms}", timeout=30 + ms / 1000)
         time.sleep(self.settle)
 
@@ -290,6 +395,10 @@ class Device:
     def drag_path(self, points, step: float = 0.15) -> None:
         """Hold the finger down and move it through ``points`` before releasing, all in one
         shell call. Games ignore short drags; going via a far point first makes them count."""
+        ipc = self._fast(touches=True)
+        if ipc is not None and self._ipc_gesture(ipc, points, step):
+            time.sleep(self.settle)
+            return
         out = self._sh(" ; ".join(self._path_cmd(points, step)))
         if "Error" in out or "Unknown" in out:
             # Android < 11 has no motionevent: fall back to a plain swipe
@@ -297,9 +406,15 @@ class Device:
             return
         time.sleep(self.settle)
 
-    def drag_tap(self, points, step: float, tap: tuple[float, float], gap: float = 0.1) -> None:
+    def drag_tap(self, points, step: float, tap: tuple[float, float], gap: float | None = None) -> None:
         """``drag_path`` then a tap at ``tap`` ``gap`` seconds after letting go, in one shell
         call with one settle at the end: a drop, then deselecting it."""
+        if gap is None:
+            gap = getattr(self, "gap", 0.1)
+        ipc = self._fast(touches=True)
+        if ipc is not None and self._ipc_gesture(ipc, points, step, tap, gap):
+            time.sleep(self.settle)
+            return
         out = self._sh(" ; ".join(self._path_cmd(points, step) + [f"sleep {gap}", f"input tap {int(tap[0])} {int(tap[1])}"]))
         if "Error" in out or "Unknown" in out:
             self.drag(*points[0], *points[-1], ms=1200)

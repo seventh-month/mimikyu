@@ -127,9 +127,9 @@ def welcome_embed(shop: "Shop", member, pack: Pack) -> discord.Embed:
         name="How it works (right here, in this channel)",
         inline=False,
         value=(
-            "**1. `/scan`** a screenshot of the base, zoomed all the way out (or `/replay` a replay link).\n"
+            "**1. `/scan`** a screenshot of the base (zoomed all the way out) **or** paste a replay link.\n"
             "**2. Check the blueprint.** Something wrong? **Rescan** is free.\n"
-            "**3. Press Build it.** About 15–25 min later you're pinged with a link: tap it in Clash of Clans "
+            "**3. Press Build it.** About 10–15 min later you're pinged with a link: tap it in Clash of Clans "
             "to copy the base."
         ),
     )
@@ -731,13 +731,13 @@ async def start_purchase(
     shop.waiting[s["id"]] = interaction
     embed = discord.Embed(
         title=f"{pack.name} · {pack.cost}",
-        colour=discord.Colour.blurple(),
+        colour=looks.BRAND,
         description=(
-            f"Gives you **{pack.gives}**.\n\n**Press Pay** to pay securely with Stripe (card, Apple Pay or "
-            f"Google Pay; the link is just for you and lasts {CHECKOUT_MINUTES - 1} minutes).\n\n"
-            "That's it: this message changes to a link to your own channel as soon as the payment goes through."
+            f"Gives you **{pack.gives}**.\n\n**Press Pay** to pay with Stripe. "
+            "Once it goes through, this message links to your own channel."
         ),
     )
+    embed.set_footer(text=f"This payment link is just for you and lasts {CHECKOUT_MINUTES - 1} minutes.")
     await interaction.followup.send(
         embed=embed, view=PayView(shop, s, pack), ephemeral=True
     )
@@ -837,20 +837,25 @@ class BuyView(discord.ui.View):
 def front_embed(shop: Shop) -> discord.Embed:
     """The shop message everyone sees in the buy channel."""
     who = support_mention(shop)
-    help_line = f" Questions? Ping {who}." if who else ""
     e = discord.Embed(
         title="\N{GHOST} Mimikyu: copy any Clash of Clans base",
-        colour=discord.Colour.blurple(),
-        description=(
-            "Send Mimikyu a screenshot of any base. It reads every building and wall, **builds the base for real**, "
-            "and gives you a link that opens it straight in your game, ready to copy.\n\n"
-            "**How it works**\n"
-            "**1.** Pick a pack below and pay (card, Apple Pay or Google Pay, through Stripe).\n"
-            "**2.** You get your own private channel straight away.\n"
-            "**3.** Send it a base screenshot with `/scan`, press **Build it**, and get your link.\n\n"
-            "**One token = one base** scanned and built. Rescans are free; a scan that can't read the base gives "
-            "the token back." + help_line
+        colour=looks.BRAND,
+        description="Send a screenshot of any base. Mimikyu builds it and gives you a link to copy it into your game.",
+    )
+    e.add_field(
+        name="How it works",
+        inline=False,
+        value=(
+            "**1.** Pick a pack below and pay.\n"
+            "**2.** Get your own private channel.\n"
+            "**3.** `/scan` a screenshot or replay link, press **Build it**, get your link."
         ),
+    )
+    e.add_field(
+        name="Tokens",
+        inline=False,
+        value="1 token = 1 base. Rescans are free. If a scan fails, you get the token back."
+        + (f"\nQuestions? Ping {who}." if who else ""),
     )
     for p in shop.packs.values():
         value = p.gives[0].upper() + p.gives[1:]
@@ -863,16 +868,14 @@ def front_embed(shop: Shop) -> discord.Embed:
             value=f"{stamp(shop.store.season_end)} ({stamp(shop.store.season_end, 'R')})",
             inline=False,
         )
-    e.set_footer(
-        text="Payments are handled securely by Stripe. Press My tokens to see what you have."
-    )
+    e.set_footer(text="Secure payment by Stripe (card, Apple Pay, Google Pay) · My tokens shows what you have")
     return e
 
 
 def shop_embed(shop: Shop, user) -> discord.Embed:
     e = discord.Embed(
         title="Mimikyu shop",
-        colour=discord.Colour.blurple(),
+        colour=looks.BRAND,
         description=(
             "**Mimikyu** reads a Clash of Clans base from a screenshot, builds it and gives "
             "you a link to copy it. One token is one scan and one build of it."

@@ -24,7 +24,7 @@ from urllib.parse import parse_qs, urlparse
 import cv2
 import numpy as np
 
-from .navigate import NavigationError, _current_state, _find, _wait_for, screen_state
+from .navigate import NavigationError, _current_state, _find, _wait_for, back_to_village, screen_state
 from .share import UI_DIR
 
 TABS = {"battle": "battle_log_battle_tab.png", "ranked": "ranked_battle_tab.png"}
@@ -74,7 +74,7 @@ def open_battle_log(device, tab: str = "battle", which: str = "attack", log=prin
         if _find(frame, "battle_log_button.png") is None:  # not on Multiplayer yet: from the village
             state, frame = _current_state(device, log)
             if state != "village":
-                raise ReplayError("The game isn't on the village. Get it back to the village, then try again.")
+                _home(device, log)
             _tap_template(device, "battle_button.png", "the Battle button")
             if _wait_for(device, "battle_log_button.png", timeout=8) is None:
                 raise ReplayError("The Battle menu didn't open.")
@@ -184,6 +184,14 @@ def _score(frame: np.ndarray, template: str) -> float:
     return float(cv2.minMaxLoc(cv2.matchTemplate(frame, tpl, cv2.TM_CCOEFF_NORMED))[1])
 
 
+def _home(device, log) -> None:
+    """Back to the village from wherever the game was left (a build's Layout Editor, a replay...)."""
+    try:
+        back_to_village(device, log)
+    except NavigationError as e:
+        raise ReplayError(str(e)) from e
+
+
 def open_replay_link(device, link: str, log=print) -> None:
     """From the village, open a replay link (see ``replay_link``) in the game and pause it."""
     clean = replay_link(link)
@@ -192,7 +200,7 @@ def open_replay_link(device, link: str, log=print) -> None:
                           "Share link.")
     state, _ = _current_state(device, log)
     if state != "village":
-        raise ReplayError("The game isn't on the village. Get it back to the village, then try again.")
+        _home(device, log)
     # One quoted shell argument: the link has & in it, which the device's shell would split on.
     device.shell(f"am start -a android.intent.action.VIEW -d '{clean}' {GAME_PACKAGE}")
     pause = _wait_for(device, "replay_pause_button.png", timeout=30)

@@ -70,6 +70,46 @@ where the emulator runs (set up as in "Auto-building a layout" below). Then:
   up to 6 times; the result lists what went down that way. If saving still fails, the result says
   why and has a **Save & share** button to try again. `AUTO_SHARE=off` in `.env` brings back the
   button for every build. Traps and Hidden Teslas aren't listed under "Place by hand".
+* **Layout editor** (`web/`): a page that opens a blueprint in the browser (a top-down view of the
+  village, each building shown by its cut-out from `training/synth/sprites`; **Pictures** or P switches
+  to plain coloured squares), to move, add or remove pieces and walls, then **Copy code** for `/build code:` (or download a layout.json). Build it
+  with `python -m basebot.editor` (writes `web/editor.html` from `web/editor_template.html` and the
+  catalogue), host that one file anywhere static (GitHub Pages works) and set `EDITOR_URL` to its
+  address: scans then get an **Edit** button. A share code is `BB1.` + base64url(raw deflate) of
+  the title and the pieces' tiles (`basebot/layoutcode.py`); levels aren't kept, builds don't use them.
+* **The editor inside Discord** (an Activity, `basebot/activity.py`): with `ACTIVITY_PORT` and
+  `DISCORD_CLIENT_SECRET` set, the bot serves `web/editor.html` itself and **Edit** opens it in
+  Discord on the member's scan; **Build it** there builds the edited base (same checks, tokens and
+  queue as Build it under a scan) and the progress card appears in the channel. One-time setup:
+  1. Developer Portal > your app > **Activities > Settings**: enable Activities (and the mobile
+     platforms). **OAuth2 > Redirects**: add `https://127.0.0.1` (Discord needs one; it isn't used).
+  2. Give the bot's port a fixed public HTTPS address with a tunnel, e.g. a Cloudflare named tunnel
+     (`cloudflared tunnel run`) pointing at `http://localhost:<ACTIVITY_PORT>`. Quick tunnels change
+     address on every start, so they don't suit.
+  3. **Activities > URL Mappings**: `/` -> that address, without `https://`.
+  4. `.env`: `ACTIVITY_PORT=8080`, `DISCORD_CLIENT_SECRET=...` (OAuth2 > Client Secret).
+  Until the app is distributed (App Directory), Discord lets only you and your Developer Team members
+  launch it: members then get the `EDITOR_URL` link instead, if one is set. The page is rebuilt with
+  `python -m basebot.editor`; Discord's SDK is bundled in it from `web/discord-sdk.js`
+  (`cd web/sdk && npm install && npm run build` to update it).
+* **Mimikyu look**: the editor, the blueprint and the Discord cards share one palette (costume
+  yellow, brown-black, cream, cheek pink); `looks.BRAND` is the yellow.
+* **Checks at scan time** (`basebot/checks.py`): pieces that overlap, stick out of the village or
+  have an unknown type are listed on the scan card, and `/build` refuses them before any token is
+  taken. Odd counts (over the TH19 maximum, no Town Hall) are a warning. Pieces the scan wasn't sure
+  of (confidence < 0.5) get a dashed yellow outline on the blueprint.
+* A scan that matches a base built before is free (its token is given back).
+* **Builder**: walls on the village's edge are always checked; drop offsets are learnt per size
+  once a size has 3 checked drops; with auto-share on, the fill skips its last tray sweep (the save
+  puts down whatever is left). An unrecognised tray card is named by elimination when there's
+  exactly one such card and exactly one type the layout couldn't find (`data/tray_icons/<type>/auto_NNN.png`:
+  delete it if it's wrong). Every build that's saved is copied to `data/training_builds/`
+  (final.png, layout.json, report.json, grid.json, start.png) for training the scan.
+* The progress card shows a live picture from the game every 3 minutes.
+* `/stats [days]` (admins): builds, average time, % on target, most-missed types. A watchdog looks
+  at idle accounts every 5 min: it opens the game if it's closed, presses Reload game if it
+  disconnected, and DMs the bot admins when an account goes offline (and when it's back).
+* Members see "a problem on the bot's side" instead of emulator errors; admins see them as they are.
 * Saving also keeps the built layout with its link (`data/saved_layouts.db`). When
   anyone later scans the same base (at least 90% of the pieces on the same tiles, give or
   take one), the scan reply says **Already built** with the link and an **Open saved layout**

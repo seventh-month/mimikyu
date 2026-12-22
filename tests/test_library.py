@@ -81,7 +81,7 @@ def test_a_scan_of_a_saved_base_shows_its_link():
     bot.library.save(base(), "https://link.clashofclans.com/en?action=OpenLayout&id=x", now=time.time())
     asyncio.run(send_scan(bot, who, Attachment(), "t"))
     embed, view = sent[-1]
-    assert any("Already built" in f.name and "OpenLayout" in f.value for f in embed.fields)
+    assert "Already built" in embed.description and "OpenLayout" in embed.description
     assert "Open saved layout" in [c.label for c in view.children]
 
 

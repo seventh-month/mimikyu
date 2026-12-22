@@ -1,0 +1,12 @@
+{
+  "name": "base-editor-discord-sdk",
+  "private": true,
+  "description": "Bundles Discord's Embedded App SDK into web/discord-sdk.js for the editor (an Activity can't load scripts from a CDN). Run: npm install && npm run build",
+  "scripts": {
+    "build": "esbuild entry.js --bundle --minify --format=iife --target=es2019 --outfile=../discord-sdk.js"
+  },
+  "devDependencies": {
+    "@discord/embedded-app-sdk": "^2.5.0",
+    "esbuild": "^0.28.2"
+  }
+}

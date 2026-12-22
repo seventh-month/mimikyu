@@ -42,6 +42,19 @@ class Config:
     coc_api_token: str | None = None
     # Save and share a build's layout as soon as it's done (no Save & share button to press).
     auto_share: bool = True
+    # Where web/editor.html is hosted (e.g. GitHub Pages): scans get an Edit button that opens
+    # the blueprint there. Empty: no Edit button.
+    editor_url: str = ""
+    # The editor as a Discord Activity (opens inside Discord; Build it sends the base straight
+    # back): the port the bot serves it on, for a tunnel that Activities > URL Mappings points at,
+    # and the app's OAuth2 client secret (Developer Portal > OAuth2) for signing members in.
+    activity_port: int | None = None
+    discord_client_secret: str = ""
+    # Who gets the bot's status DMs (an emulator going offline, and back): these user IDs only.
+    status_dm_ids: frozenset[int] = field(default_factory=lambda: STATUS_DM_DEFAULT)
+
+
+STATUS_DM_DEFAULT = frozenset({1369326130623942706})
 
 
 def _ids(text: str) -> frozenset[int]:
@@ -94,4 +107,8 @@ def load_config() -> Config:
         support_role_id=_one_id(os.getenv("SUPPORT_ROLE_ID", "")),
         coc_api_token=os.getenv("COC_API_TOKEN", "").strip() or None,
         auto_share=os.getenv("AUTO_SHARE", "on").strip().lower() not in ("0", "off", "no", "false"),
+        editor_url=os.getenv("EDITOR_URL", "").strip(),
+        activity_port=int(os.getenv("ACTIVITY_PORT", "").strip()) if os.getenv("ACTIVITY_PORT", "").strip().isdigit() else None,
+        discord_client_secret=os.getenv("DISCORD_CLIENT_SECRET", "").strip(),
+        status_dm_ids=_ids(os.getenv("STATUS_DM_IDS", "")) or STATUS_DM_DEFAULT,
     )

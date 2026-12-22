@@ -160,6 +160,47 @@ def _step_towards_editor(device, state: str, frame) -> None:
                               "reloading). Get it back to the village, then try again.")
 
 
+def back_to_village(device, log=print, tries: int = 10) -> None:
+    """Whatever screen the game was left on, back to the home village: reloads it if it
+    disconnected, closes notices, the share panel, the Battle menu and battle log, leaves a
+    replay, cancels Village Edit Mode (unsaved changes go; a save only ever happens straight
+    after a build) and closes the Layout Editor. Anything else gets the Back key."""
+    reload_if_disconnected(device, log=log)
+    for _ in range(tries):
+        frame = device.screenshot()
+        state = screen_state(frame)
+        if state == "village":
+            return
+        if state == "edit":
+            _leave_edit_mode(device)
+        elif (pos := _find(frame, "collect_all_okay.png")) is not None:  # a notice or dialog
+            device.tap(*pos)
+            time.sleep(1.2)
+        elif _find(frame, "share_link_button.png") is not None:
+            _close_share_panel(device, frame)
+        elif (pos := _find(frame, "return_home_button.png")) is not None:  # a replay
+            device.tap(*pos)
+            time.sleep(3)
+        elif (pos := _find(frame, "battle_log_close.png")) is not None:
+            device.tap(*pos)
+            time.sleep(1)
+        elif (pos := _find(frame, "layout_editor_close.png")) is not None:  # editor or copy picker
+            device.tap(*pos)
+            time.sleep(2)
+        elif state == "unknown":  # still loading: give it a moment before pressing anything
+            time.sleep(2)
+            if screen_state(device.screenshot()) == "unknown":
+                device.key("BACK")
+                time.sleep(1.5)
+        else:  # the Build menu, a stray dialog
+            device.key("BACK")
+            time.sleep(1.5)
+    if screen_state(device.screenshot()) != "village":
+        raise NavigationError("Couldn't get the game back to the village. Check the emulator: it may be on "
+                              "a popup or the Builder Base.")
+    log("back on the village")
+
+
 def _close_share_panel(device, frame) -> None:
     if _find(frame, "share_link_button.png") is not None:
         from .share import SHARE_PANEL_CLOSE

@@ -33,6 +33,7 @@ from typing import Callable, Protocol
 import cv2
 import numpy as np
 
+from .pace import PACE
 from .catalogue import CATALOGUE, GRID_SIZE, get_type
 from .grid import VillageGrid
 from .layout import Building, Layout
@@ -90,7 +91,8 @@ WALL_ALERT = 8  # walls checked one by one after a checked wall went wrong
 # corner (0.5 is the middle): towards the back, away from taller sprites in front of it.
 REMOVE_TAP = 0.35
 # Pause between the finger's moves when dragging a card onto the village (it makes four).
-DROP_STEP = 0.12
+# All the pauses live in basebot/pace.py (read at each drop: the fill slows them down).
+DROP_STEP = PACE["drop_step"]
 # Where a dropped building's footprint centre lands relative to the finger, in tiles
 # (measured on MuMu, 1600x1200, fully zoomed out), for odd-sized footprints (walls, 3x3)
 # and even ones (2x2, 4x4), which the game snaps half a tile differently. Learnt further
@@ -170,17 +172,18 @@ class TimedScreen:
         return timed
 
 
-def still_frame(screen: Screen, tries: int = 10, prev: np.ndarray | None = None) -> tuple[np.ndarray, Tray]:
+def still_frame(screen: Screen, tries: int = 0, prev: np.ndarray | None = None) -> tuple[np.ndarray, Tray]:
     """Screenshot once the tray has stopped sliding, with its cards found. ``prev``: a
     screenshot taken since the last input, which counts as the first of the two that must
     agree (the time it took to get here stands in for the first pause)."""
+    tries = tries or max(10, round(2.5 / max(PACE["still"], 0.01)))  # about 2.5 s in all
     first = prev is None
     if first:
         prev = screen.screenshot()
     err: Exception | None = None
     for i in range(tries):
         if first or i > 0:
-            time.sleep(0.25)
+            time.sleep(PACE["still"])
         cur = screen.screenshot()
         try:
             tray = find_tray(cur)
@@ -201,7 +204,7 @@ def scroll_tray(screen: Screen, frame: np.ndarray, tray: Tray, direction: int) -
     y = (tray.y0 + tray.y1) / 2
     a, b = (0.75 * w, 0.25 * w) if direction > 0 else (0.25 * w, 0.75 * w)
     screen.drag(a, y, b, y, ms=1200)
-    time.sleep(0.4)  # let the tray stop
+    time.sleep(PACE["tray"])  # let the tray stop
 
 
 def card_picture(card: Card, frame: np.ndarray) -> np.ndarray:
@@ -317,7 +320,7 @@ def frame_view(screen, ref: np.ndarray, ref_grid: VillageGrid, tray_top: int,
         p = np.array([0.08 * frame.shape[1], 0.65 * frame.shape[0]])
         q = p + (dx, dy)
         screen.drag_path([p, p + (q - p) * 0.3, p + (q - p) * 0.7, q, q], step=0.2)
-        time.sleep(0.6)
+        time.sleep(PACE["pan"])
     frame = screen.screenshot()
     M = camera_transform(ref, frame, ref_grid, tray_top)
     return None if M is None else transformed(ref_grid, M)
@@ -347,7 +350,7 @@ class AutoBuilder:
         # before any building: an empty lawn never blocks a run.
         self.wall_runs = wall_runs
         self.arrow = ArrowAim()
-        self.select_pause = 0.25  # after tapping a wall, for its arrows to show
+        self.select_pause = PACE["select"]  # after tapping a wall, for its arrows to show
         self.force_check = False  # check the next wall drop whatever wall_check_every says
         self.tray_top: int | None = None
         self.arrow_drags = 0
@@ -389,6 +392,14 @@ class AutoBuilder:
         # to whole tiles, so each is the true offset plus up to half a tile either way; their
         # average finds the true offset even when it sits right on a snapping boundary.
         self.seen: dict[int, list[np.ndarray]] = {0: [], 1: []}
+        # The same per size: sizes of one parity don't always land alike (a 2x2 Hero Banner
+        # went a tile off where 4x4s were right, 2026-12-21), so once a size has a few checked
+        # drops of its own they win.
+        self.seen_size: dict[int, list[np.ndarray]] = {}
+        # Look for cards that left the tray once more at the end of the fill. Off when the
+        # layout is shared straight after: pieces left over then get put down anyway.
+        self.final_sweep = True
+        self.unknown_pictures: list[np.ndarray] = []  # one per tray card no icon matched
         self.checked = 0  # drops verified so far
         self.patched = np.zeros((GRID_SIZE, GRID_SIZE), bool)  # tiles under placed buildings' grass
         self.occupied = np.zeros((GRID_SIZE, GRID_SIZE), bool)  # placed buildings' footprints
@@ -411,7 +422,12 @@ class AutoBuilder:
         self.retried: set[tuple[str, int, int]] = set()
 
     # ---- geometry -------------------------------------------------------
+    SIZE_SAMPLES = 3  # checked drops of one size before they're trusted over its parity's
+
     def drop(self, size: int) -> np.ndarray:
+        own = self.seen_size.get(size, [])
+        if len(own) >= self.SIZE_SAMPLES:
+            return np.mean(own[-15:], axis=0)
         seen = self.seen[size % 2]
         if len(seen) < 2:
             return self.prior[size % 2]
@@ -419,6 +435,7 @@ class AutoBuilder:
 
     def learn_drop(self, size: int, seen: np.ndarray) -> None:
         self.seen[size % 2].append(seen)
+        self.seen_size.setdefault(size, []).append(seen)
 
     def move_building(self, src: np.ndarray, dst: np.ndarray, desel) -> None:
         """Select a placed building and drag it. The game ignores drags of a tile or two, so
@@ -584,7 +601,7 @@ class AutoBuilder:
             x = frame.shape[1] / 2 if avoid_x is None else avoid_x
             self.log("  a popup opened; closing it")
             self.screen.tap(*self.scenery_point(frame, x))
-            time.sleep(0.5)
+            time.sleep(PACE["popup"])
             frame = self.screen.screenshot()
         return frame
 
@@ -778,9 +795,13 @@ class AutoBuilder:
             if b.type == "wall":
                 self.planned_walls[b.x, b.y] = True
 
-    def check_this_wall(self) -> bool:
-        """Should the wall about to be dropped be checked (see ``wall_check_every``)?"""
+    def check_this_wall(self, b: Building | None = None) -> bool:
+        """Should the wall about to be dropped be checked (see ``wall_check_every``)? Walls on
+        the village's edge always are: a drop there that's a tile off snaps inwards onto the
+        next tile (the corner wall at (0, 43) landed on (1, 43), 2026-12-21)."""
         if self.checked < 5 or self.filling or self.wall_alert > 0 or self.force_check:
+            return True
+        if b is not None and on_edge(b):
             return True
         if not self.verify_walls:
             return False
@@ -834,10 +855,10 @@ class AutoBuilder:
         try:
             drag_tap = self.screen.drag_tap
         except AttributeError:
-            self.screen.drag_path(path, step=DROP_STEP)
+            self.screen.drag_path(path, step=PACE["drop_step"])
             self.screen.tap(*desel)
             return
-        drag_tap(path, DROP_STEP, desel)
+        drag_tap(path, PACE["drop_step"], desel)
 
     def _place(self, b: Building, card: Card, before: np.ndarray, tray: Tray) -> StepResult:
         is_wall = b.type == "wall"
@@ -849,7 +870,7 @@ class AutoBuilder:
         h, w = before.shape[:2]
         if not (0 <= target[0] < w and 0 <= target[1] < tray.top - 5 and 0 <= finger[1] < tray.top - 5):
             return StepResult(b.type, b.x, b.y, "not_found", note="tile is off screen or behind the tray; zoom out further")
-        verify = not is_wall or self.check_this_wall()
+        verify = not is_wall or self.check_this_wall(b)
         c = np.array(card.centre)
         # Hold still on the target before letting go, or the building trails behind the finger.
         path = [c, c + (finger - c) * 0.3, c + (finger - c) * 0.7, finger, finger]
@@ -857,7 +878,7 @@ class AutoBuilder:
         # a neighbour's tall sprite, and the tap then selects that building instead.
         desel = self.scenery_point(before, target[0])
         if not verify:
-            self.screen.drag_path(path, step=DROP_STEP)
+            self.screen.drag_path(path, step=PACE["drop_step"])
             self.mark_patch(b.type, b.x, b.y)
             self.targets[(b.type, b.x, b.y)] = b
             res = StepResult(b.type, b.x, b.y, "placed", note=UNCHECKED)
@@ -1247,15 +1268,15 @@ class AutoBuilder:
         lc = self.tile_px(landed[0] + size * REMOVE_TAP, landed[1] + size * REMOVE_TAP)
         self.screen.tap(*lc)
         button = None
-        for _ in range(3):
-            time.sleep(0.4)
+        for _ in range(4):
+            time.sleep(PACE["remove_look"])
             if (button := _find(self.screen.screenshot(), "remove_button.png", threshold=0.8)) is not None:
                 break
         if button is None:
             self.screen.tap(*desel)
             return None
         self.screen.tap(*button)
-        time.sleep(0.6)
+        time.sleep(PACE["remove"])
         self.screen.tap(*desel)
         after = self.close_popup(self.screen.screenshot(), avoid_x=lc[0])
         try:  # a card coming back into the tray can make the others slide along: wait for them
@@ -1389,7 +1410,16 @@ class AutoBuilder:
                     best, best_key = (x, y), key
         return best
 
+    def _slow(self):
+        """The old, slower pauses (basebot/pace.py) while filling free space."""
+        from .pace import slow
+        return slow(getattr(self.screen, "_screen", self.screen), self)
+
     def fill(self) -> list[StepResult]:
+        with self._slow():
+            return self._fill()
+
+    def _fill(self) -> list[StepResult]:
         """Put everything still in the tray (traps, buildings the layout left out or missed)
         down in free space, so the editor will let the layout be saved. Decorations
         (labelled ``_ignore``) and cards with no label are left."""
@@ -1437,6 +1467,9 @@ class AutoBuilder:
                 if found is not None:
                     break
                 gave_up |= want  # a whole sweep of the tray found none of these: they're used up
+            if found is None and gone and not self.final_sweep:
+                gave_up |= gone  # left to the save: it puts down whatever is still in the tray
+                gone.clear()
             if found is None and gone:
                 found = self.find_card(gone, start)  # the one sweep that checks they're all used up
                 if found is None:
@@ -1499,6 +1532,7 @@ class AutoBuilder:
             if not any(similarity(sig, s) > 0.85 for _, s in distinct):
                 distinct.append((icon, sig))
         self.unrecognised_count = len(distinct)
+        self.unknown_pictures = [icon for icon, _ in distinct]
         if not distinct:
             return
         where = ""
@@ -1553,6 +1587,10 @@ class AutoBuilder:
         return frame, tray
 
     def place_leftmost(self, most: int = 15) -> list[str]:
+        with self._slow():
+            return self._place_leftmost(most)
+
+    def _place_leftmost(self, most: int = 15) -> list[str]:
         """Put the leftmost card in the tray down in free space, every piece of it (up to
         ``most``), whatever it is: the game won't save a layout with anything left in the tray,
         and what's left after the fill is usually a card no labelled picture matches. Decorations
@@ -1666,6 +1704,37 @@ def draw_plan(frame: np.ndarray, grid: VillageGrid, layout: Layout, tray: Tray |
 # ---------------------------------------------------------------------------
 # Calibration: collect tray icons for labelling
 # ---------------------------------------------------------------------------
+
+
+def on_edge(b: Building) -> bool:
+    """Does the piece touch the village's edge?"""
+    size = get_type(b.type).size
+    return b.x <= 0 or b.y <= 0 or b.x + size >= GRID_SIZE or b.y + size >= GRID_SIZE
+
+
+def auto_label(library: IconLibrary, pictures: list[np.ndarray], missing: set[str],
+               log=print) -> str | None:
+    """Name an unrecognised tray card by elimination: when the fill saw exactly one card no
+    icon matched and exactly one type the layout needed had no card, that card is that type.
+    Saves it as ``<icons>/<type>/auto_NNN.png`` (the library reloads it on the next build).
+    Returns the type, or None when it's not that clear-cut."""
+    missing = {k for k in missing if k != IGNORE and get_type(k).category != "trap"}
+    if len(pictures) != 1 or len(missing) != 1:
+        return None
+    key = next(iter(missing))
+    folder = library.root / key
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        n = max([int(p.stem.split("_")[-1]) for p in folder.glob("auto_*.png")
+                 if p.stem.split("_")[-1].isdigit()] + [0]) + 1
+        path = folder / f"auto_{n:03d}.png"
+        if not cv2.imwrite(str(path), pictures[0]):
+            return None
+    except OSError as e:
+        log(f"  couldn't save the auto-labelled card: {e}")
+        return None
+    log(f"  auto-labelled the unrecognised tray card as {key}: saved {path} (delete it if that's wrong)")
+    return key
 
 
 class UnlabelledIcons:

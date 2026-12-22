@@ -13,6 +13,8 @@ from typing import Callable
 
 import discord
 
+BRAND = discord.Colour.from_rgb(242, 211, 91)  # Mimikyu yellow (looks.BRAND)
+
 
 @dataclass(frozen=True)
 class Viewer:
@@ -26,6 +28,8 @@ class Viewer:
     shop: bool = False
     season_pass: bool = False
     buy_channel_id: int | None = None
+    editor: bool = False  # an editor is set up (the Activity, or EDITOR_URL): scans get an Edit button
+    editor_in_discord: bool = False  # the editor opens inside Discord (the Activity)
 
 
 @dataclass(frozen=True)
@@ -47,8 +51,12 @@ def _admin(v: Viewer) -> bool:
 
 def _scan(v: Viewer) -> str:
     return (
-        "Send a **screenshot** (PNG, JPG, WEBP) or a short **screen recording** of a replay (MP4, MOV, WEBM, "
-        "up to 50 MB). You get a blueprint picture of the base back.\n\n"
+        "Give it **either**:\n"
+        "\N{BULLET} a **screenshot** in `image` (PNG, JPG, WEBP), or a short **screen recording** of a replay "
+        "(MP4, MOV, WEBM, up to 50 MB), **or**\n"
+        "\N{BULLET} a **replay link** in `replay_link`: in the game, battle log, the share icon next to "
+        "**Replay**, then **Share link**.\n"
+        "You get a blueprint picture of the base back.\n\n"
         "**Tips**\n"
         "\N{BULLET} Zoom all the way out with the whole base on screen.\n"
         "\N{BULLET} For a replay, the first few seconds before troops land are enough.\n"
@@ -56,10 +64,18 @@ def _scan(v: Viewer) -> str:
         "one missed.\n\n"
         "**Buttons under the blueprint** (only you, or an admin, can press them)\n"
         "\N{BULLET} **Rescan**: scan again, with the same files or clearer ones.\n"
-        "\N{BULLET} **layout.json**: every piece and its tile, to fix by hand and build with `/build`.\n"
+        + (("\N{BULLET} **Edit**: opens the blueprint in the editor, right here in Discord. Drag pieces "
+            "and walls where they should be, add or remove them, then press **Build it** there.\n")
+           if v.editor_in_discord else
+           ("\N{BULLET} **Edit**: open the blueprint in the editor in your browser to move, add or remove "
+            "pieces, then **Copy code** and `/build code:`.\n") if v.editor else "")
+        + "\N{BULLET} **layout.json**: every piece and its tile, to fix by hand and build with `/build`.\n"
         + ("\N{BULLET} **Build it**: build it in the game (see `/help build`).\n" if v.building else "")
+        + ("\n**Check the card**: anything that can't be built as read is listed under **Fix before "
+           "building**, and pieces the scan wasn't sure of are outlined in yellow dashes. Traps and Hidden "
+           "Teslas can't be seen in a screenshot: a build puts them in free space.")
         + ("\nIf the base was built before, the card says **Already built** with its link, so you needn't "
-           "build it again." if v.building else "")
+           "build it again" + (" (and the scan is free)." if v.pays else ".") if v.building else "")
         + ("\n\nA scan takes a token, which also covers building it. Rescans are free until it's built, "
            "and a scan that can't read the base gives the token back." if v.pays else "")
     )
@@ -70,18 +86,19 @@ def _build(v: Viewer) -> str:
             "and shares it by itself (see `/help share`)." if v.auto_share else
             "When it's done, check the result, then press **Save & share** for the link.")
     return (
-        "**Build it** (under a scan) or `/build` with a `layout.json` builds the base in the game for you.\n\n"
+        "**Build it** (under a scan), `/build code:` with a code from the editor, or `/build layout:` with a "
+        "`layout.json` builds the base in the game for you.\n\n"
         "**How it goes**\n"
         "\N{BULLET} Walls go first, in straight runs; then the buildings; then traps and anything left in "
         "free space.\n"
-        "\N{BULLET} A full base takes about 15–25 min. The progress card updates as it goes.\n"
+        "\N{BULLET} A full base takes about 10–15 min. The progress card updates as it goes.\n"
         f"\N{BULLET} {done}\n"
         "\N{BULLET} Pieces that missed their spot are listed on the result as **Place by hand** (traps and "
         "Hidden Teslas aren't listed: where they go hardly matters).\n\n"
         "**Cancel build** on the progress card stops it after the piece being placed. Nothing is saved; "
         "`/resume` carries on from there.\n\n"
         "If the bot is busy, your build joins the queue and starts by itself; you're pinged."
-        + ("\n\n`/build` from a layout.json takes a token; **Build it** under your scan is already paid for."
+        + ("\n\n`/build` from a code or layout.json takes a token; **Build it** under your scan is already paid for."
            if v.pays else "")
     )
 
@@ -257,14 +274,17 @@ def _admin_commands(v: Viewer) -> str:
         if v.season_pass:
             lines.append("\N{BULLET} `/season end date` / `/season auto`: when the season (and its passes) ends")
     lines += ["", "**The bot**",
-              "\N{BULLET} `/servers`: the servers it's in · `/announce`: send an update to all of them"]
+              "\N{BULLET} `/stats [days]`: how builds have gone (times, accuracy, what's missed)",
+              "\N{BULLET} `/servers`: the servers it's in · `/announce`: send an update to all of them",
+              "\N{BULLET} Admin commands are hidden from the `/` menu of members without Administrator; "
+              "the bot DMs you if a game account goes offline"]
     return "\n".join(lines)
 
 
 TOPICS: list[Topic] = [
-    Topic("scan", "\N{TRIANGULAR RULER} /scan `image` `[title]` `[image2–4]`",
-          "turn a screenshot or replay recording into a blueprint", lambda v: True, _scan),
-    Topic("build", "\N{HAMMER} Build it · /build `layout` `[title]`",
+    Topic("scan", "\N{TRIANGULAR RULER} /scan `image` or `replay_link` `[title]`",
+          "scan a base from a screenshot or a replay link", lambda v: True, _scan),
+    Topic("build", "\N{HAMMER} Build it · /build `code` or `layout` `[title]`",
           "build a base in the game", _building, _build),
     Topic("share", "\N{LINK SYMBOL} Sharing · /share",
           "how a build gets saved and its link posted", _building, _share),
@@ -310,10 +330,10 @@ def topic_embed(v: Viewer, key: str) -> discord.Embed:
     t = find(key)
     if t is None or not t.shown(v):
         why = f"There's no help for `{key.strip()[:40]}`."
-        e = discord.Embed(title="\N{BLACK QUESTION MARK ORNAMENT} Help", colour=discord.Colour.gold(),
+        e = discord.Embed(title="\N{BLACK QUESTION MARK ORNAMENT} Help", colour=BRAND,
                           description=why + " Try one of these:\n" + topic_list(v))
         return e
-    e = discord.Embed(title=t.title, colour=discord.Colour.gold(), description=t.text(v)[:4096])
+    e = discord.Embed(title=t.title, colour=BRAND, description=t.text(v)[:4096])
     e.set_footer(text="/help on its own for everything at a glance")
     return e
 

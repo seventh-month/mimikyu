@@ -10,21 +10,40 @@ from PIL import Image, ImageDraw, ImageFont
 from .catalogue import GRID_SIZE, get_type
 from .layout import Layout
 
+# Mimikyu's palette (costume yellow, scribble brown-black, cream, cheek pink), the same per
+# category as the browser editor (web/editor_template.html, CAT_COLOR), so the two match.
 COLOURS = {
-    "defense": "#d64045",
-    "resource": "#3a86d4",
-    "army": "#a347ba",
-    "townhall": "#f0b429",
-    "builder": "#3f7f68",
-    "wall": "#dfe6ea",
-    "trap": "#e07a1f",
-    "other": "#5f6b73",
+    "defense": "#e8877d",
+    "resource": "#9cc97a",
+    "army": "#86a1cf",
+    "townhall": "#f2d35b",
+    "builder": "#c99b6b",
+    "wall": "#eadcbf",
+    "trap": "#b48ac9",
+    "other": "#8a7f70",
 }
-BG = "#121916"
-GRID_LINE = "#1d2723"
-BORDER = "#3c7a5e"
-TEXT_LIGHT = "#ffffff"
-TEXT_DARK = "#1b1b1b"
+BG = "#17120f"
+GRID_LINE = "#2a221b"
+BORDER = "#8a6f3a"
+TEXT_LIGHT = "#fff6de"
+TEXT_DARK = "#2a1f14"
+UNSURE_LINE = "#ffe066"  # dashed outline round pieces the scan wasn't sure of
+# Below this detection confidence a piece is "unsure": worth a look before building.
+UNSURE = 0.5
+
+
+def unsure(b) -> bool:
+    return b.confidence is not None and b.confidence < UNSURE
+
+
+def _dashed_rect(d: ImageDraw.ImageDraw, box, colour: str, width: int = 3, dash: int = 7) -> None:
+    x0, y0, x1, y1 = box
+    for a, b, horizontal, fixed in ((x0, x1, True, y0), (x0, x1, True, y1), (y0, y1, False, x0), (y0, y1, False, x1)):
+        p = a
+        while p < b:
+            q = min(p + dash, b)
+            d.line([(p, fixed), (q, fixed)] if horizontal else [(fixed, p), (fixed, q)], fill=colour, width=width)
+            p += 2 * dash
 
 
 def _font(size: int) -> ImageFont.ImageFont:
@@ -48,7 +67,7 @@ def render_layout(layout: Layout, cell: int = 36, margin: int = 80) -> Image.Ima
     d.rectangle([ox, oy, ox + GRID_SIZE * cell, oy + GRID_SIZE * cell], outline=BORDER, width=2)
 
     if layout.title:
-        d.text((margin - 20, 24), layout.title, font=_font(22), fill="#e6e6e6")
+        d.text((margin - 20, 24), layout.title, font=_font(22), fill="#f5ecd6")
 
     label_font = _font(max(9, cell // 3))
     # Walls first so buildings draw over any overlapping detections.
@@ -59,7 +78,7 @@ def render_layout(layout: Layout, cell: int = 36, margin: int = 80) -> Image.Ima
         x1 = x0 + t.size * cell
         y1 = y0 + t.size * cell
         fill = COLOURS.get(t.category, COLOURS["other"])
-        d.rectangle([x0 + 1, y0 + 1, x1 - 1, y1 - 1], fill=fill, outline="#e8eef0" if t.category != "wall" else None)
+        d.rectangle([x0 + 1, y0 + 1, x1 - 1, y1 - 1], fill=fill, outline="#f5ecd6" if t.category != "wall" else None)
         if t.category == "wall":
             continue
         name = t.name.upper() if t.key != "unknown" else b.type
@@ -68,11 +87,17 @@ def render_layout(layout: Layout, cell: int = 36, margin: int = 80) -> Image.Ima
         lines = textwrap.wrap(name, width=width_chars) + [level]
         line_h = label_font.size + 1
         ty = (y0 + y1) / 2 - len(lines) * line_h / 2
-        colour = TEXT_DARK if t.category == "townhall" else TEXT_LIGHT
+        colour = TEXT_DARK  # the warm fills are all light enough for dark brown text
         for line in lines:
             tw = d.textlength(line, font=label_font)
             d.text(((x0 + x1) / 2 - tw / 2, ty), line, font=label_font, fill=colour)
             ty += line_h
+    # Unsure pieces last, so their outline is on top of everything.
+    for b in layout.buildings:
+        if unsure(b):
+            s = get_type(b.type).size
+            x0, y0 = ox + b.x * cell, oy + b.y * cell
+            _dashed_rect(d, (x0 - 2, y0 - 2, x0 + s * cell + 2, y0 + s * cell + 2), UNSURE_LINE)
     return img
 
 

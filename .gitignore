@@ -59,3 +59,6 @@ android/**/local.properties
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# --- Editor SDK bundling (web/sdk: npm install && npm run build -> web/discord-sdk.js) ---
+web/sdk/node_modules/

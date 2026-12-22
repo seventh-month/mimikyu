@@ -146,7 +146,7 @@ def test_wont_leave_a_screen_it_doesnt_know():
     game = FakeGame()
     game.state = "paused"
     game.TAPS = dict(FakeGame.TAPS, paused=[])  # nothing recognisable on screen
-    with pytest.raises(replay.ReplayError, match="isn't on the village"):
+    with pytest.raises(replay.ReplayError, match="Couldn't get the game back to the village"):
         replay.open_battle_log(game, log=lambda m: None)
 
 
@@ -224,11 +224,39 @@ def test_replay_command_failures(tmp_path):
     assert member.sent[-1].startswith("Paste a replay `link`")
     assert not hasattr(game, "intents")
 
-    assert svc.reserve()  # a build is being set up
-    busy = _interaction(42)
-    assert not asyncio.run(replay_scan(bot, busy))
-    assert "busy" in busy.sent[-1]
-    svc.release()
+
+
+def test_a_replay_waits_for_a_busy_account_ahead_of_the_builds(tmp_path, monkeypatch):
+    """Every account busy: the replay joins the queue ahead of the builds waiting, is opened as
+    soon as the account frees up, and its Build it joins the back of the queue like any build."""
+    from basebot import bot as botmod
+    from basebot.bot import free_account, replay_scan
+
+    monkeypatch.setattr(botmod, "render_png_bytes", lambda layout: b"png")
+    game = FakeGame()
+    game.state = "paused"  # left on an old replay: it goes home first
+    bot, svc, scanned = _bot(tmp_path, game)
+    assert svc.reserve()  # a build is running
+    who = _interaction(42)
+
+    async def go():
+        builder = bot.queue.add(43, "Someone's base", 300, [svc])  # and one is waiting
+        task = asyncio.create_task(replay_scan(bot, who, link=LINK))
+        for _ in range(50):
+            await asyncio.sleep(0.01)
+            if len(bot.queue) == 2:
+                break
+        assert list(bot.queue)[0].kind == "replay"  # ahead of the build that was already waiting
+        assert "your replay is **#1** in the queue" in who.sent[-1]
+        free_account(bot, svc)  # the build finishes
+        assert await task
+        assert scanned and game.state == "village" and len(game.intents) == 1
+        assert await asyncio.wait_for(builder.future, 1) is svc  # then the waiting build gets the account
+        # Build it on the replay's scan while someone waits: the back of the queue, like any build
+        bot.queue.add(44, "Another", 100, [svc])
+        assert bot.queue.add(42, "From the replay", 300, [svc]) is list(bot.queue)[-1]
+
+    asyncio.run(go())
 
 
 def test_members_with_tokens_use_it_with_a_link(tmp_path):
@@ -282,12 +310,18 @@ def test_an_expired_link_says_so_and_goes_home(monkeypatch):
     assert game.state == "village"  # backed out of the game's popup
 
 
-def test_link_needs_the_village():
+def test_goes_back_to_the_village_first():
+    """Left on another screen (the Battle menu, a replay from before): home first, then the replay."""
+    for left_on in ("multiplayer", "paused"):
+        game = FakeGame()
+        game.state = left_on
+        frame = replay.capture_replay_link(game, LINK, log=lambda m: None)
+        assert len(game.intents) == 1 and game.state == "village", left_on
+        assert replay._find(frame, "replay_play_button.png") is not None
     game = FakeGame()
-    game.state = "multiplayer"
-    with pytest.raises(replay.ReplayError, match="isn't on the village"):
-        replay.open_replay_link(game, LINK, log=lambda m: None)
-    assert not hasattr(game, "intents")
+    game.state = "paused"  # and from the battle log route too
+    replay.capture_replay(game, 1, "attack", log=lambda m: None)
+    assert game.opened == ("attack", 1) and game.state == "village"
 
 
 def test_replay_command_with_a_link(tmp_path, monkeypatch):
@@ -313,3 +347,30 @@ def test_replay_command_turns_away_other_links_before_anything_else(tmp_path):
     assert not asyncio.run(replay_scan(bot, who, link="https://example.com/x"))
     assert "isn't a replay link" in who.sent[-1]
     assert not hasattr(game, "intents") and not svc.busy
+
+
+def test_scan_takes_a_screenshot_or_a_replay_link(monkeypatch):
+    from basebot import bot as botmod
+
+    calls = []
+
+    async def fake_replay(bot, interaction, **kw):
+        calls.append(kw)
+        return True
+
+    monkeypatch.setattr(botmod, "replay_scan", fake_replay)
+    link = "https://link.clashofclans.com/en?action=OpenReplay&id=abc"
+
+    i = _interaction(1)
+    asyncio.run(botmod.scan_command(SimpleNamespace(), i, None, link, "T"))
+    assert calls == [{"title": "T", "link": link}]
+
+    i = _interaction(1)  # nothing given: told both ways
+    asyncio.run(botmod.scan_command(SimpleNamespace(), i, None, "", ""))
+    said = str(i.sent)
+    assert "screenshot" in said and "replay link" in said
+
+    i = _interaction(1)  # both given: pick one
+    asyncio.run(botmod.scan_command(SimpleNamespace(), i, SimpleNamespace(filename="a.png"), link, ""))
+    assert "one or the other" in str(i.sent)
+    assert len(calls) == 1

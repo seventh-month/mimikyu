@@ -1,0 +1,86 @@
+"""Is a layout buildable? Checked on the blueprint before anything is built or paid for.
+
+A scan can misread a piece onto another one, or past the village's edge (a 4x4 Hero Hall that
+can't fit ended a Dec 1 build with "place by hand"). Those can never go down where the layout
+says, so they're worth fixing first: ``problems`` lists them. ``warnings`` are softer: more of a
+building than a maxed Town Hall 19 base has usually means a misread, but the build still works.
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+
+from .catalogue import CATALOGUE, GRID_SIZE, TH19_MAX, WALL_MAX, get_type
+from .layout import Building, Layout
+
+
+def _where(b: Building) -> str:
+    return f"{get_type(b.type).name} at ({b.x}, {b.y})"
+
+
+def problems(layout: Layout, most: int = 8) -> list[str]:
+    """Pieces that can't go down as the layout says: off the village, on top of another, or of
+    a type the bot doesn't know. At most ``most`` lines, the rest counted."""
+    out: list[str] = []
+    for b in layout.buildings:
+        if b.type not in CATALOGUE:
+            out.append(f"`{b.type}` at ({b.x}, {b.y}) isn't a building the bot knows")
+            continue
+        s = get_type(b.type).size
+        if b.x < 0 or b.y < 0 or b.x + s > GRID_SIZE or b.y + s > GRID_SIZE:
+            out.append(f"{_where(b)} sticks out of the village")
+    # Overlaps: a grid of who's on each tile, so ~450 pieces don't need 100k pair checks.
+    owner: dict[tuple[int, int], Building] = {}
+    clashes: list[tuple[Building, Building]] = []
+    seen: set[tuple[int, int]] = set()
+    for i, b in enumerate(layout.buildings):
+        s = get_type(b.type).size
+        for x in range(b.x, b.x + s):
+            for y in range(b.y, b.y + s):
+                other = owner.get((x, y))
+                if other is not None and (id(other), id(b)) not in seen:
+                    seen.add((id(other), id(b)))
+                    clashes.append((other, b))
+                owner[(x, y)] = b
+    out += [f"{_where(a)} overlaps {_where(b)}" for a, b in clashes]
+    if len(out) > most:
+        out = out[:most] + [f"…and {len(out) - most} more"]
+    return out
+
+
+GONE_AT_TH19 = ("cannon", "archer_tower", "scattershot")  # merged into newer defences: none on a TH19 base
+
+
+def limit(key: str) -> int | None:
+    """The most of ``key`` a maxed Town Hall 19 base can have (None: no limit known, e.g. traps)."""
+    if key == "wall":
+        return WALL_MAX
+    if key in GONE_AT_TH19:
+        return 0
+    return TH19_MAX.get(key)
+
+
+def over_limits(layout: Layout) -> list[str]:
+    """Pieces there are more of than a base can have: the editor never lets that happen, so a
+    build from it with any is refused."""
+    counts = Counter(b.type for b in layout.buildings)
+    out = []
+    for key, n in sorted(counts.items()):
+        cap = limit(key)
+        if cap is not None and n > cap:
+            out.append(f"{n} × {get_type(key).name}: a base can have {cap}" if cap else
+                       f"{get_type(key).name}: not on a Town Hall 19 base")
+    return out
+
+
+def warnings(layout: Layout) -> list[str]:
+    """Counts a maxed Town Hall 19 base never has (usually a misread), and a missing Town Hall."""
+    counts = Counter(b.type for b in layout.buildings)
+    out = []
+    for key, n in sorted(counts.items()):
+        cap = WALL_MAX if key == "wall" else TH19_MAX.get(key)
+        if cap is not None and n > cap:
+            out.append(f"{n} × {get_type(key).name} (a maxed base has {cap})")
+    if layout.buildings and not counts.get("town_hall"):
+        out.append("no Town Hall")
+    return out

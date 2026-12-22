@@ -1,6 +1,10 @@
 """The build queue: build requests waiting for a game account (emulator), and how long each
 will wait.
 
+Replay scans (/replay) wait here too when every account is busy, but ahead of the builds: a
+replay only takes a minute or two, so it's done between one build and the next. Builds started
+from such a scan join at the back like any other.
+
 When every account a request may use is busy, the bot puts it here instead of turning it
 away. Whenever an account frees up, the first request waiting for it gets it (see
 ``bot.pump_queue``) and its build starts by itself. Nothing here touches Discord or the
@@ -22,11 +26,17 @@ FILL_MINUTES = 7  # the fill (traps and leftovers into free space) after the lay
 SHARE_SECONDS = 60  # saving and sharing straight after the build
 # An account busy with something other than a build (setting up, saving or sharing).
 BUSY_SECONDS = 120
+REPLAY_SECONDS = 90  # opening a replay, pausing it and screenshotting the base
 
 
 def job_seconds(pieces: int, setup: bool = True) -> float:
     """About how long a build of ``pieces`` pieces takes, start to finish."""
     return pieces * SECONDS_PER_PIECE + FILL_MINUTES * 60 + SHARE_SECONDS + (SETUP_SECONDS if setup else 0)
+
+
+def entry_seconds(e: "Waiting") -> float:
+    """About how long a waiting request keeps its account once it gets it."""
+    return REPLAY_SECONDS if e.kind == "replay" else job_seconds(e.pieces, setup=True)
 
 
 @dataclass(eq=False)
@@ -37,6 +47,7 @@ class Waiting:
     pieces: int  # pieces left to place
     targets: list  # the accounts (BuildService) it may run on, in order of preference
     resume: bool = False  # carrying on with a stopped build, rather than a new one
+    kind: str = "build"  # build | replay (a /replay scan: goes ahead of the builds)
     joined: float = field(default_factory=time.time)
     future: asyncio.Future | None = None  # set to the reserved account, or None if it left
 
@@ -59,18 +70,24 @@ class BuildQueue:
     def __iter__(self):
         return iter(list(self.entries))
 
-    def find(self, user: int) -> Waiting | None:
-        """``user``'s place in the queue, if they have one."""
-        return next((e for e in self.entries if e.user == user), None)
+    def find(self, user: int, kind: str = "build") -> Waiting | None:
+        """``user``'s place in the queue for a ``kind`` request, if they have one."""
+        return next((e for e in self.entries if e.user == user and e.kind == kind), None)
 
-    def add(self, user: int, title: str, pieces: int, targets: list, resume: bool = False) -> Waiting:
-        """Join the end of the queue. Await ``entry.future`` for the account."""
-        entry = Waiting(user, title, pieces, list(targets), resume)
+    def add(self, user: int, title: str, pieces: int, targets: list, resume: bool = False,
+            kind: str = "build") -> Waiting:
+        """Join the queue: a build at the end, a replay after the other replays but ahead of every
+        build. Await ``entry.future`` for the account."""
+        entry = Waiting(user, title, pieces, list(targets), resume, kind)
         try:
             entry.future = asyncio.get_running_loop().create_future()
         except RuntimeError:  # no event loop (tests of the bookkeeping alone)
             entry.future = None
-        self.entries.append(entry)
+        if kind == "replay":
+            at = next((i for i, e in enumerate(self.entries) if e.kind != "replay"), len(self.entries))
+            self.entries.insert(at, entry)
+        else:
+            self.entries.append(entry)
         return entry
 
     def position(self, entry: Waiting) -> int:
@@ -89,9 +106,10 @@ class BuildQueue:
             entry.future.set_result(None)
         return True
 
-    def wanted(self, svc) -> bool:
-        """Someone is waiting who could use ``svc``: a new request mustn't jump in ahead."""
-        return any(svc in e.targets for e in self.entries)
+    def wanted(self, svc, kind: str | None = None) -> bool:
+        """Someone is waiting who could use ``svc`` (only ``kind`` requests, if given): a new
+        request mustn't jump in ahead."""
+        return any(svc in e.targets and (kind is None or e.kind == kind) for e in self.entries)
 
     def first_for(self, svc) -> Waiting | None:
         """The request that gets ``svc`` when it frees up: the first one that may use it."""
@@ -133,5 +151,5 @@ def plan(free_in: dict, entries: list[Waiting]) -> tuple[dict, dict]:
             continue
         t, _, s = min(options, key=lambda o: (o[0], o[1]))
         starts[e] = (s, t)
-        free[s] = t + job_seconds(e.pieces, setup=True)
+        free[s] = t + entry_seconds(e)
     return starts, free

@@ -226,3 +226,47 @@ def test_status_works_in_any_channel_for_anyone(tmp_path):
                                type=discord.InteractionType.application_command)
     assert bot.channel_allowed(used("status"))
     assert not bot.channel_allowed(used("scan"))
+
+
+def test_replays_wait_ahead_of_builds_but_behind_each_other():
+    from basebot.build_queue import REPLAY_SECONDS, BuildQueue, plan
+
+    q = BuildQueue()
+    a = q.add(1, "build a", 100, ["acc"])
+    b = q.add(2, "build b", 100, ["acc"])
+    r1 = q.add(3, "Replay scan", 0, ["acc"], kind="replay")
+    r2 = q.add(4, "Replay scan", 0, ["acc"], kind="replay")
+    assert list(q) == [r1, r2, a, b]
+    assert q.find(3) is None and q.find(3, "replay") is r1  # one build and one replay each
+    assert q.wanted("acc", "replay") and not q.wanted("other", "replay")
+    starts, _ = plan({"acc": 0.0}, list(q))
+    assert starts[r2] == ("acc", REPLAY_SECONDS) and starts[a] == ("acc", 2 * REPLAY_SECONDS)
+
+
+def test_replies_go_to_the_channel_once_the_interaction_has_expired():
+    import discord
+    from basebot.bot import ChannelReplies
+
+    said, posted = [], []
+
+    class Gone(discord.HTTPException):
+        def __init__(self):
+            self.status, self.code, self.text = 401, 50027, "Invalid Webhook Token"
+
+    class Followup:
+        async def send(self, content=None, **kw):
+            if said:
+                raise Gone()
+            said.append(content)
+
+    class Channel:
+        async def send(self, content=None, **kw):
+            posted.append(content)
+
+    inter = SimpleNamespace(followup=Followup(), channel=Channel(), user=SimpleNamespace(mention="<@1>", id=1))
+    r = ChannelReplies(inter)
+    asyncio.run(r.followup.send("first", ephemeral=True))
+    asyncio.run(r.followup.send("second"))
+    asyncio.run(r.followup.send("third"))
+    assert said == ["first"] and posted == ["<@1> second", "<@1> third"]
+    assert r.user.id == 1  # everything else is the interaction's

@@ -13,15 +13,19 @@ import discord
 
 from .build_queue import FILL_MINUTES
 from .catalogue import get_type
+from .checks import problems, warnings
 from .layout import Layout
+from .render import unsure
 
 # One colour per kind of message, so a channel reads at a glance.
-SCAN = discord.Colour.from_rgb(88, 166, 255)  # blue: a blueprint
-WORKING = discord.Colour.from_rgb(245, 179, 66)  # amber: building now
-GOOD = discord.Colour.from_rgb(67, 181, 129)  # green: built, little or nothing left to do
-CHECK = discord.Colour.from_rgb(240, 140, 50)  # orange: built, a fair bit to fix by hand
-BAD = discord.Colour.from_rgb(237, 66, 69)  # red: failed
-QUIET = discord.Colour.from_rgb(128, 132, 142)  # grey: cancelled
+# Mimikyu's palette: costume yellow, cheek pink, warm greens and reds, brown-grey.
+BRAND = discord.Colour.from_rgb(242, 211, 91)  # Mimikyu yellow: help, shop and other bot cards
+SCAN = BRAND  # a blueprint
+WORKING = discord.Colour.from_rgb(232, 135, 125)  # cheek pink: building now
+GOOD = discord.Colour.from_rgb(156, 201, 122)  # green: built, little or nothing left to do
+CHECK = discord.Colour.from_rgb(240, 160, 75)  # orange: built, a fair bit to fix by hand
+BAD = discord.Colour.from_rgb(229, 86, 75)  # red: failed
+QUIET = discord.Colour.from_rgb(140, 127, 112)  # brown-grey: cancelled
 
 # A build left with at most this many pieces to place by hand counts as a clean result.
 CLEAN = 5
@@ -71,8 +75,11 @@ def _names(counts: Counter, limit: int = 12) -> str:
 # ---- /scan ----------------------------------------------------------------
 
 def scan_embed(layout: Layout, title: str, notes: list[str] | None = None, can_build: bool = False,
-               image: str = "blueprint.png", saved=None) -> discord.Embed:
-    """``saved``: a layout built and saved before that matches this scan (``library.Saved``)."""
+               image: str = "blueprint.png", saved=None, editor: bool = False) -> discord.Embed:
+    """``saved``: a layout built and saved before that matches this scan (``library.Saved``).
+    Also flags what to check before building: pieces that can't go down as read (checks.py),
+    odd counts, and pieces the scan wasn't sure of (dashed on the blueprint). ``editor``: the
+    browser editor is set up (the Edit button)."""
     counts = Counter(get_type(b.type).category for b in layout.buildings)
     has_th = counts.get("townhall", 0) > 0
     e = discord.Embed(
@@ -85,14 +92,31 @@ def scan_embed(layout: Layout, title: str, notes: list[str] | None = None, can_b
         n = sum(counts.get(c, 0) for c in cats)
         if n or cats == {"townhall"}:
             e.add_field(name=name, value=f"**{n}**" if n else "none", inline=True)
+    if saved is not None:  # the answer they came for: first, before the counts
+        e.description = (f"\N{LINK SYMBOL} **Already built!** [Open it in Clash of Clans]({saved.link}) "
+                         f"({round(saved.score * 100)}% match, built <t:{int(saved.saved_at)}:R>)\n`{saved.link}`\n\n"
+                         + e.description)
+    fix = problems(layout)
+    if fix:
+        e.colour = CHECK
+        e.add_field(name=f"\N{WARNING SIGN} Fix before building ({len(fix)})", inline=False, value=_clip(
+            "\n".join(f"\N{BULLET} {p}" for p in fix)
+            + ("\nPress **Edit** to fix it, or **Rescan**." if editor else "\nFix the **layout.json**, or **Rescan**.")))
+    odd = warnings(layout)
+    if odd:
+        e.add_field(name="\N{LEFT-POINTING MAGNIFYING GLASS} Worth a look", inline=False,
+                    value=_clip(" · ".join(odd)))
+    doubtful = [b for b in layout.buildings if unsure(b)]
+    if doubtful:
+        e.add_field(name=f"\N{BLACK QUESTION MARK ORNAMENT} Unsure ({len(doubtful)})", inline=False, value=_clip(
+            "Outlined in yellow dashes on the blueprint: "
+            + _names(Counter(get_type(b.type).name for b in doubtful), limit=6)))
     if notes:
         e.add_field(name="\N{FRAME WITH PICTURE} Screenshots", value=_clip("\n".join(notes)), inline=False)
-    if saved is not None:
-        e.add_field(name="\N{LINK SYMBOL} Already built", inline=False, value=(
-            f"This base was built <t:{int(saved.saved_at)}:R> ({round(saved.score * 100)}% match): "
-            f"[open it in Clash of Clans]({saved.link})\n`{saved.link}`"))
     e.set_image(url=f"attachment://{image}")
-    tip = "Something misread? Rescan with a clearer screenshot, or add close-ups (up to 4)."
+    tip = ("Traps and Hidden Teslas can't be seen in a screenshot: a build puts them in free space. "
+           + ("Something misread? Edit it, or Rescan." if editor else
+              "Something misread? Rescan with a clearer screenshot, or add close-ups (up to 4)."))
     if saved is not None:
         e.set_footer(text="No need to build it: use the saved link. " + tip)
     else:
@@ -324,7 +348,7 @@ def status_embed(accounts: list[tuple], queue: list[tuple], more: int = 0, show_
             where = f" on {account}" if account else ""
             when = f"starts {'now' if starts_in is not None and starts_in < 30 else 'in ' + _about(starts_in)}{where}" \
                 if starts_in is not None else "waiting for the bot to be able to build again"
-            rows.append(f"`#{i}` **{title or 'untitled'}** · {pieces} pieces · {when}"
+            rows.append(f"`#{i}` **{title or 'untitled'}** · " + (f"{pieces} pieces · " if pieces else "") + when
                         + (" \N{LEFTWARDS ARROW} **you**" if yours else ""))
         if more:
             rows.append(f"…and {more} more")
