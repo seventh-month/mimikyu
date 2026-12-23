@@ -26,6 +26,7 @@ from .catalogue import CATALOGUE, get_type
 from .device import Device, DeviceError, probe as probe_device
 from .grid import GridNotFound, VillageGrid, _fit_diamond, checker_grid
 from .layout import Layout
+from .navigate import clean_shot
 from .tray import IconLibrary, TrayNotFound, find_tray, tray_dimmed
 
 PROGRESS = re.compile(r"^\[(\d+)/(\d+)\]")
@@ -439,7 +440,7 @@ class BuildService:
         finally:
             (out / "build.log").write_text("\n".join(lines) + "\n", encoding="utf-8")
             progress.finished = True
-        final = device.screenshot()
+        final = clean_shot(device, on_line or (lambda _: None))
         cv2.imwrite(str(out / "final.png"), final)
         minutes = (time.time() - started) / 60
         layout = Layout(buildings=[], title="finish")
@@ -611,7 +612,7 @@ class BuildService:
             log_file.close()
             progress.finished = True
         (out / "report.json").write_text(report.to_json())
-        final = device.screenshot()
+        final = clean_shot(device, on_line or (lambda _: None))  # the build log is closed by now
         overlay = draw_plan(final, builder.grid, layout)
         cv2.imwrite(str(out / "final.png"), final)
         cv2.imwrite(str(out / "final_overlay.png"), overlay)

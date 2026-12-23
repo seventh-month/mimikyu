@@ -98,6 +98,47 @@ def _close_menu(device) -> None:
     time.sleep(1)
 
 
+def photo_mode_shot(device, log=print):
+    """A screenshot of Village Edit Mode taken in the game's Photo Mode (spanner menu -> Photo
+    Mode): the same camera with no menus, tray, labels or tips over the base. Back leaves Photo
+    Mode with the spanner menu open, and that's closed again, so the game ends where it was. If
+    Photo Mode can't be opened, a plain screenshot (menu closed) is the fallback."""
+    _open_menu(device)
+    button = _wait_for(device, "photo_mode_button.png", timeout=3)
+    if button is None:
+        log("couldn't find Photo Mode in the spanner menu; plain screenshot instead")
+        _close_menu(device)
+        return device.screenshot()
+    device.tap(*button)
+    end = time.time() + 5
+    while time.time() < end:  # the menu and title fade out
+        time.sleep(0.4)
+        frame = device.screenshot()
+        if _find(frame, "edit_mode_title.png") is None and _find(frame, "photo_mode_button.png") is None:
+            break
+    time.sleep(0.6)  # let the fade finish
+    shot = device.screenshot()
+    device.key("BACK")
+    end = time.time() + 5
+    while time.time() < end:
+        time.sleep(0.4)
+        if screen_state(device.screenshot()) == "edit":
+            break
+    _close_menu(device)
+    return shot
+
+
+def clean_shot(device, log=print):
+    """``photo_mode_shot``, or a plain screenshot if the game won't go into Photo Mode (not in
+    Village Edit Mode, a popup in the way). Every screenshot of a base that people see is taken
+    through this."""
+    try:
+        return photo_mode_shot(device, log)
+    except ShareError as e:
+        log(f"Photo Mode didn't work ({e}); plain screenshot instead")
+        return device.screenshot()
+
+
 def _leave_edit_mode(device) -> None:
     """Cancel out of Village Edit Mode, discarding unsaved changes (the slot isn't known)."""
     _open_menu(device)

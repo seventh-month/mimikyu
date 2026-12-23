@@ -1255,6 +1255,48 @@ def test_wall_runs_drag_an_arrow_hidden_behind_walls_when_the_others_show(tmp_pa
     assert editor.drops == 1 and editor.arrow_drags == 4, log
 
 
+class DeadArrowEditor(ArrowEditor):
+    """ArrowEditor where walls on ``dead`` tiles never show their big arrows, whatever the stock."""
+
+    def __init__(self, *args, dead=lambda x, y: False, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.dead = dead
+
+    def arrows(self, big=True):
+        sel = self.selected
+        if big and sel is not None and sel[0] == "wall" and self.dead(sel[1], sel[2]):
+            return {}
+        return super().arrows(big)
+
+
+def test_wall_runs_dont_blame_the_tray_for_edge_walls(tmp_path, edit_mode, grid, blank_editor):
+    # The build of 2026-12-23: walls on the village's edge missed their arrows while the tray held
+    # plenty, and each miss struck a wall card until no card was left for any run. A miss on the
+    # edge strikes nothing: lines elsewhere still go down by arrow drags.
+    edge = [(43, y) for y in range(10, 22)]
+    inner = [(x, 30) for x in range(10, 22)]
+    layout = Layout(buildings=[Building("wall", x, y) for x, y in edge + inner])
+    editor, report, log = run_wall_runs(tmp_path, edit_mode, grid, blank_editor, layout,
+                                        editor_cls=DeadArrowEditor, dead=lambda x, y: x == 43)
+    assert sorted(tuple(b) for b in editor.placed) == sorted(("wall", b.x, b.y) for b in layout.buildings), log
+    assert "nearly out in the tray" not in log and "village's edge" in log, log
+    assert editor.arrow_drags >= 1 and "no wall card has enough" not in log, log
+    assert sum(1 for s in report.steps if s.note == "(arrow drag)") >= len(inner) - 1, log
+
+
+def test_wall_runs_strike_a_card_once_per_line(tmp_path, edit_mode, grid, blank_editor):
+    # A line whose walls never show their arrows (not the stock) restarts once with a fresh drop,
+    # then goes one by one: its card is struck once, not once per restart.
+    stuck = [(x, 15) for x in range(10, 22)]
+    layout = Layout(buildings=[Building("wall", x, y) for x, y in stuck])
+    editor, report, log = run_wall_runs(tmp_path, edit_mode, grid, blank_editor, layout,
+                                        editor_cls=DeadArrowEditor, dead=lambda x, y: y == 15)
+    assert sorted(tuple(b) for b in editor.placed) == sorted(("wall", b.x, b.y) for b in layout.buildings), log
+    assert log.count("nearly out in the tray") == 1, log
+    assert "stopped once already" in log and "no wall card has enough" not in log, log
+    assert editor.arrow_drags == 0, log
+
+
 def test_place_leftmost_puts_down_every_piece_of_an_unrecognised_card(tmp_path, edit_mode, grid, blank_editor):
     # Saving a layout with something left in the tray is refused; what's left after the fill
     # is usually a card no labelled picture matches. Its size is unknown, so it goes where a
@@ -1288,3 +1330,33 @@ def test_place_leftmost_gives_up_when_every_drop_is_refused(tmp_path, edit_mode,
     builder = AutoBuilder(editor, lib, grid, wall_runs=False, log=lambda m: None)
     assert builder.place_leftmost() == []  # nothing went down, so the caller stops trying
     assert editor.drops == 8  # two spots for each size it could be, 4x4 down to 1x1
+
+
+def test_wall_runs_drop_their_first_wall_again_when_it_lands_off(tmp_path, edit_mode, grid, blank_editor):
+    # The build of 2026-12-23: six runs whose first wall landed a tile off were given up whole,
+    # and 61 walls went down one by one. Now the wall is taken back and dropped again, and the
+    # line still goes down with one arrow drag.
+    class OffFirst(ArrowEditor):
+        off = 1  # tray drops still to land a tile off
+
+        def drag_path(self, points, step=0.15):
+            x0, y0 = points[0]
+            from_tray = any(c.x0 <= x0 <= c.x1 and c.y0 <= y0 <= c.y1 for c in self.tray.cards)
+            if from_tray and self.off > 0 and abs(points[-1][1] - y0) >= 20:
+                self.off -= 1
+                land = self._land
+                self._land = lambda px, size, offset=(0.0, 0.0): (lambda t: (t[0], t[1] + 1))(land(px, size, offset))
+                try:
+                    return super().drag_path(points, step)
+                finally:
+                    del self._land
+            return super().drag_path(points, step)
+
+    line = [(x, 10) for x in range(8, 20)]
+    layout = Layout(buildings=[Building("wall", x, y) for x, y in line])
+    editor, report, log = run_wall_runs(tmp_path, edit_mode, grid, blank_editor, layout, editor_cls=OffFirst)
+    assert sorted(tuple(b) for b in editor.placed) == sorted(("wall", b.x, b.y) for b in layout.buildings), log
+    assert editor.removed == [("wall", 8, 11)], log  # the stray first drop, taken back
+    assert "was off target; trying again" in log and "landed (8, 11)" in log, log
+    assert editor.arrow_drags == 1 and editor.drops == 2, log  # dropped again, then one drag for the line
+    assert "walls: 12 down after 1 arrow drags; 0 left" in log, log

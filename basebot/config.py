@@ -56,6 +56,17 @@ class Config:
     status_dm_ids: frozenset[int] = field(default_factory=lambda: STATUS_DM_DEFAULT)
     # Servers where every member may use /bases (bot admins: any server).
     bases_guild_ids: frozenset[int] = field(default_factory=lambda: BASES_GUILD_DEFAULT)
+    # Screenshot scans are free (a token is spent on Build it), and members without tokens get
+    # this many free scans a day to try the bot. 0: scans cost a token, as before.
+    free_scans_per_day: int = 3
+    # A public channel in the shop's server where anyone may /scan (their free scans).
+    try_channel_id: int | None = None
+    # Where people can get the bot (e.g. the shop server's invite): on the share card.
+    share_url: str = ""
+    # The picture on the shop message: a link, or a file (default: samples/demo_render.png).
+    shop_image: str = "samples/demo_render.png"
+    # Tokens a member gets when someone they referred (/refer) makes their first purchase. 0: off.
+    referral_tokens: int = 1
 
 
 STATUS_DM_DEFAULT = frozenset({1369326130623942706})
@@ -70,6 +81,16 @@ def _ids(text: str) -> frozenset[int]:
 def _one_id(text: str) -> int | None:
     ids = _ids(text)
     return next(iter(ids)) if ids else None
+
+
+def _number(text: str, default: int) -> int:
+    """A whole number of 0 or more from .env; ``default`` when empty."""
+    text = text.strip()
+    if not text:
+        return default
+    if not text.isdigit():
+        raise SystemExit(f"expected a whole number of 0 or more in .env, not {text!r}")
+    return int(text)
 
 
 def _accounts(text: str) -> tuple[tuple[str, str], ...]:
@@ -119,4 +140,9 @@ def load_config() -> Config:
         discord_client_secret=os.getenv("DISCORD_CLIENT_SECRET", "").strip(),
         status_dm_ids=_ids(os.getenv("STATUS_DM_IDS", "")) or STATUS_DM_DEFAULT,
         bases_guild_ids=_ids(os.getenv("BASES_GUILD_IDS", "")) or BASES_GUILD_DEFAULT,
+        free_scans_per_day=_number(os.getenv("FREE_SCANS_PER_DAY", ""), 3),
+        try_channel_id=_one_id(os.getenv("TRY_CHANNEL_ID", "")),
+        share_url=os.getenv("SHARE_URL", "").strip(),
+        shop_image=os.getenv("SHOP_IMAGE", "").strip() or "samples/demo_render.png",
+        referral_tokens=_number(os.getenv("REFERRAL_TOKENS", ""), 1),
     )

@@ -16,6 +16,7 @@ from .catalogue import get_type
 from .checks import problems, warnings
 from .layout import Layout
 from .render import unsure
+from . import voice
 
 # One colour per kind of message, so a channel reads at a glance.
 # Mimikyu's palette: costume yellow, cheek pink, warm greens and reds, brown-grey.
@@ -75,7 +76,7 @@ def _names(counts: Counter, limit: int = 12) -> str:
 # ---- /scan ----------------------------------------------------------------
 
 def scan_embed(layout: Layout, title: str, notes: list[str] | None = None, can_build: bool = False,
-               image: str = "blueprint.png", saved=None, editor: bool = False) -> discord.Embed:
+               image: str = "blueprint.png", saved=None, editor: bool = False, pick=None) -> discord.Embed:
     """``saved``: a layout built and saved before that matches this scan (``library.Saved``).
     Also flags what to check before building: pieces that can't go down as read (checks.py),
     odd counts, and pieces the scan wasn't sure of (dashed on the blueprint). ``editor``: the
@@ -85,7 +86,7 @@ def scan_embed(layout: Layout, title: str, notes: list[str] | None = None, can_b
     e = discord.Embed(
         title=f"\N{TRIANGULAR RULER} {title or 'Blueprint'}",
         colour=SCAN,
-        description=f"Read **{len(layout.buildings)}** buildings and walls."
+        description=f"*{voice.scanned(pick)}* Read **{len(layout.buildings)}** buildings and walls."
         + ("" if has_th else "\n\N{WARNING SIGN} **No Town Hall found**: check the blueprint."),
     )
     for name, cats in GROUPS:
@@ -188,7 +189,7 @@ SPOTS_SHOWN = 6
 
 def result_embed(title: str, outcome, account: str = "", image: str = "result_with_targets.png",
                  link: str | None = None, leftovers: list[str] | None = None, share_error: str | None = None,
-                 auto: bool = False) -> discord.Embed:
+                 auto: bool = False, pick=None) -> discord.Embed:
     """The card under a finished build: how it went, what's left to do by hand, and the
     screenshot with the planned outlines. With ``auto`` the bot saved and shared it straight
     after the build: ``link`` is the share link, or ``share_error`` says why there isn't one;
@@ -208,7 +209,8 @@ def result_embed(title: str, outcome, account: str = "", image: str = "result_wi
     else:
         e.description = f"Finished the layout in **{minutes(outcome.minutes * 60)}**."
     if link:
-        e.description += f"\n\n\N{LINK SYMBOL} **[Open it in Clash of Clans]({link})**\n`{link}`"
+        e.description += (f"\n\n*{voice.built(pick)}*\n\N{LINK SYMBOL} **[Open it in Clash of Clans]({link})**\n`{link}`"
+                          "\n**Share card** below makes a picture of it to post anywhere.")
     if share_error:
         e.add_field(name="\N{WARNING SIGN} Not saved yet", inline=False, value=_clip(
             f"{share_error}\nSort that out in the game, then press **Save & share** below."))

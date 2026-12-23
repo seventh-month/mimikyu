@@ -19,7 +19,7 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 
 import numpy as np
 
-from .navigate import NavigationError, _close_menu, _current_state, _leave_edit_mode, screen_state
+from .navigate import NavigationError, _close_menu, _current_state, _leave_edit_mode, clean_shot, screen_state
 from .share import SLOT_CENTRES, _find, _wait_for
 
 GAME_PACKAGE = "com.supercell.clashofclans"
@@ -137,7 +137,7 @@ def capture_layout_link(device, link: str, log=print) -> np.ndarray:
         except Exception:  # noqa: BLE001 - no touchscreen: keep the game's own zoom
             pass
         time.sleep(1.5)
-        shot = device.screenshot()
+        shot = clean_shot(device, log)  # Photo Mode: no menus or tray over the base
         log(f"took a screenshot of the linked base ({notices} notice{'s' if notices != 1 else ''})")
         return shot
     finally:

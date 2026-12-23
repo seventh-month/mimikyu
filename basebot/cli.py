@@ -302,7 +302,9 @@ def cmd_build(args) -> None:
         print(f"resuming after {len(done)} buildings from {args.resume}")
     report = builder.build(layout)
     (out / "autobuild_report.json").write_text(report.to_json())
-    final = screen.screenshot()
+    from .navigate import clean_shot
+
+    final = clean_shot(screen)
     _cv2.imwrite(str(out / "autobuild_final.png"), final)
     print(f"done in {(time.time() - started) / 60:.1f} min: " + ", ".join(f"{k} {v}" for k, v in report.counts().items()))
     print(f"wrote {out / 'autobuild_report.json'} and {out / 'autobuild_final.png'}")

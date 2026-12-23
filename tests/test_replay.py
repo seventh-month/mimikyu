@@ -218,6 +218,30 @@ def test_opens_a_replay_link_in_the_game():
     assert game.state == "village"
 
 
+def test_plays_5s_for_decorations_to_clear_then_pauses(monkeypatch):
+    """Decorations confuse the scan and clear only while the replay plays: it plays 5s, then is
+    paused for the screenshot."""
+    events = []
+    monkeypatch.setattr(time, "sleep", lambda s: events.append(("sleep", s, game.state)))
+    game = FakeGame()
+    shot, tap = game.screenshot, game.tap
+
+    def screenshot():
+        events.append(("shot", game.state))
+        return shot()
+
+    def tapped(x, y):
+        events.append(("tap", game.state))
+        tap(x, y)
+
+    game.screenshot, game.tap = screenshot, tapped
+    frame = replay.capture_replay_link(game, LINK, log=lambda m: None)
+    assert replay.DECORATION_WAIT == 5
+    wait = events.index(("sleep", 5.0, "replay"))  # playing, not paused
+    assert events[wait + 1] == ("tap", "replay")  # then the pause
+    assert replay._find(frame, "replay_play_button.png") is not None  # taken paused
+
+
 def test_an_expired_link_says_so_and_goes_home(monkeypatch):
     clock = iter(range(0, 10_000, 5))
     monkeypatch.setattr(time, "time", lambda: next(clock))

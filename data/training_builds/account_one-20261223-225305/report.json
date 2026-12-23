@@ -1,0 +1,4515 @@
+{
+  "counts": {
+    "placed": 437,
+    "misplaced": 6,
+    "failed": 2,
+    "not_found": 3
+  },
+  "steps": [
+    {
+      "type": "wall",
+      "x": 28,
+      "y": 16,
+      "status": "placed",
+      "landed": [
+        28,
+        16
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 29,
+      "y": 16,
+      "status": "placed",
+      "landed": [
+        29,
+        16
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 30,
+      "y": 16,
+      "status": "placed",
+      "landed": [
+        30,
+        16
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 31,
+      "y": 16,
+      "status": "placed",
+      "landed": [
+        31,
+        16
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 32,
+      "y": 16,
+      "status": "placed",
+      "landed": [
+        32,
+        16
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 33,
+      "y": 16,
+      "status": "placed",
+      "landed": [
+        33,
+        16
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 34,
+      "y": 16,
+      "status": "placed",
+      "landed": [
+        34,
+        16
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 35,
+      "y": 16,
+      "status": "placed",
+      "landed": [
+        35,
+        16
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 36,
+      "y": 16,
+      "status": "placed",
+      "landed": [
+        36,
+        16
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 37,
+      "y": 16,
+      "status": "placed",
+      "landed": [
+        37,
+        16
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 38,
+      "y": 16,
+      "status": "placed",
+      "landed": [
+        38,
+        16
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 39,
+      "y": 16,
+      "status": "placed",
+      "landed": [
+        39,
+        16
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 40,
+      "y": 16,
+      "status": "placed",
+      "landed": [
+        40,
+        16
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 40,
+      "y": 15,
+      "status": "placed",
+      "landed": [
+        40,
+        15
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 41,
+      "y": 15,
+      "status": "placed",
+      "landed": [
+        41,
+        15
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 42,
+      "y": 15,
+      "status": "placed",
+      "landed": [
+        42,
+        15
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 43,
+      "y": 15,
+      "status": "placed",
+      "landed": [
+        43,
+        15
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 43,
+      "y": 14,
+      "status": "placed",
+      "landed": [
+        43,
+        14
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 43,
+      "y": 13,
+      "status": "placed",
+      "landed": [
+        43,
+        13
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 43,
+      "y": 12,
+      "status": "placed",
+      "landed": [
+        43,
+        12
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 39,
+      "y": 0,
+      "status": "placed",
+      "landed": [
+        39,
+        0
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 38,
+      "y": 0,
+      "status": "placed",
+      "landed": [
+        38,
+        0
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 37,
+      "y": 0,
+      "status": "placed",
+      "landed": [
+        37,
+        0
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 36,
+      "y": 0,
+      "status": "placed",
+      "landed": [
+        36,
+        0
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 35,
+      "y": 0,
+      "status": "placed",
+      "landed": [
+        35,
+        0
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 34,
+      "y": 0,
+      "status": "placed",
+      "landed": [
+        34,
+        0
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 33,
+      "y": 0,
+      "status": "placed",
+      "landed": [
+        33,
+        0
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 32,
+      "y": 0,
+      "status": "placed",
+      "landed": [
+        32,
+        0
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 31,
+      "y": 0,
+      "status": "placed",
+      "landed": [
+        31,
+        0
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 30,
+      "y": 0,
+      "status": "placed",
+      "landed": [
+        30,
+        0
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 29,
+      "y": 0,
+      "status": "placed",
+      "landed": [
+        29,
+        0
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 39,
+      "y": 15,
+      "status": "placed",
+      "landed": [
+        39,
+        15
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 39,
+      "y": 14,
+      "status": "placed",
+      "landed": [
+        39,
+        14
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 39,
+      "y": 13,
+      "status": "placed",
+      "landed": [
+        39,
+        13
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 39,
+      "y": 12,
+      "status": "placed",
+      "landed": [
+        39,
+        12
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 39,
+      "y": 11,
+      "status": "placed",
+      "landed": [
+        39,
+        11
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 39,
+      "y": 10,
+      "status": "placed",
+      "landed": [
+        39,
+        10
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 39,
+      "y": 9,
+      "status": "placed",
+      "landed": [
+        39,
+        9
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 39,
+      "y": 8,
+      "status": "placed",
+      "landed": [
+        39,
+        8
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 39,
+      "y": 7,
+      "status": "placed",
+      "landed": [
+        39,
+        7
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 39,
+      "y": 6,
+      "status": "placed",
+      "landed": [
+        39,
+        6
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 39,
+      "y": 5,
+      "status": "placed",
+      "landed": [
+        39,
+        5
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 39,
+      "y": 4,
+      "status": "placed",
+      "landed": [
+        39,
+        4
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 38,
+      "y": 4,
+      "status": "placed",
+      "landed": [
+        38,
+        4
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 37,
+      "y": 4,
+      "status": "placed",
+      "landed": [
+        37,
+        4
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 36,
+      "y": 4,
+      "status": "placed",
+      "landed": [
+        36,
+        4
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 5,
+      "y": 29,
+      "status": "placed",
+      "landed": [
+        5,
+        29
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 6,
+      "y": 29,
+      "status": "placed",
+      "landed": [
+        6,
+        29
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 7,
+      "y": 29,
+      "status": "placed",
+      "landed": [
+        7,
+        29
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 8,
+      "y": 29,
+      "status": "placed",
+      "landed": [
+        8,
+        29
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 9,
+      "y": 29,
+      "status": "placed",
+      "landed": [
+        9,
+        29
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 10,
+      "y": 29,
+      "status": "placed",
+      "landed": [
+        10,
+        29
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 11,
+      "y": 29,
+      "status": "placed",
+      "landed": [
+        11,
+        29
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 12,
+      "y": 29,
+      "status": "placed",
+      "landed": [
+        12,
+        29
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 13,
+      "y": 29,
+      "status": "placed",
+      "landed": [
+        13,
+        29
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 14,
+      "y": 29,
+      "status": "placed",
+      "landed": [
+        14,
+        29
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 14,
+      "y": 30,
+      "status": "placed",
+      "landed": [
+        14,
+        30
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 14,
+      "y": 31,
+      "status": "placed",
+      "landed": [
+        14,
+        31
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 14,
+      "y": 32,
+      "status": "placed",
+      "landed": [
+        14,
+        32
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 14,
+      "y": 33,
+      "status": "placed",
+      "landed": [
+        14,
+        33
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 14,
+      "y": 34,
+      "status": "placed",
+      "landed": [
+        14,
+        34
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 14,
+      "y": 35,
+      "status": "placed",
+      "landed": [
+        14,
+        35
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 14,
+      "y": 36,
+      "status": "placed",
+      "landed": [
+        14,
+        36
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 14,
+      "y": 37,
+      "status": "placed",
+      "landed": [
+        14,
+        37
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 27,
+      "y": 4,
+      "status": "placed",
+      "landed": [
+        27,
+        4
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 27,
+      "y": 5,
+      "status": "placed",
+      "landed": [
+        27,
+        5
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 27,
+      "y": 6,
+      "status": "placed",
+      "landed": [
+        27,
+        6
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 27,
+      "y": 7,
+      "status": "placed",
+      "landed": [
+        27,
+        7
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 27,
+      "y": 8,
+      "status": "placed",
+      "landed": [
+        27,
+        8
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 27,
+      "y": 9,
+      "status": "placed",
+      "landed": [
+        27,
+        9
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 27,
+      "y": 10,
+      "status": "placed",
+      "landed": [
+        27,
+        10
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 27,
+      "y": 11,
+      "status": "placed",
+      "landed": [
+        27,
+        11
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 27,
+      "y": 12,
+      "status": "placed",
+      "landed": [
+        27,
+        12
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 27,
+      "y": 13,
+      "status": "placed",
+      "landed": [
+        27,
+        13
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 28,
+      "y": 13,
+      "status": "placed",
+      "landed": [
+        28,
+        13
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 28,
+      "y": 14,
+      "status": "placed",
+      "landed": [
+        28,
+        14
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 28,
+      "y": 15,
+      "status": "placed",
+      "landed": [
+        28,
+        15
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 29,
+      "y": 15,
+      "status": "placed",
+      "landed": [
+        29,
+        15
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 30,
+      "y": 15,
+      "status": "placed",
+      "landed": [
+        30,
+        15
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 19,
+      "y": 38,
+      "status": "placed",
+      "landed": [
+        19,
+        38
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 18,
+      "y": 38,
+      "status": "placed",
+      "landed": [
+        18,
+        38
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 17,
+      "y": 38,
+      "status": "placed",
+      "landed": [
+        17,
+        38
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 16,
+      "y": 38,
+      "status": "placed",
+      "landed": [
+        16,
+        38
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 15,
+      "y": 38,
+      "status": "placed",
+      "landed": [
+        15,
+        38
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 14,
+      "y": 38,
+      "status": "placed",
+      "landed": [
+        14,
+        38
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 13,
+      "y": 38,
+      "status": "placed",
+      "landed": [
+        13,
+        38
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 12,
+      "y": 38,
+      "status": "placed",
+      "landed": [
+        12,
+        38
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 11,
+      "y": 38,
+      "status": "placed",
+      "landed": [
+        11,
+        38
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 11,
+      "y": 37,
+      "status": "placed",
+      "landed": [
+        11,
+        37
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 11,
+      "y": 36,
+      "status": "placed",
+      "landed": [
+        11,
+        36
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 11,
+      "y": 35,
+      "status": "placed",
+      "landed": [
+        11,
+        35
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 10,
+      "y": 35,
+      "status": "placed",
+      "landed": [
+        10,
+        35
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 10,
+      "y": 34,
+      "status": "placed",
+      "landed": [
+        10,
+        34
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 10,
+      "y": 33,
+      "status": "placed",
+      "landed": [
+        10,
+        33
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 9,
+      "y": 33,
+      "status": "placed",
+      "landed": [
+        9,
+        33
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 8,
+      "y": 33,
+      "status": "placed",
+      "landed": [
+        8,
+        33
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 8,
+      "y": 32,
+      "status": "placed",
+      "landed": [
+        8,
+        32
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 7,
+      "y": 32,
+      "status": "placed",
+      "landed": [
+        7,
+        32
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 6,
+      "y": 32,
+      "status": "placed",
+      "landed": [
+        6,
+        32
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 5,
+      "y": 32,
+      "status": "placed",
+      "landed": [
+        5,
+        32
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 5,
+      "y": 31,
+      "status": "placed",
+      "landed": [
+        5,
+        31
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 5,
+      "y": 30,
+      "status": "placed",
+      "landed": [
+        5,
+        30
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 16,
+      "y": 4,
+      "status": "placed",
+      "landed": [
+        16,
+        4
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 17,
+      "y": 4,
+      "status": "placed",
+      "landed": [
+        17,
+        4
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 18,
+      "y": 4,
+      "status": "placed",
+      "landed": [
+        18,
+        4
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 19,
+      "y": 4,
+      "status": "placed",
+      "landed": [
+        19,
+        4
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 20,
+      "y": 4,
+      "status": "placed",
+      "landed": [
+        20,
+        4
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 21,
+      "y": 4,
+      "status": "placed",
+      "landed": [
+        21,
+        4
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 22,
+      "y": 4,
+      "status": "placed",
+      "landed": [
+        22,
+        4
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 23,
+      "y": 4,
+      "status": "placed",
+      "landed": [
+        23,
+        4
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 24,
+      "y": 4,
+      "status": "placed",
+      "landed": [
+        24,
+        4
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 39,
+      "y": 19,
+      "status": "placed",
+      "landed": [
+        39,
+        19
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 39,
+      "y": 20,
+      "status": "placed",
+      "landed": [
+        39,
+        20
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 39,
+      "y": 21,
+      "status": "placed",
+      "landed": [
+        39,
+        21
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 39,
+      "y": 22,
+      "status": "placed",
+      "landed": [
+        39,
+        22
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 39,
+      "y": 23,
+      "status": "placed",
+      "landed": [
+        39,
+        23
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 39,
+      "y": 24,
+      "status": "placed",
+      "landed": [
+        39,
+        24
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 39,
+      "y": 25,
+      "status": "placed",
+      "landed": [
+        39,
+        25
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 39,
+      "y": 26,
+      "status": "placed",
+      "landed": [
+        39,
+        26
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 39,
+      "y": 27,
+      "status": "placed",
+      "landed": [
+        39,
+        27
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 9,
+      "y": 6,
+      "status": "placed",
+      "landed": [
+        9,
+        6
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 10,
+      "y": 6,
+      "status": "placed",
+      "landed": [
+        10,
+        6
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 11,
+      "y": 6,
+      "status": "placed",
+      "landed": [
+        11,
+        6
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 12,
+      "y": 6,
+      "status": "placed",
+      "landed": [
+        12,
+        6
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 13,
+      "y": 6,
+      "status": "placed",
+      "landed": [
+        13,
+        6
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 14,
+      "y": 6,
+      "status": "placed",
+      "landed": [
+        14,
+        6
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 15,
+      "y": 6,
+      "status": "placed",
+      "landed": [
+        15,
+        6
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 16,
+      "y": 6,
+      "status": "placed",
+      "landed": [
+        16,
+        6
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 16,
+      "y": 7,
+      "status": "placed",
+      "landed": [
+        16,
+        7
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 15,
+      "y": 7,
+      "status": "placed",
+      "landed": [
+        15,
+        7
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 6,
+      "y": 9,
+      "status": "placed",
+      "landed": [
+        6,
+        9
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 6,
+      "y": 10,
+      "status": "placed",
+      "landed": [
+        6,
+        10
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 6,
+      "y": 11,
+      "status": "placed",
+      "landed": [
+        6,
+        11
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 6,
+      "y": 12,
+      "status": "placed",
+      "landed": [
+        6,
+        12
+      ],
+      "note": "(arrow drag)"
+    },
+    {
+      "type": "wall",
+      "x": 0,
+      "y": 18,
+      "status": "placed",
+      "landed": [
+        0,
+        18
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 1,
+      "y": 40,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 1,
+      "y": 42,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 3,
+      "y": 38,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 3,
+      "y": 40,
+      "status": "placed",
+      "landed": [
+        3,
+        40
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 3,
+      "y": 42,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 5,
+      "y": 40,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 7,
+      "y": 8,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 7,
+      "y": 9,
+      "status": "placed",
+      "landed": [
+        7,
+        9
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 8,
+      "y": 7,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 8,
+      "y": 8,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 8,
+      "y": 12,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 8,
+      "y": 17,
+      "status": "placed",
+      "landed": [
+        8,
+        17
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 9,
+      "y": 7,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 9,
+      "y": 14,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 10,
+      "y": 13,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 10,
+      "y": 15,
+      "status": "placed",
+      "landed": [
+        10,
+        15
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 12,
+      "y": 8,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 13,
+      "y": 16,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 13,
+      "y": 30,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 15,
+      "y": 10,
+      "status": "placed",
+      "landed": [
+        15,
+        10
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 15,
+      "y": 24,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 16,
+      "y": 5,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 16,
+      "y": 8,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 16,
+      "y": 13,
+      "status": "placed",
+      "landed": [
+        16,
+        13
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 17,
+      "y": 8,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 17,
+      "y": 9,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 17,
+      "y": 15,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 18,
+      "y": 22,
+      "status": "placed",
+      "landed": [
+        18,
+        22
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 19,
+      "y": 28,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 19,
+      "y": 36,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 19,
+      "y": 37,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 20,
+      "y": 35,
+      "status": "placed",
+      "landed": [
+        20,
+        35
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 20,
+      "y": 36,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 21,
+      "y": 25,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 21,
+      "y": 29,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 21,
+      "y": 30,
+      "status": "placed",
+      "landed": [
+        21,
+        30
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 22,
+      "y": 22,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 22,
+      "y": 28,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 22,
+      "y": 29,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 26,
+      "y": 27,
+      "status": "placed",
+      "landed": [
+        26,
+        27
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 26,
+      "y": 28,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 27,
+      "y": 26,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 27,
+      "y": 27,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 27,
+      "y": 30,
+      "status": "placed",
+      "landed": [
+        27,
+        30
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 28,
+      "y": 26,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 28,
+      "y": 33,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 28,
+      "y": 36,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 29,
+      "y": 1,
+      "status": "placed",
+      "landed": [
+        29,
+        1
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 29,
+      "y": 4,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 30,
+      "y": 13,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 30,
+      "y": 27,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 31,
+      "y": 4,
+      "status": "placed",
+      "landed": [
+        31,
+        4
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 31,
+      "y": 35,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 32,
+      "y": 1,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 33,
+      "y": 8,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 33,
+      "y": 28,
+      "status": "placed",
+      "landed": [
+        33,
+        28
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 34,
+      "y": 36,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 35,
+      "y": 31,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 35,
+      "y": 36,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 36,
+      "y": 28,
+      "status": "placed",
+      "landed": [
+        36,
+        28
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 37,
+      "y": 1,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 38,
+      "y": 27,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 40,
+      "y": 7,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 42,
+      "y": 6,
+      "status": "placed",
+      "landed": [
+        42,
+        6
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 42,
+      "y": 11,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 43,
+      "y": 11,
+      "status": "misplaced",
+      "landed": [
+        41,
+        8
+      ],
+      "note": "probably; hard to tell in a crowded spot, check it"
+    },
+    {
+      "type": "wall",
+      "x": 43,
+      "y": 9,
+      "status": "misplaced",
+      "landed": [
+        43,
+        10
+      ],
+      "note": "probably; hard to tell in a crowded spot, check it"
+    },
+    {
+      "type": "wall",
+      "x": 43,
+      "y": 6,
+      "status": "placed",
+      "landed": [
+        43,
+        6
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 43,
+      "y": 5,
+      "status": "placed",
+      "landed": [
+        43,
+        5
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 43,
+      "y": 4,
+      "status": "placed",
+      "landed": [
+        43,
+        4
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 43,
+      "y": 3,
+      "status": "placed",
+      "landed": [
+        43,
+        3
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 42,
+      "y": 3,
+      "status": "placed",
+      "landed": [
+        42,
+        3
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 42,
+      "y": 2,
+      "status": "placed",
+      "landed": [
+        42,
+        2
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 42,
+      "y": 1,
+      "status": "placed",
+      "landed": [
+        42,
+        1
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 41,
+      "y": 1,
+      "status": "placed",
+      "landed": [
+        41,
+        1
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 40,
+      "y": 1,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 40,
+      "y": 0,
+      "status": "placed",
+      "landed": [
+        40,
+        0
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 6,
+      "y": 13,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 6,
+      "y": 14,
+      "status": "placed",
+      "landed": [
+        6,
+        14
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 6,
+      "y": 15,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 7,
+      "y": 15,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 7,
+      "y": 16,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 8,
+      "y": 22,
+      "status": "placed",
+      "landed": [
+        8,
+        22
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 9,
+      "y": 22,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 10,
+      "y": 22,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 11,
+      "y": 22,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 12,
+      "y": 22,
+      "status": "placed",
+      "landed": [
+        12,
+        22
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 13,
+      "y": 22,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 14,
+      "y": 22,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 14,
+      "y": 21,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 15,
+      "y": 21,
+      "status": "placed",
+      "landed": [
+        15,
+        21
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 16,
+      "y": 21,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 9,
+      "y": 18,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 10,
+      "y": 18,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 11,
+      "y": 18,
+      "status": "placed",
+      "landed": [
+        11,
+        18
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 12,
+      "y": 18,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 13,
+      "y": 18,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 14,
+      "y": 18,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 15,
+      "y": 18,
+      "status": "placed",
+      "landed": [
+        15,
+        18
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 15,
+      "y": 17,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 16,
+      "y": 17,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 16,
+      "y": 16,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 17,
+      "y": 16,
+      "status": "placed",
+      "landed": [
+        17,
+        16
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 15,
+      "y": 20,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 16,
+      "y": 20,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 17,
+      "y": 20,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 18,
+      "y": 20,
+      "status": "placed",
+      "landed": [
+        18,
+        20
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 19,
+      "y": 20,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 21,
+      "y": 20,
+      "status": "placed",
+      "landed": [
+        21,
+        20
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 21,
+      "y": 21,
+      "status": "misplaced",
+      "landed": [
+        22,
+        17
+      ],
+      "note": "probably; hard to tell in a crowded spot, check it"
+    },
+    {
+      "type": "wall",
+      "x": 21,
+      "y": 22,
+      "status": "placed",
+      "landed": [
+        21,
+        22
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 15,
+      "y": 31,
+      "status": "placed",
+      "landed": [
+        15,
+        31
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 16,
+      "y": 31,
+      "status": "placed",
+      "landed": [
+        16,
+        31
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 17,
+      "y": 31,
+      "status": "placed",
+      "landed": [
+        17,
+        31
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 18,
+      "y": 31,
+      "status": "placed",
+      "landed": [
+        18,
+        31
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 19,
+      "y": 31,
+      "status": "placed",
+      "landed": [
+        19,
+        31
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 20,
+      "y": 31,
+      "status": "placed",
+      "landed": [
+        20,
+        31
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 21,
+      "y": 31,
+      "status": "placed",
+      "landed": [
+        21,
+        31
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 21,
+      "y": 32,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 21,
+      "y": 33,
+      "status": "placed",
+      "landed": [
+        21,
+        33
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 21,
+      "y": 34,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 21,
+      "y": 35,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 18,
+      "y": 9,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 18,
+      "y": 10,
+      "status": "placed",
+      "landed": [
+        18,
+        10
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 18,
+      "y": 11,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 18,
+      "y": 12,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 18,
+      "y": 13,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 18,
+      "y": 14,
+      "status": "placed",
+      "landed": [
+        18,
+        14
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 18,
+      "y": 15,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 23,
+      "y": 22,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 23,
+      "y": 23,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 23,
+      "y": 24,
+      "status": "placed",
+      "landed": [
+        23,
+        24
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 23,
+      "y": 25,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 23,
+      "y": 26,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 23,
+      "y": 27,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 23,
+      "y": 28,
+      "status": "placed",
+      "landed": [
+        23,
+        28
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 25,
+      "y": 28,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 25,
+      "y": 29,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 25,
+      "y": 30,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 25,
+      "y": 31,
+      "status": "placed",
+      "landed": [
+        25,
+        31
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 25,
+      "y": 32,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 25,
+      "y": 33,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 25,
+      "y": 34,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 26,
+      "y": 34,
+      "status": "placed",
+      "landed": [
+        26,
+        34
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 26,
+      "y": 35,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 27,
+      "y": 35,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 27,
+      "y": 36,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 28,
+      "y": 25,
+      "status": "placed",
+      "landed": [
+        28,
+        25
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 29,
+      "y": 25,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 30,
+      "y": 25,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 31,
+      "y": 25,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 32,
+      "y": 25,
+      "status": "placed",
+      "landed": [
+        32,
+        25
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 33,
+      "y": 25,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 34,
+      "y": 25,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 34,
+      "y": 26,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 35,
+      "y": 26,
+      "status": "placed",
+      "landed": [
+        35,
+        26
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 35,
+      "y": 27,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 37,
+      "y": 27,
+      "status": "placed",
+      "landed": [
+        37,
+        27
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 37,
+      "y": 28,
+      "status": "placed",
+      "landed": [
+        37,
+        28
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 37,
+      "y": 29,
+      "status": "placed",
+      "landed": [
+        37,
+        29
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 37,
+      "y": 30,
+      "status": "placed",
+      "landed": [
+        37,
+        30
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 37,
+      "y": 31,
+      "status": "placed",
+      "landed": [
+        37,
+        31
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 30,
+      "y": 4,
+      "status": "placed",
+      "landed": [
+        30,
+        4
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 30,
+      "y": 5,
+      "status": "placed",
+      "landed": [
+        30,
+        5
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 30,
+      "y": 6,
+      "status": "placed",
+      "landed": [
+        30,
+        6
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 30,
+      "y": 7,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 30,
+      "y": 8,
+      "status": "placed",
+      "landed": [
+        30,
+        8
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 30,
+      "y": 9,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 30,
+      "y": 10,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 31,
+      "y": 10,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 31,
+      "y": 11,
+      "status": "placed",
+      "landed": [
+        31,
+        11
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 31,
+      "y": 12,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 32,
+      "y": 12,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 33,
+      "y": 12,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 33,
+      "y": 13,
+      "status": "placed",
+      "landed": [
+        33,
+        13
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 34,
+      "y": 13,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 35,
+      "y": 13,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 36,
+      "y": 13,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 37,
+      "y": 13,
+      "status": "placed",
+      "landed": [
+        37,
+        13
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 38,
+      "y": 13,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 12,
+      "y": 23,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 12,
+      "y": 24,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 12,
+      "y": 25,
+      "status": "placed",
+      "landed": [
+        12,
+        25
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 12,
+      "y": 26,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 12,
+      "y": 27,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 12,
+      "y": 28,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 28,
+      "y": 37,
+      "status": "placed",
+      "landed": [
+        28,
+        37
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 29,
+      "y": 37,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 30,
+      "y": 37,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 31,
+      "y": 37,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 32,
+      "y": 37,
+      "status": "placed",
+      "landed": [
+        32,
+        37
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 33,
+      "y": 37,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 5,
+      "y": 28,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 5,
+      "y": 27,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 5,
+      "y": 26,
+      "status": "placed",
+      "landed": [
+        5,
+        26
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 5,
+      "y": 25,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 5,
+      "y": 24,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 6,
+      "y": 24,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 7,
+      "y": 24,
+      "status": "placed",
+      "landed": [
+        7,
+        24
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 7,
+      "y": 23,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 8,
+      "y": 23,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 28,
+      "y": 1,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 28,
+      "y": 2,
+      "status": "placed",
+      "landed": [
+        28,
+        2
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 28,
+      "y": 3,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 28,
+      "y": 4,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 37,
+      "y": 33,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 37,
+      "y": 34,
+      "status": "placed",
+      "landed": [
+        37,
+        34
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 37,
+      "y": 35,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 36,
+      "y": 35,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 36,
+      "y": 34,
+      "status": "placed",
+      "landed": null,
+      "note": "(not checked)"
+    },
+    {
+      "type": "wall",
+      "x": 43,
+      "y": 8,
+      "status": "failed",
+      "landed": null,
+      "note": "refused: the spot is taken"
+    },
+    {
+      "type": "wall",
+      "x": 43,
+      "y": 7,
+      "status": "failed",
+      "landed": null,
+      "note": "refused: the spot is taken"
+    },
+    {
+      "type": "wall",
+      "x": 20,
+      "y": 20,
+      "status": "placed",
+      "landed": [
+        20,
+        20
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 36,
+      "y": 27,
+      "status": "misplaced",
+      "landed": [
+        38,
+        25
+      ],
+      "note": "probably; hard to tell in a crowded spot, check it"
+    },
+    {
+      "type": "wall",
+      "x": 43,
+      "y": 10,
+      "status": "placed",
+      "landed": [
+        43,
+        10
+      ],
+      "note": ""
+    },
+    {
+      "type": "wall",
+      "x": 43,
+      "y": 9,
+      "status": "placed",
+      "landed": [
+        43,
+        9
+      ],
+      "note": ""
+    },
+    {
+      "type": "town_hall",
+      "x": 35,
+      "y": 8,
+      "status": "placed",
+      "landed": [
+        35,
+        8
+      ],
+      "note": ""
+    },
+    {
+      "type": "clan_castle",
+      "x": 29,
+      "y": 17,
+      "status": "placed",
+      "landed": [
+        29,
+        17
+      ],
+      "note": ""
+    },
+    {
+      "type": "guardian_shrine",
+      "x": 15,
+      "y": 27,
+      "status": "placed",
+      "landed": [
+        15,
+        27
+      ],
+      "note": ""
+    },
+    {
+      "type": "wizard_tower",
+      "x": 1,
+      "y": 26,
+      "status": "placed",
+      "landed": [
+        1,
+        26
+      ],
+      "note": ""
+    },
+    {
+      "type": "wizard_tower",
+      "x": 15,
+      "y": 40,
+      "status": "placed",
+      "landed": [
+        15,
+        40
+      ],
+      "note": ""
+    },
+    {
+      "type": "air_defense",
+      "x": 11,
+      "y": 3,
+      "status": "placed",
+      "landed": [
+        11,
+        3
+      ],
+      "note": ""
+    },
+    {
+      "type": "air_defense",
+      "x": 22,
+      "y": 5,
+      "status": "placed",
+      "landed": [
+        22,
+        5
+      ],
+      "note": ""
+    },
+    {
+      "type": "air_defense",
+      "x": 36,
+      "y": 19,
+      "status": "placed",
+      "landed": [
+        36,
+        19
+      ],
+      "note": ""
+    },
+    {
+      "type": "air_defense",
+      "x": 38,
+      "y": 30,
+      "status": "placed",
+      "landed": [
+        38,
+        30
+      ],
+      "note": ""
+    },
+    {
+      "type": "air_defense",
+      "x": 4,
+      "y": 34,
+      "status": "placed",
+      "landed": [
+        4,
+        34
+      ],
+      "note": ""
+    },
+    {
+      "type": "mortar",
+      "x": 12,
+      "y": 0,
+      "status": "placed",
+      "landed": [
+        12,
+        0
+      ],
+      "note": ""
+    },
+    {
+      "type": "mortar",
+      "x": 41,
+      "y": 29,
+      "status": "placed",
+      "landed": [
+        41,
+        29
+      ],
+      "note": ""
+    },
+    {
+      "type": "mortar",
+      "x": 41,
+      "y": 35,
+      "status": "placed",
+      "landed": [
+        41,
+        35
+      ],
+      "note": ""
+    },
+    {
+      "type": "mortar",
+      "x": 27,
+      "y": 38,
+      "status": "placed",
+      "landed": [
+        27,
+        38
+      ],
+      "note": ""
+    },
+    {
+      "type": "x_bow",
+      "x": 17,
+      "y": 5,
+      "status": "placed",
+      "landed": [
+        17,
+        5
+      ],
+      "note": ""
+    },
+    {
+      "type": "x_bow",
+      "x": 4,
+      "y": 19,
+      "status": "placed",
+      "landed": [
+        4,
+        19
+      ],
+      "note": ""
+    },
+    {
+      "type": "x_bow",
+      "x": 36,
+      "y": 24,
+      "status": "misplaced",
+      "landed": [
+        35,
+        23
+      ],
+      "note": "probably; hard to tell in a crowded spot, check it"
+    },
+    {
+      "type": "x_bow",
+      "x": 22,
+      "y": 36,
+      "status": "placed",
+      "landed": [
+        22,
+        36
+      ],
+      "note": ""
+    },
+    {
+      "type": "inferno_tower",
+      "x": 17,
+      "y": 25,
+      "status": "placed",
+      "landed": [
+        17,
+        25
+      ],
+      "note": ""
+    },
+    {
+      "type": "inferno_tower",
+      "x": 10,
+      "y": 27,
+      "status": "placed",
+      "landed": [
+        10,
+        27
+      ],
+      "note": ""
+    },
+    {
+      "type": "inferno_tower",
+      "x": 15,
+      "y": 32,
+      "status": "placed",
+      "landed": [
+        15,
+        32
+      ],
+      "note": ""
+    },
+    {
+      "type": "air_sweeper",
+      "x": 25,
+      "y": 10,
+      "status": "placed",
+      "landed": [
+        25,
+        10
+      ],
+      "note": ""
+    },
+    {
+      "type": "air_sweeper",
+      "x": 32,
+      "y": 17,
+      "status": "placed",
+      "landed": [
+        32,
+        17
+      ],
+      "note": ""
+    },
+    {
+      "type": "bomb_tower",
+      "x": 0,
+      "y": 11,
+      "status": "placed",
+      "landed": [
+        0,
+        11
+      ],
+      "note": ""
+    },
+    {
+      "type": "bomb_tower",
+      "x": 30,
+      "y": 41,
+      "status": "placed",
+      "landed": [
+        30,
+        41
+      ],
+      "note": ""
+    },
+    {
+      "type": "spell_tower",
+      "x": 22,
+      "y": 20,
+      "status": "placed",
+      "landed": [
+        22,
+        20
+      ],
+      "note": ""
+    },
+    {
+      "type": "spell_tower",
+      "x": 33,
+      "y": 31,
+      "status": "placed",
+      "landed": [
+        33,
+        31
+      ],
+      "note": ""
+    },
+    {
+      "type": "monolith",
+      "x": 7,
+      "y": 34,
+      "status": "placed",
+      "landed": [
+        7,
+        34
+      ],
+      "note": ""
+    },
+    {
+      "type": "multi_gear_tower",
+      "x": 29,
+      "y": 22,
+      "status": "placed",
+      "landed": [
+        29,
+        22
+      ],
+      "note": ""
+    },
+    {
+      "type": "multi_archer_tower",
+      "x": 5,
+      "y": 5,
+      "status": "placed",
+      "landed": [
+        5,
+        5
+      ],
+      "note": ""
+    },
+    {
+      "type": "multi_archer_tower",
+      "x": 35,
+      "y": 5,
+      "status": "placed",
+      "landed": [
+        35,
+        5
+      ],
+      "note": ""
+    },
+    {
+      "type": "multi_archer_tower",
+      "x": 9,
+      "y": 40,
+      "status": "placed",
+      "landed": [
+        9,
+        40
+      ],
+      "note": ""
+    },
+    {
+      "type": "ricochet_cannon",
+      "x": 18,
+      "y": 17,
+      "status": "placed",
+      "landed": [
+        18,
+        17
+      ],
+      "note": ""
+    },
+    {
+      "type": "ricochet_cannon",
+      "x": 24,
+      "y": 23,
+      "status": "placed",
+      "landed": [
+        24,
+        23
+      ],
+      "note": ""
+    },
+    {
+      "type": "ricochet_cannon",
+      "x": 1,
+      "y": 32,
+      "status": "placed",
+      "landed": [
+        1,
+        32
+      ],
+      "note": ""
+    },
+    {
+      "type": "revenge_tower",
+      "x": 32,
+      "y": 9,
+      "status": "placed",
+      "landed": [
+        32,
+        9
+      ],
+      "note": ""
+    },
+    {
+      "type": "firespitter",
+      "x": 11,
+      "y": 19,
+      "status": "placed",
+      "landed": [
+        11,
+        19
+      ],
+      "note": ""
+    },
+    {
+      "type": "firespitter",
+      "x": 22,
+      "y": 30,
+      "status": "placed",
+      "landed": [
+        22,
+        30
+      ],
+      "note": ""
+    },
+    {
+      "type": "seasonal_defense",
+      "x": 24,
+      "y": 12,
+      "status": "placed",
+      "landed": [
+        24,
+        12
+      ],
+      "note": ""
+    },
+    {
+      "type": "spiky_tower",
+      "x": 21,
+      "y": 0,
+      "status": "placed",
+      "landed": [
+        21,
+        0
+      ],
+      "note": ""
+    },
+    {
+      "type": "spiky_tower",
+      "x": 41,
+      "y": 20,
+      "status": "placed",
+      "landed": [
+        41,
+        20
+      ],
+      "note": ""
+    },
+    {
+      "type": "firecracker_tower",
+      "x": 11,
+      "y": 11,
+      "status": "placed",
+      "landed": [
+        11,
+        11
+      ],
+      "note": ""
+    },
+    {
+      "type": "firecracker_tower",
+      "x": 30,
+      "y": 30,
+      "status": "placed",
+      "landed": [
+        30,
+        30
+      ],
+      "note": ""
+    },
+    {
+      "type": "hero_banner",
+      "x": 32,
+      "y": 5,
+      "status": "placed",
+      "landed": [
+        32,
+        5
+      ],
+      "note": ""
+    },
+    {
+      "type": "hero_banner",
+      "x": 8,
+      "y": 25,
+      "status": "placed",
+      "landed": [
+        8,
+        25
+      ],
+      "note": ""
+    },
+    {
+      "type": "hero_banner",
+      "x": 11,
+      "y": 31,
+      "status": "placed",
+      "landed": [
+        11,
+        31
+      ],
+      "note": ""
+    },
+    {
+      "type": "hero_banner",
+      "x": 17,
+      "y": 34,
+      "status": "placed",
+      "landed": [
+        17,
+        34
+      ],
+      "note": ""
+    },
+    {
+      "type": "builders_hut",
+      "x": 25,
+      "y": 6,
+      "status": "placed",
+      "landed": [
+        25,
+        6
+      ],
+      "note": ""
+    },
+    {
+      "type": "builders_hut",
+      "x": 36,
+      "y": 17,
+      "status": "placed",
+      "landed": [
+        36,
+        17
+      ],
+      "note": ""
+    },
+    {
+      "type": "builders_hut",
+      "x": 16,
+      "y": 18,
+      "status": "placed",
+      "landed": [
+        16,
+        18
+      ],
+      "note": ""
+    },
+    {
+      "type": "builders_hut",
+      "x": 10,
+      "y": 23,
+      "status": "placed",
+      "landed": [
+        10,
+        23
+      ],
+      "note": ""
+    },
+    {
+      "type": "builders_hut",
+      "x": 24,
+      "y": 26,
+      "status": "placed",
+      "landed": [
+        24,
+        26
+      ],
+      "note": ""
+    },
+    {
+      "type": "elixir_collector",
+      "x": 15,
+      "y": 0,
+      "status": "placed",
+      "landed": [
+        15,
+        0
+      ],
+      "note": ""
+    },
+    {
+      "type": "elixir_collector",
+      "x": 18,
+      "y": 0,
+      "status": "placed",
+      "landed": [
+        18,
+        0
+      ],
+      "note": ""
+    },
+    {
+      "type": "elixir_collector",
+      "x": 0,
+      "y": 14,
+      "status": "placed",
+      "landed": [
+        0,
+        14
+      ],
+      "note": ""
+    },
+    {
+      "type": "elixir_collector",
+      "x": 1,
+      "y": 20,
+      "status": "placed",
+      "landed": [
+        1,
+        20
+      ],
+      "note": ""
+    },
+    {
+      "type": "elixir_collector",
+      "x": 37,
+      "y": 36,
+      "status": "placed",
+      "landed": [
+        37,
+        36
+      ],
+      "note": ""
+    },
+    {
+      "type": "elixir_collector",
+      "x": 21,
+      "y": 40,
+      "status": "placed",
+      "landed": [
+        21,
+        40
+      ],
+      "note": ""
+    },
+    {
+      "type": "elixir_collector",
+      "x": 27,
+      "y": 41,
+      "status": "placed",
+      "landed": [
+        27,
+        41
+      ],
+      "note": ""
+    },
+    {
+      "type": "elixir_storage",
+      "x": 24,
+      "y": 0,
+      "status": "placed",
+      "landed": [
+        24,
+        0
+      ],
+      "note": ""
+    },
+    {
+      "type": "elixir_storage",
+      "x": 23,
+      "y": 15,
+      "status": "placed",
+      "landed": [
+        23,
+        15
+      ],
+      "note": ""
+    },
+    {
+      "type": "elixir_storage",
+      "x": 8,
+      "y": 19,
+      "status": "placed",
+      "landed": [
+        8,
+        19
+      ],
+      "note": ""
+    },
+    {
+      "type": "elixir_storage",
+      "x": 1,
+      "y": 23,
+      "status": "placed",
+      "landed": [
+        1,
+        23
+      ],
+      "note": ""
+    },
+    {
+      "type": "gold_mine",
+      "x": 6,
+      "y": 0,
+      "status": "placed",
+      "landed": [
+        6,
+        0
+      ],
+      "note": ""
+    },
+    {
+      "type": "gold_mine",
+      "x": 4,
+      "y": 16,
+      "status": "placed",
+      "landed": [
+        4,
+        16
+      ],
+      "note": ""
+    },
+    {
+      "type": "gold_mine",
+      "x": 41,
+      "y": 23,
+      "status": "placed",
+      "landed": [
+        41,
+        23
+      ],
+      "note": ""
+    },
+    {
+      "type": "gold_mine",
+      "x": 41,
+      "y": 26,
+      "status": "placed",
+      "landed": [
+        41,
+        26
+      ],
+      "note": ""
+    },
+    {
+      "type": "gold_mine",
+      "x": 1,
+      "y": 29,
+      "status": "placed",
+      "landed": [
+        1,
+        29
+      ],
+      "note": ""
+    },
+    {
+      "type": "gold_mine",
+      "x": 12,
+      "y": 40,
+      "status": "placed",
+      "landed": [
+        12,
+        40
+      ],
+      "note": ""
+    },
+    {
+      "type": "gold_mine",
+      "x": 33,
+      "y": 41,
+      "status": "placed",
+      "landed": [
+        33,
+        41
+      ],
+      "note": ""
+    },
+    {
+      "type": "gold_storage",
+      "x": 41,
+      "y": 17,
+      "status": "placed",
+      "landed": [
+        41,
+        17
+      ],
+      "note": ""
+    },
+    {
+      "type": "gold_storage",
+      "x": 26,
+      "y": 18,
+      "status": "placed",
+      "landed": [
+        26,
+        18
+      ],
+      "note": ""
+    },
+    {
+      "type": "gold_storage",
+      "x": 22,
+      "y": 33,
+      "status": "placed",
+      "landed": [
+        22,
+        33
+      ],
+      "note": ""
+    },
+    {
+      "type": "gold_storage",
+      "x": 18,
+      "y": 40,
+      "status": "placed",
+      "landed": [
+        18,
+        40
+      ],
+      "note": ""
+    },
+    {
+      "type": "dark_elixir_drill",
+      "x": 1,
+      "y": 17,
+      "status": "placed",
+      "landed": [
+        1,
+        17
+      ],
+      "note": ""
+    },
+    {
+      "type": "dark_elixir_drill",
+      "x": 6,
+      "y": 40,
+      "status": "placed",
+      "landed": [
+        6,
+        40
+      ],
+      "note": ""
+    },
+    {
+      "type": "dark_elixir_drill",
+      "x": 24,
+      "y": 40,
+      "status": "placed",
+      "landed": [
+        24,
+        40
+      ],
+      "note": ""
+    },
+    {
+      "type": "dark_elixir_storage",
+      "x": 1,
+      "y": 35,
+      "status": "placed",
+      "landed": [
+        1,
+        35
+      ],
+      "note": ""
+    },
+    {
+      "type": "helper_hut",
+      "x": 8,
+      "y": 3,
+      "status": "placed",
+      "landed": [
+        8,
+        3
+      ],
+      "note": ""
+    },
+    {
+      "type": "army_camp",
+      "x": 2,
+      "y": 0,
+      "status": "placed",
+      "landed": [
+        2,
+        0
+      ],
+      "note": ""
+    },
+    {
+      "type": "army_camp",
+      "x": 1,
+      "y": 4,
+      "status": "placed",
+      "landed": [
+        1,
+        4
+      ],
+      "note": ""
+    },
+    {
+      "type": "army_camp",
+      "x": 40,
+      "y": 38,
+      "status": "placed",
+      "landed": [
+        40,
+        38
+      ],
+      "note": ""
+    },
+    {
+      "type": "army_camp",
+      "x": 36,
+      "y": 40,
+      "status": "placed",
+      "landed": [
+        36,
+        40
+      ],
+      "note": ""
+    },
+    {
+      "type": "barracks",
+      "x": 3,
+      "y": 12,
+      "status": "placed",
+      "landed": [
+        3,
+        12
+      ],
+      "note": ""
+    },
+    {
+      "type": "laboratory",
+      "x": 30,
+      "y": 38,
+      "status": "placed",
+      "landed": [
+        30,
+        38
+      ],
+      "note": ""
+    },
+    {
+      "type": "spell_factory",
+      "x": 3,
+      "y": 8,
+      "status": "placed",
+      "landed": [
+        3,
+        8
+      ],
+      "note": ""
+    },
+    {
+      "type": "dark_barracks",
+      "x": 38,
+      "y": 33,
+      "status": "placed",
+      "landed": [
+        38,
+        33
+      ],
+      "note": ""
+    },
+    {
+      "type": "dark_spell_factory",
+      "x": 34,
+      "y": 37,
+      "status": "placed",
+      "landed": [
+        34,
+        37
+      ],
+      "note": ""
+    },
+    {
+      "type": "workshop",
+      "x": 32,
+      "y": 21,
+      "status": "misplaced",
+      "landed": [
+        32,
+        19
+      ],
+      "note": "move it by hand"
+    },
+    {
+      "type": "pet_house",
+      "x": 9,
+      "y": 0,
+      "status": "placed",
+      "landed": [
+        9,
+        0
+      ],
+      "note": ""
+    },
+    {
+      "type": "blacksmith",
+      "x": 41,
+      "y": 32,
+      "status": "placed",
+      "landed": [
+        41,
+        32
+      ],
+      "note": ""
+    },
+    {
+      "type": "hero_hall",
+      "x": 19,
+      "y": 8,
+      "status": "placed",
+      "landed": [
+        19,
+        8
+      ],
+      "note": ""
+    },
+    {
+      "type": "squad_barracks",
+      "x": 4,
+      "y": 37,
+      "status": "placed",
+      "landed": [
+        4,
+        37
+      ],
+      "note": ""
+    },
+    {
+      "type": "giga_bomb",
+      "x": 26,
+      "y": 16,
+      "status": "placed",
+      "landed": [
+        26,
+        16
+      ],
+      "note": ""
+    },
+    {
+      "type": "super_wizard_tower",
+      "x": 34,
+      "y": 1,
+      "status": "not_found",
+      "landed": null,
+      "note": "none left in the tray"
+    },
+    {
+      "type": "bobs_hut",
+      "x": 9,
+      "y": 37,
+      "status": "not_found",
+      "landed": null,
+      "note": "none left in the tray"
+    },
+    {
+      "type": "super_wizard_tower",
+      "x": 19,
+      "y": 12,
+      "status": "not_found",
+      "landed": null,
+      "note": "none left in the tray"
+    }
+  ]
+}

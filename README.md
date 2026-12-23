@@ -175,6 +175,36 @@ threads inside them; elsewhere the bot privately says which channel to use. Serv
 channel listed, and DMs, work everywhere. Whitelist admins can use it anywhere. On startup
 the bot logs each server's channel, and warns about IDs it can't see.
 
+#### Selling it: free scans, history, Town Hall, referrals, share card
+
+These are on by default once the Stripe shop is (they're the shop's pitch); each has a `.env` switch.
+
+* **Free screenshot scans** (`FREE_SCANS_PER_DAY`, default 3; 0 turns it off): a `/scan` of a
+  screenshot never takes a token; **Build it** (or `/build`) does. A replay link scan still takes one,
+  as it opens the game on an account, and covers its build. Members with no tokens get that many free
+  screenshot scans a day to see the blueprint first, wherever they may use the bot and in
+  `TRY_CHANNEL_ID` (a public channel in the shop's server where anyone may `/scan`). A free scan that
+  reads nothing doesn't count. **Build it** on a free scan points them at the shop, with the spots left.
+* **The shop message** says what the bot does and that the buyer's own account is never touched (it
+  builds on its own accounts and sends a link), shows the numbers from `/stats` once there are 10 builds
+  (bases built, % on target, minutes each, re-counted hourly), the size of the `/bases` library, the
+  try-it channel, and a picture: `SHOP_IMAGE`, a link or a file (default `samples/demo_render.png`).
+* **`/mybases`**: every base built for the member, with its link and how the build went, and their
+  track record ("6 bases copied · 1 h 35 min of building done for you · 97% of pieces on target").
+  Kept in `data/members.json`, so it outlives their channel. The welcome message greets returning
+  buyers with it, and so do the top-up thanks, `/tokens balance` and the last-token goodbye.
+* **`/townhall level:16 [alerts:True]`**: `/bases` opens on that level (`th` picks another,
+  `every:True` shows all), and with alerts on they get a DM when `/addbase` adds a base at that level
+  (read from the link's `id=TH16:...`, else the scan or the name).
+* **`/refer member`** (`REFERRAL_TOKENS`, default 1; 0 turns it off): before their first purchase a
+  member names who sent them; when they buy, that member (who must have bought before) gets the tokens,
+  once, with a ping in their channel (reopened if it had closed).
+* **Share card**: under a finished, shared build, a button makes a picture of it (the in-game
+  screenshot, how long it took, % on target, a Mimikyu mark and `SHARE_URL`, e.g. the shop server's
+  invite) with a ready-to-copy line, to post in clan chat (`basebot/brag.py`).
+* **Mimikyu's voice** (`basebot/voice.py`): a line of personality on scans, finished builds, welcomes
+  and goodbyes. The rest of the text stays plain.
+
 ### Generating a base
 
 `/generate [seed] [title] [style]` (`WHITELIST_ADMINS` only) makes a new maxed TH19 base on its own

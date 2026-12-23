@@ -30,6 +30,9 @@ class Viewer:
     buy_channel_id: int | None = None
     editor: bool = False  # an editor is set up (the Activity, or EDITOR_URL): scans get an Edit button
     editor_in_discord: bool = False  # the editor opens inside Discord (the Activity)
+    free_scans: int = 0  # FREE_SCANS_PER_DAY: screenshot scans are free; this many a day without tokens
+    try_channel_id: int | None = None  # where anyone may try a free scan
+    referrals: int = 0  # tokens a referrer gets (0: no /refer)
 
 
 @dataclass(frozen=True)
@@ -76,8 +79,13 @@ def _scan(v: Viewer) -> str:
            "Teslas can't be seen in a screenshot: a build puts them in free space.")
         + ("\nIf the base was built before, the card says **Already built** with its link, so you needn't "
            "build it again" + (" (and the scan is free)." if v.pays else ".") if v.building else "")
-        + ("\n\nA scan takes a token, which also covers building it. Rescans are free until it's built, "
-           "and a scan that can't read the base gives the token back." if v.pays else "")
+        + (("\n\n**Screenshot scans are free**: the token is taken when you press **Build it**. A replay link "
+            "scan takes a token (it covers building it), given back if the replay can't be read." if v.free_scans
+            else "\n\nA scan takes a token, which also covers building it. Rescans are free until it's built, "
+            "and a scan that can't read the base gives the token back.") if v.pays else "")
+        + (f"\n\n**No tokens yet?** You get {v.free_scans} free screenshot scan{'s' if v.free_scans != 1 else ''} a "
+           "day to try it" + (f", in <#{v.try_channel_id}>" if v.try_channel_id else "")
+           + ". Building what you scanned takes a token." if v.free_scans and v.shop and not v.pays else "")
     )
 
 
@@ -98,7 +106,8 @@ def _build(v: Viewer) -> str:
         "**Cancel build** on the progress card stops it after the piece being placed. Nothing is saved; "
         "`/resume` carries on from there.\n\n"
         "If the bot is busy, your build joins the queue and starts by itself; you're pinged."
-        + ("\n\n`/build` from a code or layout.json takes a token; **Build it** under your scan is already paid for."
+        + (("\n\n**Build it** and `/build` take a token each (screenshot scans are free)." if v.free_scans else
+            "\n\n`/build` from a code or layout.json takes a token; **Build it** under your scan is already paid for.")
            if v.pays else "")
     )
 
@@ -157,15 +166,26 @@ def _accounts(v: Viewer) -> str:
 
 
 def _tokens(v: Viewer) -> str:
-    text = (
-        "**One token = one `/scan` + one Build it of that scan.**\n"
-        "\N{BULLET} Rescans are free until the scan is built.\n"
-        "\N{BULLET} If you never build a scan, your next `/scan` reuses its token.\n"
-        "\N{BULLET} `/build` from a layout.json takes a token.\n"
-        "\N{BULLET} `/resume` and sharing are free.\n"
-        "\N{BULLET} A scan that can't read the base, or a build that can't start, gives the token back.\n\n"
-        "`/tokens balance` shows how many you have."
-    )
+    if v.free_scans:
+        text = (
+            "**One token = one base built.**\n"
+            "\N{BULLET} Screenshot scans and rescans are free: **Build it** takes the token.\n"
+            "\N{BULLET} A replay link scan takes a token, which also covers building it.\n"
+            "\N{BULLET} `/build` from a code or layout.json takes a token.\n"
+            "\N{BULLET} `/resume` and sharing are free.\n"
+            "\N{BULLET} A build that fails before placing anything gives the token back.\n\n"
+            "`/tokens balance` shows how many you have."
+        )
+    else:
+        text = (
+            "**One token = one `/scan` + one Build it of that scan.**\n"
+            "\N{BULLET} Rescans are free until the scan is built.\n"
+            "\N{BULLET} If you never build a scan, your next `/scan` reuses its token.\n"
+            "\N{BULLET} `/build` from a layout.json takes a token.\n"
+            "\N{BULLET} `/resume` and sharing are free.\n"
+            "\N{BULLET} A scan that can't read the base, or a build that can't start, gives the token back.\n\n"
+            "`/tokens balance` shows how many you have."
+        )
     if v.shop:
         text += " Buy more" + (f" in <#{v.buy_channel_id}>." if v.buy_channel_id else " from the shop.")
     if v.admin:
@@ -183,6 +203,12 @@ def _buy(v: Viewer) -> str:
         + ("\n\n`/season status` says when the season, and every season pass, ends." if v.season_pass else "")
         + "\n\nIn your own channel, the **Top up** buttons buy more right there, and you get a reminder "
         "when you're down to your last token."
+        + (f"\n\n**Try before you buy**: {v.free_scans} free screenshot scan{'s' if v.free_scans != 1 else ''} a "
+           "day" + (f" in <#{v.try_channel_id}>" if v.try_channel_id else "") + ", to see the blueprint first."
+           if v.free_scans else "")
+        + (f"\n\n**Referrals**: someone sent you? `/refer member` before your first purchase, and they get "
+           f"{v.referrals} free token{'s' if v.referrals != 1 else ''} when you buy. Bring friends yourself the same "
+           "way." if v.referrals else "")
         + "\n\n**Sold out?** Only so many members can have tokens at once. When it's full, press **Join Waitlist** "
         "(or `/waitlist join`): when a spot opens, the whole waitlist is told at once and the first to buy gets it. "
         "`/spots status` shows how many are free; `/waitlist leave` takes you off."
@@ -209,12 +235,42 @@ def _bases(v: Viewer) -> str:
     text = ("The library of saved bases, with their links. Every build that's saved and shared adds to it, and "
             "scans of a base in it show its link instead of building it again.\n"
             "\N{BULLET} `/bases`: browse them, with pictures and numbers; pick one to see it full size and open "
-            "its layout link in the game. Free, even with no tokens left.")
+            "its layout link in the game. Free, even with no tokens left.\n"
+            "\N{BULLET} It opens on your Town Hall level if you've set one (`/townhall`); `th` picks another "
+            "level, `every:True` shows them all.")
     if v.admin:
         text += ("\n\N{BULLET} `/addbase links`: add bases from layout links (up to several at once); the bot "
                  "opens each one in the game and screenshots it, or give your own `screenshot` for a single link.\n"
                  "\N{BULLET} `/removebase number`: take one out (the # on its page in `/bases`).")
     return text
+
+
+def _mybases(v: Viewer) -> str:
+    return (
+        "Every base the bot has built for you, newest first, with its link and how the build went. It's kept "
+        "even after your channel closes, so your links are never lost.\n\n"
+        "Under a finished build, **Share card** makes a picture of it (with how long it took and how much "
+        "landed on target) to post in clan chat or anywhere else."
+    )
+
+
+def _townhall(v: Viewer) -> str:
+    return (
+        "Tell the bot your Town Hall level and `/bases` opens on bases for it.\n"
+        "\N{BULLET} `/townhall level:16`: set it (`/bases every:True` still shows every level).\n"
+        "\N{BULLET} `/townhall alerts:True`: a DM when a new base for your level is added to the library.\n"
+        "\N{BULLET} `/townhall clear:True`: forget it.\n"
+        "\N{BULLET} `/townhall` on its own: what's set."
+    )
+
+
+def _refer(v: Viewer) -> str:
+    return (
+        f"Someone told you about the bot? Before your first purchase, `/refer member` names them, and when you "
+        f"buy they get {v.referrals} free token{'s' if v.referrals != 1 else ''}. It works the other way too: "
+        "bring a friend, and when they `/refer` you and buy, the tokens are yours. `/mybases` shows how many "
+        "you've brought in."
+    )
 
 
 def _whitelist(v: Viewer) -> str:
@@ -293,7 +349,13 @@ TOPICS: list[Topic] = [
     Topic("shop", "\N{SHOPPING TROLLEY} Buying tokens", "buy tokens", lambda v: v.shop, _buy),
     Topic("generate", "\N{GAME DIE} /generate `[seed]` `[title]` `[style]` (admins)",
           "make a new base", _admin, _generate),
-    Topic("bases", "\N{BOOKS} /bases", "browse the saved bases and their links", lambda v: True, _bases),
+    Topic("bases", "\N{BOOKS} /bases `[th]` `[every]`", "browse the saved bases and their links", lambda v: True,
+          _bases),
+    Topic("mybases", "\N{GHOST} /mybases", "every base built for you, and the share card", _building, _mybases),
+    Topic("townhall", "\N{CROWN} /townhall `[level]` `[alerts]`", "your Town Hall: bases for it, and alerts",
+          lambda v: True, _townhall),
+    Topic("refer", "\N{WRAPPED PRESENT} /refer `member`", "free tokens for bringing friends",
+          lambda v: v.shop and v.referrals > 0, _refer),
     Topic("whitelist", "\N{SCROLL} /whitelist add · remove · list (admins)", "who may build", _admin,
           _whitelist),
     Topic("updates", "\N{CHEERING MEGAPHONE} /updates channel · off · status", "bot news in your server",
@@ -302,7 +364,9 @@ TOPICS: list[Topic] = [
 # Other names people might type for a topic.
 ALIASES = {"build it": "build", "cancel": "build", "save": "share", "save & share": "share", "link": "share",
            "queue": "status", "token": "tokens", "buy": "shop", "season": "shop", "refund": "shop",
-           "waitlist": "shop", "spots": "shop", "replay": "scan",
+           "waitlist": "shop", "spots": "shop", "replay": "scan", "free": "scan", "try": "scan",
+           "history": "mybases", "share card": "mybases", "card": "mybases", "th": "townhall", "alerts": "townhall",
+           "referral": "refer", "invite": "refer",
            "addbase": "bases", "removebase": "bases", "library": "bases", "announce": "updates",
            "servers": "updates", "admins": "admin", "give": "admin", "take": "admin"}
 

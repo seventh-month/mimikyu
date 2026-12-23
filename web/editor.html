@@ -126,6 +126,14 @@
   #codeOut { height: 70px; margin-top: 8px; }
   #pasteIn { height: 60px; }
   .help { font-size: 12px; color: var(--muted); line-height: 1.7; }
+  .shiftPad { display: grid; grid-template-columns: repeat(3, 44px); grid-template-rows: repeat(2, 36px); gap: 4px;
+    justify-content: center; margin: 8px 0 4px; }
+  .shiftPad button { min-height: 0; padding: 0; font-size: 16px; }
+  .shiftPad .up { grid-column: 2; grid-row: 1; }
+  .shiftPad .left { grid-column: 1; grid-row: 2; }
+  .shiftPad .down { grid-column: 2; grid-row: 2; }
+  .shiftPad .right { grid-column: 3; grid-row: 2; }
+  #shiftRoom { text-align: center; font-variant-numeric: tabular-nums; }
 
   #toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%) translateY(20px); opacity: 0;
     background: #120e0b; border: 1px solid var(--border); border-radius: 8px; padding: 8px 14px; z-index: 20;
@@ -297,6 +305,19 @@
         <div class="row"><button id="clearUnsureBtn">Mark all as checked</button></div>
       </div>
     </details>
+    <details open id="secShift">
+      <summary>Shift whole base</summary>
+      <div class="sec">
+        <div class="muted">If the scan missed an edge of the base, everything ends up a tile or two off. Move every piece at once (<kbd>Shift</kbd>+arrow keys).</div>
+        <div class="shiftPad" role="toolbar" aria-label="Shift the whole base">
+          <button class="up" data-shift="0,-1" title="Shift everything up one tile" aria-label="Shift base up">&#9650;</button>
+          <button class="left" data-shift="-1,0" title="Shift everything left one tile" aria-label="Shift base left">&#9664;</button>
+          <button class="down" data-shift="0,1" title="Shift everything down one tile" aria-label="Shift base down">&#9660;</button>
+          <button class="right" data-shift="1,0" title="Shift everything right one tile" aria-label="Shift base right">&#9654;</button>
+        </div>
+        <div class="muted" id="shiftRoom"></div>
+      </div>
+    </details>
     <details open id="secExport">
       <summary>Save &amp; send to the bot</summary>
       <div class="sec">
@@ -341,7 +362,7 @@
         <b>Wall</b> (<kbd>W</kbd>): press and drag a straight line.<br>
         <b>Erase</b> (<kbd>E</kbd>): tap or drag over pieces.<br>
         <b>Place</b>: pick a piece on the left, tap tiles. <kbd>Esc</kbd> stops.<br>
-        Arrow keys move the selection one tile.<br>
+        Arrow keys move the selection one tile; <kbd>Shift</kbd>+arrows move the whole base.<br>
         <kbd>Del</kbd> removes, <kbd>Ctrl</kbd>+<kbd>Z</kbd>/<kbd>Y</kbd> undo/redo, <kbd>Ctrl</kbd>+<kbd>A</kbd> select all, <kbd>F</kbd> fit.<br>
         Zoom: wheel, pinch or +/&minus;. Pan: drag empty space, right/middle drag, or two fingers.<br>
         <b>On a phone</b>: tap a piece to select it, then drag it or use the arrows. Drag anywhere else to move
@@ -1011,6 +1032,7 @@ function updatePanels() {
   $('exportWarn').innerHTML = outside ? '<span style="color:var(--bad)">' + outside + ' piece(s) are outside the grid &mdash; move or delete them before exporting.</span>'
     : probs.length ? '<span style="color:var(--warn)">' + probs.length + ' problem(s) left &mdash; the bot may skip or misplace those pieces.</span>' : '';
 
+  updateShiftPanel();
   $('undoBtn').disabled = !undoStack.length;
   $('redoBtn').disabled = !redoStack.length;
 }
@@ -1168,6 +1190,55 @@ function nudge(dx, dy) {
   for (const p of sel) { const s = info(p.type).size; minX = Math.min(minX, p.x); minY = Math.min(minY, p.y); maxX = Math.max(maxX, p.x + s); maxY = Math.max(maxY, p.y + s); }
   if (minX + dx < 0 || minY + dy < 0 || maxX + dx > N || maxY + dy > N) { toast('Edge of the grid'); return; }
   mutate(() => { for (const p of sel) { p.x += dx; p.y += dy; p.unsure = false; } });
+}
+
+// Free tiles between the base and each edge of the grid, over the pieces that are inside it
+// (pieces already outside don't count: shifting may be what brings them back in).
+function baseRoom() {
+  ensureDerived();
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const p of pieces) {
+    if (invalid.get(p.id) === 'outside grid') continue;
+    const s = info(p.type).size;
+    minX = Math.min(minX, p.x); minY = Math.min(minY, p.y); maxX = Math.max(maxX, p.x + s); maxY = Math.max(maxY, p.y + s);
+  }
+  if (minX === Infinity) return null;
+  return { up: minY, down: N - maxY, left: minX, right: N - maxX };
+}
+function roomFor1(room, dx, dy) {
+  return dx < 0 ? room.left : dx > 0 ? room.right : dy < 0 ? room.up : room.down;
+}
+// Every piece one tile over. Keeps the unsure flags: the whole base moving says nothing about any one piece.
+function shiftBase(dx, dy) {
+  if (!pieces.length) return false;
+  const room = baseRoom();
+  if (room && roomFor1(room, dx, dy) < 1) { toast('The base already touches that edge'); return false; }
+  return mutate(() => { for (const p of pieces) { p.x += dx; p.y += dy; } });
+}
+function updateShiftPanel() {
+  const room = baseRoom();
+  for (const b of document.querySelectorAll('[data-shift]')) {
+    const [dx, dy] = b.dataset.shift.split(',').map(Number);
+    b.disabled = !pieces.length || (room && roomFor1(room, dx, dy) < 1);
+  }
+  $('shiftRoom').innerHTML = room
+    ? 'Free tiles: &#9650; ' + room.up + ' &middot; &#9660; ' + room.down + ' &middot; &#9664; ' + room.left + ' &middot; &#9654; ' + room.right
+    : (pieces.length ? 'Every piece is outside the grid.' : '');
+}
+// one tile a click, and keep going while held
+for (const b of document.querySelectorAll('[data-shift]')) {
+  const [dx, dy] = b.dataset.shift.split(',').map(Number);
+  let timer = 0, rep = 0;
+  const stop = () => { clearTimeout(timer); clearInterval(rep); timer = rep = 0; };
+  b.addEventListener('pointerdown', e => {
+    if (e.button) return;
+    e.preventDefault();
+    stop();
+    if (!shiftBase(dx, dy)) return;
+    timer = setTimeout(() => { rep = setInterval(() => { if (!shiftBase(dx, dy)) stop(); }, 110); }, 400);
+  });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, stop);
+  b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); shiftBase(dx, dy); } });
 }
 
 // ---------------------------------------------------------------------------
@@ -1425,10 +1496,10 @@ document.addEventListener('keydown', e => {
       else if (selected.size) { selected.clear(); panelsDirty = true; requestDraw(); }
       break;
     case 'Delete': case 'Backspace': e.preventDefault(); deleteSelected(); break;
-    case 'ArrowUp': e.preventDefault(); nudge(0, -1); break;
-    case 'ArrowDown': e.preventDefault(); nudge(0, 1); break;
-    case 'ArrowLeft': e.preventDefault(); nudge(-1, 0); break;
-    case 'ArrowRight': e.preventDefault(); nudge(1, 0); break;
+    case 'ArrowUp': e.preventDefault(); (e.shiftKey ? shiftBase : nudge)(0, -1); break;
+    case 'ArrowDown': e.preventDefault(); (e.shiftKey ? shiftBase : nudge)(0, 1); break;
+    case 'ArrowLeft': e.preventDefault(); (e.shiftKey ? shiftBase : nudge)(-1, 0); break;
+    case 'ArrowRight': e.preventDefault(); (e.shiftKey ? shiftBase : nudge)(1, 0); break;
     case 'v': case 'V': setTool('select'); break;
     case 'b': case 'B': setTool('box'); break;
     case 'w': case 'W': setTool('wall'); break;

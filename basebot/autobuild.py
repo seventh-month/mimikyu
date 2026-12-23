@@ -87,6 +87,7 @@ REFUSED = "refused: the spot is taken"
 UNCHECKED = "(not checked)"
 TRAY_UNCHANGED = "the tray didn't change"  # a trap the game refused
 WALL_ALERT = 8  # walls checked one by one after a checked wall went wrong
+START_TRIES = 3  # drops of a wall run's first wall, when one lands off target and is taken back
 # Where to tap a piece to select it for Remove, as a fraction of its footprint from its back
 # corner (0.5 is the middle): towards the back, away from taller sprites in front of it.
 REMOVE_TAP = 0.35
@@ -985,9 +986,10 @@ class AutoBuilder:
         self.log(f"walls: {laid} down after {self.arrow_drags} arrow drags; {len(left)} left to drop one by one")
         todo[:0] = [Building("wall", x, y) for x, y in left]
 
-    def lay_leg(self, leg: Leg, report: BuildReport, tag: str) -> list[Tile]:
+    def lay_leg(self, leg: Leg, report: BuildReport, tag: str, blocked: bool = False) -> list[Tile]:
         """Lay one run of walls: drop its first wall if it has no wall to start from, then drag
-        on with the arrow. Returns the walls it didn't put down."""
+        on with the arrow. Returns the walls it didn't put down. ``blocked``: this line already
+        stopped once at a wall whose arrow didn't show (it isn't restarted, or struck, again)."""
         tiles = list(leg.tiles)
         anchor = leg.anchor
         while tiles and self.walls[tiles[0]]:  # laid already, by a run that went further: go on from it
@@ -999,47 +1001,63 @@ class AutoBuilder:
                 return tiles
             anchor = None
         if anchor is None:
-            found = self.find_card({"wall"})
-            if found is None:
-                return tiles
-            card, frame, tray = found
-            if self.low_walls:
-                # The wall cards sit side by side in the tray: take the one on screen with the
-                # fewest strikes (searching the whole tray for one took minutes on a full build).
-                card = min((c for c in tray.cards if c.label == "wall"),
-                           key=lambda c: self.wall_strikes(card_picture(c, frame)))
-                if self.wall_strikes(card_picture(card, frame)) >= 2:
-                    self.log(f"  [{tag}] no wall card has enough walls left for a run; the rest go down one by one")
-                    self.runs_stopped = True
+            # The run starts from this drop. One that lands a tile off is taken back (Remove) and
+            # dropped again: giving up there sent whole lines to the one by one drops (61 of 282
+            # walls on 2026-12-23, six runs whose first wall landed a tile off).
+            for _ in range(START_TRIES):
+                found = self.find_card({"wall"})
+                if found is None:
                     return tiles
-            self.run_card = card_picture(card, frame)
-            self.tray_top = tray.top
-            b = Building("wall", *tiles[0])
-            self.force_check = True  # the run starts from it: it must be where it's meant to be
-            try:
-                res = self.place(b, card, frame, tray)
-            finally:
-                self.force_check = False
-            where = f" (landed {res.landed})" if res.status in ("misplaced", "corrected", "removed") else ""
-            self.log(f"[{tag}] wall -> ({b.x}, {b.y}): {res.status}{where} {res.note}".rstrip())
-            if res.status not in ("placed", "corrected", "misplaced"):  # failed, removed, off screen:
+                card, frame, tray = found
+                if self.low_walls:
+                    # The wall cards sit side by side in the tray: take the one on screen with the
+                    # fewest strikes (searching the whole tray for one took minutes on a full build).
+                    card = min((c for c in tray.cards if c.label == "wall"),
+                               key=lambda c: self.wall_strikes(card_picture(c, frame)))
+                    if self.wall_strikes(card_picture(card, frame)) >= 2:
+                        self.log(f"  [{tag}] no wall card has enough walls left for a run; "
+                                 "the rest go down one by one")
+                        self.runs_stopped = True
+                        return tiles
+                self.run_card = card_picture(card, frame)
+                self.tray_top = tray.top
+                b = Building("wall", *tiles[0])
+                self.force_check = True  # the run starts from it: it must be where it's meant to be
+                try:
+                    res = self.place(b, card, frame, tray)
+                finally:
+                    self.force_check = False
+                where = f" (landed {res.landed})" if res.status in ("misplaced", "corrected", "removed") else ""
+                self.log(f"[{tag}] wall -> ({b.x}, {b.y}): {res.status}{where} {res.note}".rstrip())
+                if res.status != "removed":
+                    break
+            if res.status not in ("placed", "corrected", "misplaced"):  # failed, off screen, still off:
                 return tiles  # it's dropped again later, one by one
             report.steps.append(res)
-            if res.status == "misplaced":  # not where the run starts: the rest go one by one
-                return tiles[1:]
+            if res.status == "misplaced":
+                # It isn't where the run starts. Unless it went down on the run's own line (a run
+                # from a wall that may not be there would strike its card as nearly out), start
+                # the rest of the run afresh with a drop one tile on.
+                rest = tiles[1:]
+                if res.landed in rest or len(rest) < MIN_START or self.runs_stopped:
+                    return rest
+                return self.lay_leg(Leg(None, leg.direction, rest), report, tag, blocked)
             anchor = tiles.pop(0)
-        left = self.extend_run(anchor, leg.direction, tiles, report, tag)
-        if self.run_blocked and len(left) >= MIN_START and not self.runs_stopped:
+        left = self.extend_run(anchor, leg.direction, tiles, report, tag, strike=not blocked)
+        if self.run_blocked and len(left) >= MIN_START and not self.runs_stopped and not blocked:
             # It couldn't go on from a wall (no big arrows: the tray is nearly out of its level).
-            # Start the rest afresh with a drop, from another card.
-            return self.lay_leg(Leg(None, leg.direction, left), report, tag)
+            # Start the rest afresh with a drop, from another card: once. Stopped again, it's the
+            # line, not the card: the rest go one by one (the 2026-12-23 build restarted one edge
+            # line four times, striking a card each time, until no card was left for any run).
+            return self.lay_leg(Leg(None, leg.direction, left), report, tag, blocked=True)
         return left
 
     def extend_run(self, anchor: Tile, direction: str, tiles: list[Tile], report: BuildReport,
-                   tag: str) -> list[Tile]:
+                   tag: str, strike: bool = True) -> list[Tile]:
         """Drag ``anchor``'s arrow to lay ``tiles`` (the next walls along ``direction``), then
         read how far the run went: short, drag again from its end; too far, take the extra
-        walls back off. Returns the walls still not down."""
+        walls back off. Returns the walls still not down. ``strike``: a wall whose arrow won't
+        show marks its card as nearly out (see ``strike_wall``)."""
         dx, dy = AXES[direction]
         tray_top = self.tray_top
         clean = self.screen.last if self.screen.last is not None else self.screen.screenshot()
@@ -1067,7 +1085,15 @@ class AutoBuilder:
                 clean, misses, unseen = self.screen.screenshot(), misses + 1, unseen + 1
                 if unseen >= 2:  # looked four times over two taps: its level is nearly out in the tray
                     self.run_blocked = True
-                    if self.run_card is not None:
+                    if on_edge(Building("wall", *anchor)):
+                        # Not the stock: walls on the edge in the 2026-12-23 build missed their
+                        # arrow while the tray held over 100 walls of two levels. Strikes from them
+                        # stopped every run for the rest of the build.
+                        self.log(f"  [{tag}] it's on the village's edge, so its wall card isn't marked "
+                                 "as nearly out")
+                    elif not strike:
+                        self.log(f"  [{tag}] this line stopped once already; its wall card isn't marked again")
+                    elif self.run_card is not None:
                         self.strike_wall(self.run_card)
                         self.log(f"  [{tag}] that wall's level must be nearly out in the tray; "
                                  "new runs start from another wall card")

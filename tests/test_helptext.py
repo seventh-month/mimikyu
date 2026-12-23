@@ -24,7 +24,7 @@ def test_people_are_only_offered_what_they_can_use():
     assert not {"admin", "generate", "whitelist", "tokens", "shop", "accounts"} & set(keys)
     assert "/addbase" not in topic_embed(member, "bases").description  # admin-only parts left out
     assert "/addbase" in topic_embed(EVERYTHING, "bases").description
-    assert [t.key for t in topics_for(Viewer())] == ["scan", "bases", "updates"]  # building off
+    assert [t.key for t in topics_for(Viewer())] == ["scan", "bases", "townhall", "updates"]  # building off
     asked = topic_embed(member, "whitelist").description  # asked anyway: no hint that admin commands exist
     assert "no help for `whitelist`" in asked and "admin" not in asked.lower()
     assert find("replay").key == "scan" and find("buy").key == "shop"

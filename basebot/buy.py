@@ -36,7 +36,9 @@ from datetime import datetime, timedelta, timezone
 import discord
 from discord import app_commands
 
-from . import looks
+from pathlib import Path
+
+from . import looks, stats, voice
 from .coc import CocError, ranked_season_end
 from .shop import Pack, ShopStore, StripeAPI, now_ts
 
@@ -49,6 +51,12 @@ SEASON_CHECK = (
 )  # how often to ask the CoC API when the season ends (and when one does)
 SEASON_RETRY = 15 * 60  # after the API failed
 CHECKOUT_MINUTES = 31  # Stripe's shortest checkout life is 30 minutes
+PROOF_EVERY = 3600  # seconds between re-counting the builds the shop message boasts about
+PROOF_MIN = 10  # builds before the shop message shows the numbers (a handful looks thin)
+SHOP_IMAGE = "shop.png"  # the shop message's picture, when it's a file
+# The line that answers the first worry: the bot never logs in to the buyer's account.
+SAFE = ("\N{SHIELD} **Your account is never touched.** Mimikyu builds on its own game accounts and "
+        "sends you a link: tap it in Clash of Clans and the base is copied into your layouts.")
 
 CUSTOMER = discord.PermissionOverwrite(
     view_channel=True,
@@ -126,14 +134,25 @@ def support_mention(shop: "Shop") -> str:
     return f"<@{shop.support_id}>" if shop.support_id else ""
 
 
-def welcome_embed(shop: "Shop", member, pack: Pack) -> discord.Embed:
-    """The first message in a buyer's new channel: what they got, and three steps to a copied base."""
+def free_scans(shop: "Shop") -> int:
+    return getattr(shop.bot, "free_scans", 0)
+
+
+def welcome_embed(shop: "Shop", member, pack: Pack, pick=None) -> discord.Embed:
+    """The first message in a buyer's new channel: what they got, and three steps to a copied base.
+    A member who's had bases built before is welcomed back, with their track record."""
     who = support_mention(shop)
+    members = getattr(shop.bot, "members", None)
+    record = members.record(member.id) if members is not None else None
+    back = bool(record and record.bases)
     e = discord.Embed(
-        title="Welcome to Mimikyu \N{GHOST}",
+        title=f"Welcome {'back ' if back else ''}to Mimikyu \N{GHOST}",
         colour=looks.GOOD,
-        description=f"Thanks for your purchase! You got **{pack.gives}**.\n"
-        "Show Mimikyu any base and it builds it for you, then sends a link that copies it into your game.",
+        description=f"*{voice.welcome(back, pick)}*\n\n"
+        f"Thanks for your purchase, {getattr(member, 'display_name', None) or member.name}! "
+        f"You got **{pack.gives}**."
+        + (f"\n\N{TROPHY} So far: {voice.track_record(record.bases, record.minutes, record.share)}" if back else "")
+        + f"\n\n{SAFE}",
     )
     e.add_field(
         name="How it works (right here, in this channel)",
@@ -145,15 +164,19 @@ def welcome_embed(shop: "Shop", member, pack: Pack) -> discord.Embed:
             "to copy the base."
         ),
     )
+    tokens = ("1 token = 1 base built. Screenshot scans and rescans are free; a replay link scan takes the token "
+              "(and covers its build). If a build fails, you get the token back." if free_scans(shop) else
+              "1 token = 1 scan + its build. If it fails, you get the token back.")
     e.add_field(
         name="Tokens",
         inline=False,
         value=(
-            "1 token = 1 scan + its build. If it fails, you get the token back."
+            tokens
             + (" A **season pass** gives unlimited scans and builds until the season ends." if shop.sells_pass
                else "")
             + "\nI'll remind you here when you're down to your last one. "
-            "`/tokens balance` to check · **Top up** below for more · `/help` for everything else"
+            "`/tokens balance` to check · **Top up** below for more · `/mybases` for every base built for you · "
+            "`/help` for everything else"
         ),
     )
     if who:
@@ -196,6 +219,10 @@ class Shop:
             {}
         )  # checkout -> the buyer's private pay message
         self.front_state = None  # what the shop message last showed
+        self.image = ""  # SHOP_IMAGE: the shop message's picture (a link or a file); "" for none
+        self.proof: stats.Stats | None = None  # every build so far, for the shop message's numbers
+        self.proof_at = float("-inf")  # time.monotonic() of the last count
+        self.library_size = 0  # bases in /bases, also on the shop message
 
     # --- setup --------------------------------------------------------------------------
     async def load_packs(self) -> None:
@@ -282,9 +309,12 @@ class Shop:
         """Post the shop message in the buy channel, or edit it when what it shows changed."""
         if not self.ready:
             return
+        await asyncio.to_thread(self.load_proof)
         running = self.sells_pass and self.store.season_running()
+        st = self.proof
         state = (tuple(self.packs), running, self.store.season_end if running else None,
-                 self.store.spot_limit, self.spots_free())
+                 self.store.spot_limit, self.spots_free(), self.library_size,
+                 (st.builds, round(st.on_target_share or 0, 3), round(st.typical_minutes() or 0)) if st else None)
         if state == self.front_state and not force:
             return
         ch = self.bot.get_channel(self.buy_channel_id)
@@ -295,11 +325,15 @@ class Shop:
         if self.store.shop_message:
             try:
                 msg = await ch.fetch_message(self.store.shop_message)
-                await msg.edit(embed=embed, view=view)
+                extra = {}
+                if self.has_image_file() and not any(a.filename == SHOP_IMAGE for a in msg.attachments):
+                    extra["attachments"] = [self.image_file()]  # a message from before it had one
+                await msg.edit(embed=embed, view=view, **extra)
             except discord.NotFound:  # deleted: post a new one
                 msg = None
         if msg is None:
-            msg = await ch.send(embed=embed, view=view)
+            picture = self.image_file()
+            msg = await ch.send(embed=embed, view=view, **({"file": picture} if picture is not None else {}))
             self.store.shop_message = msg.id
             self.store.save()
             try:
@@ -383,6 +417,40 @@ class Shop:
             return "everyone on the waitlist gets a DM from me (keep DMs from server members on)"
         who = f"<@&{self.waitlist_role_id}>" if self.waitlist_role_id else "the waitlist"
         return f"{who} gets pinged in <#{self.buy_channel_id}>"
+
+    def spots_line(self) -> str:
+        """How many spots are left, for messages people see before they buy; "" with no limit."""
+        free, limit = self.spots_free(), self.store.spot_limit
+        if free is None:
+            return ""
+        if free == 0:
+            return f"\N{NO ENTRY SIGN} All {limit} spots are taken: `/waitlist join` to hear when one opens."
+        return f"\N{HOURGLASS WITH FLOWING SAND} Only **{free}** of {limit} spots left."
+
+    def load_proof(self, force: bool = False) -> None:
+        """Count the builds so far (hourly): the shop message's numbers."""
+        if not force and time.monotonic() - self.proof_at < PROOF_EVERY:
+            return
+        from .bot import stats_roots
+
+        self.proof_at = time.monotonic()
+        try:
+            self.proof = stats.collect(stats_roots(self.bot))
+        except Exception:  # noqa: BLE001 - only the numbers on the shop message
+            log.exception("shop: counting builds failed")
+        library = getattr(self.bot, "library", None)
+        try:
+            self.library_size = len(library) if library is not None else 0
+        except Exception:  # noqa: BLE001
+            self.library_size = 0
+
+    def has_image_file(self) -> bool:
+        """SHOP_IMAGE is a file that exists (not a link)."""
+        return bool(self.image) and not self.image.startswith(("http://", "https://")) and Path(self.image).is_file()
+
+    def image_file(self) -> discord.File | None:
+        """The shop message's picture as an upload, when SHOP_IMAGE is a file that exists."""
+        return discord.File(Path(self.image), filename=SHOP_IMAGE) if self.has_image_file() else None
 
     async def _member(self, user_id: int):
         guild = self.guild()
@@ -575,6 +643,10 @@ class Shop:
             self.bot.tokens.give(uid, pack.tokens)
         log.info("shop: %s bought %s (%s)", uid, pack.name, pack.gives)
         try:
+            await self.reward_referral(uid)
+        except Exception:  # noqa: BLE001 - what they bought is theirs either way
+            log.exception("shop: the referral reward for %s's purchase failed", uid)
+        try:
             await self.leave_waitlist(uid)
         except Exception:  # noqa: BLE001 - only the role; what they bought is theirs
             log.exception("shop: taking %s off the waitlist failed", uid)
@@ -586,6 +658,48 @@ class Shop:
         ):  # noqa: BLE001 - what they bought is theirs already; the channel can be fixed by hand
             log.exception("shop: couldn't open %s's channel", uid)
         await self._tell_buyer(s["id"], pack, ch)
+
+    async def reward_referral(self, uid: int) -> int | None:
+        """``uid`` just bought: on their first purchase, whoever they named with /refer gets
+        REFERRAL_TOKENS tokens (once) and a ping in their channel (or a DM). Returns who got them."""
+        n = getattr(self.bot, "referral_tokens", 0)
+        members = getattr(self.bot, "members", None)
+        if n <= 0 or members is None or len(self.store.bought(uid)) != 1:
+            return None
+        by = members.pay_referral(uid)
+        if by is None:
+            return None
+        self.bot.tokens.give(by, n)
+        log.info("shop: %s referred %s: +%d token(s)", by, uid, n)
+        text = (f"\N{WRAPPED PRESENT} <@{uid}> bought their first tokens and said you sent them: here's "
+                f"**{n}** free token{'s' if n != 1 else ''}. Thank you! You have **{self.bot.tokens.balance(by)}** now.")
+        if not self.store.channels.get(by):  # their channel closed when they ran out: open it again
+            try:
+                await self.reopen_channel(by)
+            except Exception:  # noqa: BLE001 - the tokens are theirs; the channel can be fixed by hand
+                log.exception("shop: couldn't reopen %s's channel for their referral tokens", by)
+        if self.store.channels.get(by):
+            await self._tell(by, text)
+        else:
+            try:
+                user = self.bot.get_user(by) or await self.bot.fetch_user(by)
+                await user.send(text)
+            except discord.HTTPException as e:
+                log.info("shop: couldn't tell %s about their referral tokens (%s)", by, e)
+        return by
+
+    async def reopen_channel(self, uid: int):
+        """A private channel for ``uid`` again (theirs closed when they ran out of tokens)."""
+        guild = self.guild()
+        if guild is None:
+            return None
+        member = guild.get_member(uid) or await guild.fetch_member(uid)
+        ch = await self.make_channel(guild, member)
+        await ch.set_permissions(member, overwrite=CUSTOMER, reason="Mimikyu referral")
+        self.store.channels[uid] = ch.id
+        self.store.closing.pop(uid, None)
+        self.store.save()
+        return ch
 
     async def _tell_buyer(self, session: str, pack: Pack, ch) -> None:
         """Turn the buyer's private pay message into "you're in", with a button to their channel
@@ -641,6 +755,10 @@ class Shop:
                 if pack.season
                 else f"You now have **{self.bot.tokens.balance(uid)}** tokens."
             )
+            members = getattr(self.bot, "members", None)
+            record = members.record(uid) if members is not None else None
+            if record and record.bases:
+                what += f"\n\N{TROPHY} So far: {voice.track_record(record.bases, record.minutes, record.share)}"
             await ch.send(
                 f"{member.mention} \N{ADMISSION TICKETS} Thanks! **{pack.name}** added. {what}",
                 view=TopUpView(self),
@@ -785,19 +903,24 @@ class Shop:
             return False
         return True
 
-    def out_text(self, closes: int | None = None) -> str:
+    def out_text(self, closes: int | None = None, uid: int | None = None) -> str:
         """The DM a member gets once their last token is used (``closes``: when their channel goes)."""
         if self.store.spot_limit is None:
             again = f"You can buy more any time in <#{self.buy_channel_id}>."
         else:
             again = (f"Your spot has gone to the next person, but you can buy again in <#{self.buy_channel_id}> "
                      "as soon as a spot is free. `/waitlist` there tells you when one opens.")
-        channel = (f"Your channel stays open until <t:{closes}:f> (<t:{closes}:R>) so you can save your last "
-                   "build's pictures and link; buying again before then keeps it.\n\n" if closes else "")
-        return ("\N{SPARKLING HEART} **Thanks for using Mimikyu!** You've used your last token.\n\n"
+        channel = (f"Your channel stays open until <t:{closes}:f> (<t:{closes}:R>); buying again before then "
+                   "keeps it. Your links don't go with it: `/mybases` keeps every base built for you.\n\n"
+                   if closes else "")
+        members = getattr(self.bot, "members", None)
+        record = members.record(uid) if members is not None and uid is not None else None
+        so_far = (f"\N{TROPHY} {voice.track_record(record.bases, record.minutes, record.share)}\n\n"
+                  if record and record.bases else "")
+        return (f"\N{SPARKLING HEART} **Thanks for using Mimikyu!** {voice.goodbye()} You've used your last "
+                f"token.\n\n{so_far}"
                 f"{again}\n\n{channel}"
-                "`/bases` is still yours to use: browse the saved bases and open their layout links in the game, "
-                "no tokens needed.")
+                "`/bases` and `/mybases` are still yours to use, no tokens needed.")
 
     def out_of_tokens(self, uid: int) -> bool:
         """Was a customer, and has nothing left: no tokens and no season pass."""
@@ -810,7 +933,7 @@ class Shop:
         view.add_item(discord.ui.Button(label="Go to the shop", emoji="\N{SHOPPING TROLLEY}", url=self._shop_link()))
         try:
             user = self.bot.get_user(uid) or await self.bot.fetch_user(uid)
-            await user.send(self.out_text(closes), view=view)
+            await user.send(self.out_text(closes, uid), view=view)
         except discord.HTTPException as err:
             log.warning("shop: couldn't DM %s about running out of tokens (%s)", uid, err)
             return False
@@ -1175,14 +1298,42 @@ class TopUpView(discord.ui.View):
         return buy
 
 
+def proof_line(shop: Shop) -> str:
+    """The numbers that sell it: builds so far, accuracy, time; "" until there are enough."""
+    st = shop.proof
+    if st is None or st.builds < PROOF_MIN:
+        return ""
+    bits = [f"**{st.builds:,}** bases built"]
+    if st.on_target_share is not None:
+        bits.append(f"**{st.on_target_share * 100:.0f}%** of pieces on target")
+    typical = st.typical_minutes()
+    if typical is not None:
+        bits.append(f"about **{round(typical)} min** a base")
+    return " · ".join(bits)
+
+
 def front_embed(shop: Shop) -> discord.Embed:
-    """The shop message everyone sees in the buy channel."""
+    """The shop message everyone sees in the buy channel: what it does, proof that it works, how
+    to try it, and the packs."""
     who = support_mention(shop)
+    bot = shop.bot
     e = discord.Embed(
         title="\N{GHOST} Mimikyu: copy any Clash of Clans base",
         colour=looks.BRAND,
-        description="Send a screenshot of any base. Mimikyu builds it and gives you a link to copy it into your game.",
+        description="Seen a base you love? Send Mimikyu a screenshot. It builds that base, wall for wall, and "
+        "gives you a link that copies it straight into your game. No dragging 300 walls about.\n\n" + SAFE,
     )
+    proof = proof_line(shop)
+    if proof:
+        e.add_field(name="\N{TROPHY} So far", value=proof, inline=False)
+    try_ = getattr(bot, "try_channel_id", None)
+    if free_scans(shop) and try_:
+        e.add_field(
+            name="\N{SPARKLES} Try it free",
+            inline=False,
+            value=f"`/scan` a screenshot in <#{try_}> and see the blueprint before you pay "
+            f"({free_scans(shop)} free scan{'s' if free_scans(shop) != 1 else ''} a day). You only pay to build it.",
+        )
     e.add_field(
         name="How it works",
         inline=False,
@@ -1192,12 +1343,18 @@ def front_embed(shop: Shop) -> discord.Embed:
             "**3.** `/scan` a screenshot or replay link, press **Build it**, get your link."
         ),
     )
-    e.add_field(
-        name="Tokens",
-        inline=False,
-        value="1 token = 1 base. Rescans are free. If a scan fails, you get the token back."
-        + (f"\nQuestions? Ping {who}." if who else ""),
-    )
+    tokens = ("1 token = 1 base built. Scanning screenshots is free, and so are rescans. If a build fails, you "
+              "get the token back." if free_scans(shop) else
+              "1 token = 1 base. Rescans are free. If a scan fails, you get the token back.")
+    extra = []
+    if shop.library_size:
+        extra.append(f"`/bases`: **{shop.library_size}** ready-made bases with links, free to browse.")
+    if getattr(bot, "referral_tokens", 0) > 0:
+        n = bot.referral_tokens
+        extra.append(f"A friend sent you? `/refer` them before you buy and they get {n} free token{'s' if n != 1 else ''}.")
+    if who:
+        extra.append(f"Questions? Ping {who}.")
+    e.add_field(name="Tokens", inline=False, value=tokens + ("\n" + "\n".join(extra) if extra else ""))
     free, limit = shop.spots_free(), shop.store.spot_limit
     if free == 0:
         e.add_field(
@@ -1207,7 +1364,8 @@ def front_embed(shop: Shop) -> discord.Embed:
             f"{shop.notify_text()}, and the first to buy gets it.\nAlready have tokens? Top up in your own channel.",
         )
     elif free is not None:
-        e.add_field(name="Spots left", value=f"**{free}** of {limit}", inline=False)
+        e.add_field(name="Spots left", value=f"Only **{free}** of {limit}: once they're gone, there's a waitlist.",
+                    inline=False)
     for p in shop.packs.values():
         value = p.gives[0].upper() + p.gives[1:]
         if p.tokens > 1:
@@ -1219,6 +1377,10 @@ def front_embed(shop: Shop) -> discord.Embed:
             value=f"{stamp(shop.store.season_end)} ({stamp(shop.store.season_end, 'R')})",
             inline=False,
         )
+    if shop.image.startswith(("http://", "https://")):
+        e.set_image(url=shop.image)
+    elif shop.has_image_file():
+        e.set_image(url=f"attachment://{SHOP_IMAGE}")
     e.set_footer(text="Secure payment by Stripe (card, Apple Pay, Google Pay) · My tokens shows what you have")
     return e
 

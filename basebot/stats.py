@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+import statistics
 import time
 from collections import Counter
 from dataclasses import dataclass, field
@@ -16,6 +17,10 @@ from pathlib import Path
 
 from .catalogue import get_type
 
+FULL_PIECES = 100  # a build with fewer pieces is a test or a top-up, not a base
+RECENT_DAYS = 7  # how far back "how long a build takes now" looks
+RECENT_MIN = 3  # builds needed in that time, else the newest RECENT_BUILDS
+RECENT_BUILDS = 10
 MINUTES = re.compile(r"^Built in (\d+) min: (\d+) of (\d+) on target", re.M)
 STAMP = re.compile(r"^(\d{8}-\d{6})")
 
@@ -32,10 +37,23 @@ class Stats:
     cancelled: int = 0  # build folders without a report (cancelled or crashed)
     newest: float | None = None
     by_account: Counter = field(default_factory=Counter)
+    timed: list[tuple[float | None, float, int]] = field(default_factory=list)  # (when, minutes, pieces) a build
 
     @property
     def average_minutes(self) -> float | None:
         return sum(self.minutes) / len(self.minutes) if self.minutes else None
+
+    def typical_minutes(self, now: float | None = None) -> float | None:
+        """How long a full base takes now: the median of the last ``RECENT_DAYS`` days' full-size
+        builds (``FULL_PIECES`` pieces or more), or of the last ``RECENT_BUILDS`` of them if there
+        were fewer than ``RECENT_MIN`` lately. Builds have got much quicker, so the all-time average
+        (old slow builds, tiny test builds) says far more than a build takes today."""
+        now = time.time() if now is None else now
+        full = sorted(((w or 0.0, m) for w, m, n in self.timed if n >= FULL_PIECES), key=lambda t: t[0])
+        recent = [m for w, m in full if w >= now - RECENT_DAYS * 86400]
+        if len(recent) < RECENT_MIN:
+            recent = [m for _, m in full[-RECENT_BUILDS:]]
+        return statistics.median(recent) if recent else None
 
     @property
     def on_target_share(self) -> float | None:
@@ -108,6 +126,7 @@ def collect(roots, days: int | None = None, now: float | None = None) -> Stats:
                 m = None
             if m:
                 st.minutes.append(float(m.group(1)))
+                st.timed.append((when, float(m.group(1)), len(steps)))
     return st
 
 
@@ -121,6 +140,8 @@ def lines(st: Stats, top: int = 6) -> list[tuple[str, str]]:
         ("Builds", f"**{st.builds}** ({st.perfect} perfect)"
                    + (f", {st.cancelled} stopped early" if st.cancelled else "")),
         ("Average time", f"**{avg:.0f} min**" if avg is not None else "unknown"),
+        ("Full base now", f"**{now:.0f} min** (median of recent full builds)"
+         if (now := st.typical_minutes()) is not None else "no full builds yet"),
         ("On target", f"**{share * 100:.1f}%** of {st.pieces} pieces" if share is not None else "unknown"),
     ]
     if st.failed:

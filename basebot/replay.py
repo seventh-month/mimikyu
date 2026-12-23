@@ -2,9 +2,11 @@
 
 A replay link (the game's Share link next to Replay in the battle log) opens the replay
 straight from the village: the link goes to the game as an Android VIEW intent, as tapping it
-on a phone would. A replay opens zoomed all the way out with the whole base in view, and
-pausing it at once keeps troops and spells off the base, so one screenshot is all it takes.
-Return Home then goes back to the village.
+on a phone would. A replay opens zoomed all the way out with the whole base in view. On some
+bases the decorations show at first and confuse the scan; they clear while the replay plays (not
+while it's paused), so it plays for ``DECORATION_WAIT`` seconds and is then paused, keeping most
+troops and spells off the base, so one screenshot is all it takes. Return Home then goes back to
+the village.
 
 Never taps Revenge, the share icon or Find a Match: only the buttons named above.
 """
@@ -99,8 +101,9 @@ def _home(device, log) -> None:
         raise ReplayError(str(e)) from e
 
 
-def open_replay_link(device, link: str, log=print) -> None:
-    """From the village, open a replay link (see ``replay_link``) in the game and pause it."""
+def open_replay_link(device, link: str, log=print, play: float = 0) -> None:
+    """From the village, open a replay link (see ``replay_link``) in the game, let it play for
+    ``play`` seconds once it's in view, and pause it."""
     clean = replay_link(link)
     if clean is None:
         raise ReplayError("That isn't a replay link. In the game: battle log, the share icon next to Replay, "
@@ -115,17 +118,26 @@ def open_replay_link(device, link: str, log=print) -> None:
         raise ReplayError("The game didn't open that replay. Replays expire a while after the battle: is the "
                           "link recent, and copied whole?")
     _settled(device)
+    if play > 0:
+        log(f"letting the replay play {play:g}s for the decorations to clear")
+        time.sleep(play)
     device.tap(*pause)
     if _wait_for(device, "replay_play_button.png", timeout=5) is None:
         raise ReplayError("Couldn't pause the replay.")
     log("opened the replay link and paused it")
 
 
-def capture_replay_link(device, link: str, log=print) -> np.ndarray:
-    """A screenshot of the base in the replay ``link``, taken paused right at its start.
+# Seconds the replay plays before it's paused for the screenshot. Decorations on some bases confuse
+# the scan until they've cleared, which happens only while the replay plays; the scan can't tell
+# which bases have them, so every replay plays this long.
+DECORATION_WAIT = 5.0
+
+
+def capture_replay_link(device, link: str, log=print, wait: float = DECORATION_WAIT) -> np.ndarray:
+    """A screenshot of the base in the replay ``link``, paused ``wait`` seconds into it.
     Leaves the game on the village, whatever happens."""
     try:
-        open_replay_link(device, link, log)
+        open_replay_link(device, link, log, play=wait)
         time.sleep(0.5)
         return device.screenshot()
     finally:
