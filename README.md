@@ -6,7 +6,7 @@ with every building colour-coded and labelled (see `samples/demo_render.png`).
 
 On its own it only reads the image you send; it doesn't use Supercell's servers.
 With building switched on (below) it can also open a replay in the game on its
-emulator, from a replay link or the account's battle log, and read the base from that.
+emulator from a replay link, and read the base from that.
 
 ## What works today
 
@@ -41,13 +41,11 @@ visible) or a screen recording of a replay's first seconds (the bot uses the
 sharpest frame before troops are deployed). It replies with the blueprint; the
 **layout.json** button under it sends you the layout file privately.
 
-`/replay link:<replay link>`: paste a replay link (in the game: battle log, the share
-icon next to **Replay**, **Share link**). The bot opens it in the game on a free
-account's emulator, pauses it before troops land, posts the screenshot and scans it
-like `/scan` (with **Build it**). Without a link, `number` (1 = newest), `battle_log`
-(attack/defense) and `ranked` pick a replay from that account's own battle log instead.
-Bot admins (`WHITELIST_ADMINS`) only, and needs the emulator setup below. Replays
-expire some time after the battle; an expired link gets a message saying so.
+`/scan replay_link:<replay link>`: paste a replay link instead of a screenshot (in the
+game: battle log, the share icon next to **Replay**, **Share link**). The bot opens it in
+the game on a free account's emulator, pauses it before troops land, posts the screenshot
+and scans it (with **Build it**). Needs the emulator setup below. Replays expire some time
+after the battle; an expired link gets a message saying so.
 `python -m basebot.cli replay --link <link> --serial <serial>` does the capture alone.
 
 ### Building scanned bases on your account

@@ -26,11 +26,10 @@ from .render import render_layout
 
 def cmd_replay(args) -> None:
     from .device import Device
-    from .replay import capture_replay, capture_replay_link
+    from .replay import capture_replay_link
 
     device = Device(args.serial, args.adb)
-    frame = (capture_replay_link(device, args.link) if args.link else
-             capture_replay(device, args.number, args.log, "ranked" if args.ranked else "battle"))
+    frame = capture_replay_link(device, args.link)
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     cv2.imwrite(str(out), frame)
@@ -391,11 +390,8 @@ def main() -> None:
     bp.add_argument("--out", default="out/blueprint_layout.json")
     bp.set_defaults(func=cmd_blueprint)
 
-    rp = sub.add_parser("replay", help="open a replay from the game's battle log and screenshot its base")
-    rp.add_argument("--link", default=None, help="a replay link to open in the game instead of the battle log")
-    rp.add_argument("--number", type=int, default=1, help="1 = the newest replay that still has a Replay button")
-    rp.add_argument("--log", choices=("attack", "defense"), default="attack")
-    rp.add_argument("--ranked", action="store_true", help="the Ranked Battle log")
+    rp = sub.add_parser("replay", help="open a replay link in the game and screenshot its base")
+    rp.add_argument("--link", required=True, help="the replay link (the game's Share link next to Replay)")
     rp.add_argument("--out", default="out/replay.png")
     rp.add_argument("--serial", default=None, help="ADB device serial, e.g. 127.0.0.1:16416 for MuMu instance 1")
     rp.add_argument("--adb", default=None)

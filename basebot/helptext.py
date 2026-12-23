@@ -167,7 +167,7 @@ def _tokens(v: Viewer) -> str:
         "`/tokens balance` shows how many you have."
     )
     if v.shop:
-        text += " Buy more with `/buy`" + (f" in <#{v.buy_channel_id}>." if v.buy_channel_id else ".")
+        text += " Buy more" + (f" in <#{v.buy_channel_id}>." if v.buy_channel_id else " from the shop.")
     if v.admin:
         text += ("\n\n**Admins**: `/tokens give`, `take`, `set` and `remove` change a member's tokens; "
                  "`/tokens list` shows everyone's; `/tokens balance member` shows someone else's.")
@@ -176,30 +176,22 @@ def _tokens(v: Viewer) -> str:
 
 def _buy(v: Viewer) -> str:
     return (
-        "Opens the shop" + (f" (in <#{v.buy_channel_id}>)" if v.buy_channel_id else "")
+        "The shop is the message" + (f" in <#{v.buy_channel_id}>" if v.buy_channel_id else " in the buy channel")
         + ": pick a pack of tokens" + (" or a season pass" if v.season_pass else "")
         + " and pay on Stripe's checkout page. What you bought arrives within seconds of paying, with a "
         "private channel of your own to use the bot in."
         + ("\n\n`/season status` says when the season, and every season pass, ends." if v.season_pass else "")
-        + ("\n\n**Admins**: `/refund member` refunds the unused part of their latest purchase"
+        + "\n\nIn your own channel, the **Top up** buttons buy more right there, and you get a reminder "
+        "when you're down to your last token."
+        + "\n\n**Sold out?** Only so many members can have tokens at once. When it's full, press **Join Waitlist** "
+        "(or `/waitlist join`): when a spot opens, the whole waitlist is told at once and the first to buy gets it. "
+        "`/spots status` shows how many are free; `/waitlist leave` takes you off."
+        + ("\n\n**Admins**: `/spots limit number` caps how many members have tokens at once (0: no limit); "
+           "`/spots notify` picks how the waitlist is told (role ping or DMs). "
+           "`/refund member` refunds the unused part of their latest purchase"
            + ("; `/season end` and `/season auto` set when the season ends." if v.season_pass else ".")
            if v.admin else "")
     )
-
-
-def _replay(v: Viewer) -> str:
-    text = (
-        "Scans a base from a replay, instead of a screenshot. Paste a replay `link` from the game: battle "
-        "log, the share icon next to **Replay**, then **Share link**.\n\n"
-        "The bot opens the replay, pauses it before any troops land, screenshots the base and replies like "
-        "`/scan`, with the blueprint and **Build it**."
-        + (" It costs what a `/scan` costs." if v.pays else "")
-    )
-    if v.admin:
-        text += ("\n\n**Bot admins**: without a link it opens a replay from the bot account's own battle log: "
-                 "`battle_log` picks the attack or defense log, `number` 1 is the newest that still has a "
-                 "replay, `ranked` uses the Ranked Battle log, `account` picks the account.")
-    return text
 
 
 def _generate(v: Viewer) -> str:
@@ -214,14 +206,15 @@ def _generate(v: Viewer) -> str:
 
 
 def _bases(v: Viewer) -> str:
-    return (
-        "The library of saved bases, with their links. Every build that's saved and shared adds to it, and "
-        "scans of a base in it show its link instead of building it again.\n"
-        "\N{BULLET} `/bases`: browse them, with pictures and numbers.\n"
-        "\N{BULLET} `/addbase links`: add bases from layout links (up to several at once); the bot opens "
-        "each one in the game and screenshots it, or give your own `screenshot` for a single link.\n"
-        "\N{BULLET} `/removebase number`: take one out (the # on its page in `/bases`)."
-    )
+    text = ("The library of saved bases, with their links. Every build that's saved and shared adds to it, and "
+            "scans of a base in it show its link instead of building it again.\n"
+            "\N{BULLET} `/bases`: browse them, with pictures and numbers; pick one to see it full size and open "
+            "its layout link in the game. Free, even with no tokens left.")
+    if v.admin:
+        text += ("\n\N{BULLET} `/addbase links`: add bases from layout links (up to several at once); the bot "
+                 "opens each one in the game and screenshots it, or give your own `screenshot` for a single link.\n"
+                 "\N{BULLET} `/removebase number`: take one out (the # on its page in `/bases`).")
+    return text
 
 
 def _whitelist(v: Viewer) -> str:
@@ -260,17 +253,18 @@ def _admin_commands(v: Viewer) -> str:
         "\N{BULLET} `/whitelist list`: who's on it",
         "",
         "**Bases**",
-        "\N{BULLET} `/replay` without a link: a replay from the bot account's battle log",
         "\N{BULLET} `/generate`: a new TH19 base from the saved ones (`style: Rings` for a ring of walls)",
         "\N{BULLET} `/bases`, `/addbase links`, `/removebase number`: the saved bases",
     ]
     if v.building:
         lines += ["", "**The game accounts**",
                   "\N{BULLET} `/accounts`: what each game account is doing"
-                  + ("; `/share`, `/resume` and `/replay` take an `account`" if v.multi else ""),
+                  + ("; `/share` and `/resume` take an `account`" if v.multi else ""),
                   "\N{BULLET} `/status` also shows each account to admins"]
     if v.shop:
-        lines += ["", "**Shop**", "\N{BULLET} `/refund member`: refund the unused part of their latest purchase"]
+        lines += ["", "**Shop**", "\N{BULLET} `/refund member`: refund the unused part of their latest purchase",
+                  "\N{BULLET} `/spots limit number`: most members with tokens at once (0: no limit); "
+                  "`/spots notify role|dm`: how the waitlist hears a spot opened; `/spots status`: who's waiting"]
         if v.season_pass:
             lines.append("\N{BULLET} `/season end date` / `/season auto`: when the season (and its passes) ends")
     lines += ["", "**The bot**",
@@ -296,12 +290,10 @@ TOPICS: list[Topic] = [
           lambda v: v.building and v.multi and v.admin, _accounts),
     Topic("tokens", "\N{ADMISSION TICKETS} Tokens · /tokens balance", "what a token buys",
           lambda v: v.pays or v.admin, _tokens),
-    Topic("buy", "\N{SHOPPING TROLLEY} /buy", "buy tokens", lambda v: v.shop, _buy),
-    Topic("replay", "\N{FILM FRAMES} /replay `link` `[title]`", "scan a base from a replay link", _building,
-          _replay),
+    Topic("shop", "\N{SHOPPING TROLLEY} Buying tokens", "buy tokens", lambda v: v.shop, _buy),
     Topic("generate", "\N{GAME DIE} /generate `[seed]` `[title]` `[style]` (admins)",
           "make a new base", _admin, _generate),
-    Topic("bases", "\N{BOOKS} /bases · /addbase · /removebase (admins)", "the saved bases", _admin, _bases),
+    Topic("bases", "\N{BOOKS} /bases", "browse the saved bases and their links", lambda v: True, _bases),
     Topic("whitelist", "\N{SCROLL} /whitelist add · remove · list (admins)", "who may build", _admin,
           _whitelist),
     Topic("updates", "\N{CHEERING MEGAPHONE} /updates channel · off · status", "bot news in your server",
@@ -309,9 +301,10 @@ TOPICS: list[Topic] = [
 ]
 # Other names people might type for a topic.
 ALIASES = {"build it": "build", "cancel": "build", "save": "share", "save & share": "share", "link": "share",
-           "queue": "status", "token": "tokens", "shop": "buy", "season": "buy", "refund": "buy",
+           "queue": "status", "token": "tokens", "buy": "shop", "season": "shop", "refund": "shop",
+           "waitlist": "shop", "spots": "shop", "replay": "scan",
            "addbase": "bases", "removebase": "bases", "library": "bases", "announce": "updates",
-           "servers": "updates", "info": "scan", "admins": "admin", "give": "admin", "take": "admin"}
+           "servers": "updates", "admins": "admin", "give": "admin", "take": "admin"}
 
 
 def topics_for(v: Viewer) -> list[Topic]:

@@ -180,7 +180,8 @@ def buyer(uid, guild):
 
 def test_buying_tokens_opens_a_channel(tmp_path):
     bot, shop, api, guild = make_shop(tmp_path)
-    assert {"buy", "season", "refund"} <= {c.name for c in bot.tree.get_commands()}
+    names = {c.name for c in bot.tree.get_commands()}
+    assert {"season", "refund"} <= names and "buy" not in names
     assert shop.packs[TEN].name == "10x Tokens" and shop.packs[TEN].cost == "£5.00"
 
     s = asyncio.run(shop.checkout(buyer(ALICE, guild), shop.packs[TEN]))
@@ -301,11 +302,11 @@ def test_customer_channels_and_the_buy_channel(tmp_path):
 
     assert bot.channel_allowed(where(ALICE, 555))  # her channel
     assert not bot.channel_allowed(where(ALICE, 123))  # elsewhere in the shop's server
-    assert bot.channel_allowed(where(BOB, BUY, "buy")) and bot.channel_allowed(where(BOB, BUY, "tokens balance"))
+    assert bot.channel_allowed(where(BOB, BUY, "help")) and bot.channel_allowed(where(BOB, BUY, "tokens balance"))
     assert not bot.channel_allowed(where(BOB, BUY, "scan"))
     assert bot.channel_allowed(where(ADMIN, 123))
     assert bot.where_to_use(where(ALICE, 123)) == "Use me in your channel, <#555>."
-    assert f"/buy` in <#{BUY}>" in bot.where_to_use(where(BOB, 123))
+    assert f"Buy tokens in <#{BUY}>" in bot.where_to_use(where(BOB, 123))
 
 
 def test_missing_permissions_are_named(tmp_path, caplog):
@@ -385,6 +386,7 @@ class FrontChannel(Channel):
 
     async def send(self, text=None, embed=None, view=None, **kw):
         m = Message(500 + len(self.messages), self, embed, view)
+        m.text = text
         self.messages[m.id] = m
         return m
 

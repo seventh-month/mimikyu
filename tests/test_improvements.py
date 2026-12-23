@@ -254,11 +254,10 @@ def test_members_get_friendly_errors():
 
 def test_admin_commands_are_hidden_from_members(tmp_path):
     bot, _ = make_bot(tmp_path)
-    for name in ("accounts", "servers", "generate", "stats", "addbase", "removebase", "bases", "announce",
-                 "whitelist"):
+    for name in ("accounts", "servers", "generate", "stats", "addbase", "removebase", "announce", "whitelist"):
         cmd = bot.tree.get_command(name)
         assert cmd is not None and cmd.default_permissions is not None and cmd.default_permissions.administrator, name
-    for name in ("scan", "build", "help", "share", "status"):
+    for name in ("scan", "build", "help", "share", "status", "bases"):
         assert bot.tree.get_command(name).default_permissions is None, name
 
 

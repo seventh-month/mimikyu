@@ -29,7 +29,7 @@ class Config:
     # Channel IDs the commands work in (threads in them too), in the servers they belong to.
     # Servers with none listed, and DMs: every channel.
     allowed_channel_ids: frozenset[int] = field(default_factory=frozenset)
-    # Stripe shop (/buy): a restricted key, what each price gives, where /buy works, the
+    # Stripe shop: a restricted key, what each price gives, the channel the shop message is in, the
     # category customer channels go in, and who the welcome message says to ping.
     stripe_key: str | None = None
     stripe_prices: str = ""
@@ -37,6 +37,8 @@ class Config:
     shop_category: str = "Mimikyu"
     support_user_id: int | None = None
     support_role_id: int | None = None  # pinged for help instead of support_user_id, when set
+    # The role the shop's waitlist gets (and that's pinged when a spot opens, with /spots notify role).
+    waitlist_role_id: int | None = None
     # Clash of Clans API key (developer.clashofclans.com, for this PC's IP): the season pass
     # follows the ranked season.
     coc_api_token: str | None = None
@@ -52,9 +54,13 @@ class Config:
     discord_client_secret: str = ""
     # Who gets the bot's status DMs (an emulator going offline, and back): these user IDs only.
     status_dm_ids: frozenset[int] = field(default_factory=lambda: STATUS_DM_DEFAULT)
+    # Servers where every member may use /bases (bot admins: any server).
+    bases_guild_ids: frozenset[int] = field(default_factory=lambda: BASES_GUILD_DEFAULT)
 
 
 STATUS_DM_DEFAULT = frozenset({1369326130623942706})
+BASES_GUILD_DEFAULT = frozenset({1481803172962897983})
+WAITLIST_ROLE_DEFAULT = 1585371734410788994
 
 
 def _ids(text: str) -> frozenset[int]:
@@ -105,10 +111,12 @@ def load_config() -> Config:
         shop_category=os.getenv("SHOP_CATEGORY", "").strip() or "Mimikyu",
         support_user_id=_one_id(os.getenv("SUPPORT_USER_ID", "")),
         support_role_id=_one_id(os.getenv("SUPPORT_ROLE_ID", "")),
+        waitlist_role_id=_one_id(os.getenv("WAITLIST_ROLE_ID", "")) or WAITLIST_ROLE_DEFAULT,
         coc_api_token=os.getenv("COC_API_TOKEN", "").strip() or None,
         auto_share=os.getenv("AUTO_SHARE", "on").strip().lower() not in ("0", "off", "no", "false"),
         editor_url=os.getenv("EDITOR_URL", "").strip(),
         activity_port=int(os.getenv("ACTIVITY_PORT", "").strip()) if os.getenv("ACTIVITY_PORT", "").strip().isdigit() else None,
         discord_client_secret=os.getenv("DISCORD_CLIENT_SECRET", "").strip(),
         status_dm_ids=_ids(os.getenv("STATUS_DM_IDS", "")) or STATUS_DM_DEFAULT,
+        bases_guild_ids=_ids(os.getenv("BASES_GUILD_IDS", "")) or BASES_GUILD_DEFAULT,
     )

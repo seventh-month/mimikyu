@@ -1,4 +1,4 @@
-"""Opening a replay from the battle log (basebot/replay.py) and /replay, on a fake game made of
+"""Opening a replay link in the game (basebot/replay.py) and replay scans, on a fake game made of
 the saved UI crops."""
 
 import asyncio
@@ -11,9 +11,6 @@ import pytest
 
 from basebot import replay
 from basebot.share import UI_DIR
-
-ROWS = (368, 571, 774)  # Replay buttons' centres in the log, as in the game (x 966)
-
 
 def _screen(*parts):
     img = np.full((1200, 1600, 3), 50, np.uint8)
@@ -29,35 +26,22 @@ def _at(name, cx, cy):
 
 
 class FakeGame:
-    """village -> (Battle) Multiplayer -> (paper and pen) battle log -> (Replay) replay ->
-    (pause) paused -> (Return Home) village. ``replays``: how many Replay buttons each log shows."""
+    """village -> (a replay link) replay -> (pause) paused -> (Return Home) village."""
 
     TAPS = {  # screen -> [(template, centre, next screen)]
-        "village": [("battle_button.png", (117, 1092), "multiplayer"),
-                    ("home_build_button.png", (1480, 1090), "village")],
-        "multiplayer": [("battle_log_button.png", (155, 323), "log")],
+        "village": [("home_build_button.png", (1480, 1090), "village")],
         "replay": [("return_home_button.png", (117, 1089), "village"),
                    ("replay_pause_button.png", (1405, 1115), "paused")],
         "paused": [("return_home_button.png", (117, 1089), "village"),
                    ("replay_play_button.png", (1405, 1115), "paused")],
     }
 
-    def __init__(self, replays=None, starts=True):
-        self.replays = replays or {"attack": 3, "defense": 2}
-        self.state, self.which, self.taps = "village", "defense", []
-        self.starts = starts  # False: tapping Replay never opens the replay
-
-    def _log_parts(self):
-        parts = [_at("battle_log_close.png", 1496, 189), _at("battle_log_battle_tab.png", 577, 195),
-                 _at("ranked_battle_tab.png", 1020, 195), _at("attack_log_label.png", 977, 280),
-                 _at("defense_log_label.png", 652, 280)]
-        return parts + [_at(replay.REPLAY_BUTTON, 966, y) for y in ROWS[:self.replays[self.which]]]
+    def __init__(self):
+        self.state, self.taps = "village", []
 
     def _parts(self):
         if self.state == "popup":  # the game's message for a link it can't open: nothing we know
             return []
-        if self.state == "log":
-            return self._log_parts()
         return [_at(name, *c) for name, c, _ in self.TAPS[self.state]]
 
     def screenshot(self):
@@ -74,23 +58,11 @@ class FakeGame:
         return ""
 
     def key(self, name):
-        if name == "BACK" and self.state in ("multiplayer", "popup"):
+        if name == "BACK" and self.state == "popup":
             self.state = "village"
 
     def tap(self, x, y):
         self.taps.append((self.state, round(x), round(y)))
-        if self.state == "log":
-            if abs(y - 189) < 30 and x > 1400:
-                self.state = "multiplayer"
-            elif abs(y - 280) < 30:
-                self.which = "attack" if x > 800 else "defense"
-            elif abs(x - 966) < 80:
-                row = next(i for i, r in enumerate(ROWS) if abs(y - r) < 25)
-                assert row < self.replays[self.which]
-                self.opened = (self.which, row + 1)
-                if self.starts:
-                    self.state = "replay"
-            return
         for name, (cx, cy), nxt in self.TAPS[self.state]:
             if abs(x - cx) < 60 and abs(y - cy) < 60:
                 self.state = nxt
@@ -103,54 +75,16 @@ def no_waiting(monkeypatch):
     monkeypatch.setattr(time, "sleep", lambda s: None)
 
 
-def test_finds_every_replay_button_top_to_bottom():
-    game = FakeGame()
-    game.state, game.which = "log", "attack"
-    assert [round(y) for _, y in replay.replay_buttons(game.screenshot())] == list(ROWS)
-    game.which = "defense"
-    assert len(replay.replay_buttons(game.screenshot())) == 2
-    assert replay.replay_buttons(_screen()) == []
-
-
-def test_captures_a_replay_paused_and_goes_home():
-    game = FakeGame()
-    frame = replay.capture_replay(game, 2, "attack", log=lambda m: None)
-    assert game.opened == ("attack", 2)
-    assert replay._find(frame, "replay_play_button.png") is not None  # taken paused
-    assert game.state == "village"
-    # never touched anything but the buttons it means to (Revenge etc. are not in the fake)
-    assert [s for s, _, _ in game.taps] == ["village", "multiplayer", "log", "log", "log", "replay", "paused"]
-
-
-def test_too_few_replays_says_so_and_goes_home():
-    game = FakeGame({"attack": 0, "defense": 2})
-    with pytest.raises(replay.ReplayError, match="No replays"):
-        replay.capture_replay(game, 1, "attack", log=lambda m: None)
-    assert game.state == "village"
-    game = FakeGame()
-    with pytest.raises(replay.ReplayError, match="only 2 replays"):
-        replay.capture_replay(game, 3, "defense", log=lambda m: None)
-    assert game.state == "village"
-
-
-def test_a_replay_that_never_starts(monkeypatch):
-    clock = iter(range(0, 10_000, 5))
-    monkeypatch.setattr(time, "time", lambda: next(clock))
-    game = FakeGame(starts=False)
-    with pytest.raises(replay.ReplayError, match="didn't start"):
-        replay.capture_replay(game, 1, "defense", log=lambda m: None)
-    assert game.state == "village"  # closed the log and the Battle menu behind it
-
-
 def test_wont_leave_a_screen_it_doesnt_know():
     game = FakeGame()
     game.state = "paused"
     game.TAPS = dict(FakeGame.TAPS, paused=[])  # nothing recognisable on screen
     with pytest.raises(replay.ReplayError, match="Couldn't get the game back to the village"):
-        replay.open_battle_log(game, log=lambda m: None)
+        replay.capture_replay_link(game, LINK, log=lambda m: None)
+    assert not hasattr(game, "intents")
 
 
-# ---- /replay --------------------------------------------------------------
+# ---- replay scans (/scan replay_link) --------------------------------------------------------------
 
 def _interaction(uid):
     sent = []
@@ -192,38 +126,19 @@ def _bot(tmp_path, game):
     return bot, svc, scanned
 
 
-def test_replay_command_scans_the_captured_base(tmp_path, monkeypatch):
-    from basebot import bot as botmod
+def test_replay_scan_failures(tmp_path):
     from basebot.bot import replay_scan
 
-    monkeypatch.setattr(botmod, "render_png_bytes", lambda layout: b"png")
     game = FakeGame()
     bot, svc, scanned = _bot(tmp_path, game)
     who = _interaction(42)
-    assert asyncio.run(replay_scan(bot, who, 2, "attack"))
-    assert game.opened == ("attack", 2) and game.state == "village"
-    assert scanned == [("upload0.png", "Replay 2 (attack log)", (1200, 1600, 3))]
-    assert "Replay 2 from the attack log" in who.sent[0]
-    assert not svc.busy  # the account is free again
-
-
-def test_replay_command_failures(tmp_path):
-    from basebot.bot import replay_scan
-
-    game = FakeGame({"attack": 0, "defense": 0})
-    bot, svc, scanned = _bot(tmp_path, game)
-    who = _interaction(42)
-    assert not asyncio.run(replay_scan(bot, who, 1, "attack"))
+    assert not asyncio.run(replay_scan(bot, who, LINK.replace("13805682661", "1")))  # expired
     assert "Couldn't open the replay" in who.sent[-1] and not scanned and not svc.busy
 
     stranger = _interaction(7)  # no whitelist, no tokens
-    assert not asyncio.run(replay_scan(bot, stranger, link=LINK))
-    assert stranger.sent == ["You aren't on the whitelist for /replay, and have no tokens."]
-    member = _interaction(43)  # may build, not an admin: links only, not the bot's own battle log
-    assert not asyncio.run(replay_scan(bot, member, 1, "attack"))
-    assert member.sent[-1].startswith("Paste a replay `link`")
-    assert not hasattr(game, "intents")
-
+    assert not asyncio.run(replay_scan(bot, stranger, LINK))
+    assert stranger.sent == ["You aren't on the whitelist for /scan, and have no tokens."]
+    assert len(game.intents) == 1
 
 
 def test_a_replay_waits_for_a_busy_account_ahead_of_the_builds(tmp_path, monkeypatch):
@@ -241,7 +156,7 @@ def test_a_replay_waits_for_a_busy_account_ahead_of_the_builds(tmp_path, monkeyp
 
     async def go():
         builder = bot.queue.add(43, "Someone's base", 300, [svc])  # and one is waiting
-        task = asyncio.create_task(replay_scan(bot, who, link=LINK))
+        task = asyncio.create_task(replay_scan(bot, who, LINK))
         for _ in range(50):
             await asyncio.sleep(0.01)
             if len(bot.queue) == 2:
@@ -259,18 +174,20 @@ def test_a_replay_waits_for_a_busy_account_ahead_of_the_builds(tmp_path, monkeyp
     asyncio.run(go())
 
 
-def test_members_with_tokens_use_it_with_a_link(tmp_path):
+def test_members_with_tokens_use_it_with_a_link(tmp_path, monkeypatch):
+    from basebot import bot as botmod
     from basebot.bot import help_embed, replay_scan
+
+    monkeypatch.setattr(botmod, "render_png_bytes", lambda layout: b"png")
 
     game = FakeGame()
     bot, svc, _ = _bot(tmp_path, game)
     bot.tokens.give(9, 1)  # a member who pays
     who = _interaction(9)
-    assert not asyncio.run(replay_scan(bot, who))  # the bot's own battle log: admins only
-    assert who.sent[-1].startswith("Paste a replay `link`")
-    assert bot.tokens.balance(9) == 1 and game.state == "village" and not svc.busy  # nothing spent
+    assert asyncio.run(replay_scan(bot, who, LINK))
+    assert bot.tokens.balance(9) == 0 and game.state == "village" and not svc.busy  # a scan's token
     text_for = lambda uid: " ".join(f.name + f.value for f in help_embed(bot, SimpleNamespace(id=uid)).fields)  # noqa: E731
-    assert all("/replay link" in text_for(uid) for uid in (9, 42, 43))  # everyone's /help has it
+    assert all("/replay" not in text_for(uid) for uid in (9, 42, 43))  # /scan takes the link now
     assert "Bot admins" in text_for(42) and "/tokens give" in text_for(42)
     assert not any("Bot admins" in text_for(uid) or "/tokens give" in text_for(uid) for uid in (9, 43))
 
@@ -311,17 +228,12 @@ def test_an_expired_link_says_so_and_goes_home(monkeypatch):
 
 
 def test_goes_back_to_the_village_first():
-    """Left on another screen (the Battle menu, a replay from before): home first, then the replay."""
-    for left_on in ("multiplayer", "paused"):
-        game = FakeGame()
-        game.state = left_on
-        frame = replay.capture_replay_link(game, LINK, log=lambda m: None)
-        assert len(game.intents) == 1 and game.state == "village", left_on
-        assert replay._find(frame, "replay_play_button.png") is not None
+    """Left on a replay from before: home first, then the replay."""
     game = FakeGame()
-    game.state = "paused"  # and from the battle log route too
-    replay.capture_replay(game, 1, "attack", log=lambda m: None)
-    assert game.opened == ("attack", 1) and game.state == "village"
+    game.state = "paused"
+    frame = replay.capture_replay_link(game, LINK, log=lambda m: None)
+    assert len(game.intents) == 1 and game.state == "village"
+    assert replay._find(frame, "replay_play_button.png") is not None
 
 
 def test_replay_command_with_a_link(tmp_path, monkeypatch):
@@ -332,7 +244,7 @@ def test_replay_command_with_a_link(tmp_path, monkeypatch):
     game = FakeGame()
     bot, svc, scanned = _bot(tmp_path, game)
     who = _interaction(42)
-    assert asyncio.run(replay_scan(bot, who, link=LINK))
+    assert asyncio.run(replay_scan(bot, who, LINK))
     assert len(game.intents) == 1 and game.state == "village"
     assert scanned == [("upload0.png", "Linked replay", (1200, 1600, 3))]
     assert who.sent[0].startswith("The linked replay")
@@ -344,7 +256,7 @@ def test_replay_command_turns_away_other_links_before_anything_else(tmp_path):
     game = FakeGame()
     bot, svc, scanned = _bot(tmp_path, game)
     who = _interaction(42)
-    assert not asyncio.run(replay_scan(bot, who, link="https://example.com/x"))
+    assert not asyncio.run(replay_scan(bot, who, "https://example.com/x"))
     assert "isn't a replay link" in who.sent[-1]
     assert not hasattr(game, "intents") and not svc.busy
 
@@ -354,8 +266,8 @@ def test_scan_takes_a_screenshot_or_a_replay_link(monkeypatch):
 
     calls = []
 
-    async def fake_replay(bot, interaction, **kw):
-        calls.append(kw)
+    async def fake_replay(bot, interaction, link, title=""):
+        calls.append({"title": title, "link": link})
         return True
 
     monkeypatch.setattr(botmod, "replay_scan", fake_replay)

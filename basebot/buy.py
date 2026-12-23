@@ -1,8 +1,8 @@
-"""The Stripe shop in Discord: /buy, each customer's private channel, and the admin commands
+"""The Stripe shop in Discord: the shop message, each customer's private channel, and the admin commands
 /season and /refund. The bookkeeping is in basebot/shop.py.
 
   shop message          the bot keeps one message in BUY_CHANNEL_ID with a button per pack (no
-                        command needed; /buy shows the same buttons privately): pick one, pay on
+                        command needed): pick one, pay on
                         Stripe's page, and the bot adds the tokens (or season pass), opens the
                         buyer's own channel in SHOP_CATEGORY (only once the payment is confirmed) with a welcome message, and turns
                         their pay message into a link to it, usually within seconds
@@ -10,6 +10,13 @@
                         when the season, and every season pass, ends: the Clash of Clans
                         ranked season, from the API (COC_API_TOKEN; basebot/coc.py), or a date
                         an admin sets for the current season with /season end
+  /spots limit|notify|status
+                        (WHITELIST_ADMINS, except status) caps how many members can have
+                        tokens at once; when it's full the shop message swaps its buy buttons
+                        for "Join Waitlist", and when a spot opens the waitlist is told all at
+                        once (a ping of WAITLIST_ROLE_ID in the buy channel, or a DM each):
+                        the first to buy gets it
+  /waitlist join|leave  the same waitlist as the shop message's button
   /refund member        (WHITELIST_ADMINS) refunds the unused part of their latest purchase
                         through Stripe, after a preview, and takes those tokens away
 
@@ -36,6 +43,7 @@ from .shop import Pack, ShopStore, StripeAPI, now_ts
 log = logging.getLogger("basebot.shop")
 POLL_SECONDS = 60  # everything: completed checkouts, expired ones, refunds, chargebacks
 FAST_SECONDS = 8  # open checkouts, so a payment shows up within seconds
+CLOSE_AFTER = 6 * 3600  # out of tokens, last build done: their channel is deleted this long after
 SEASON_CHECK = (
     6 * 3600
 )  # how often to ask the CoC API when the season ends (and when one does)
@@ -100,6 +108,10 @@ class ShopError(Exception):
     """Why a checkout can't be made: said to the buyer as it is."""
 
 
+class ShopFull(ShopError):
+    """Every spot is taken: the buyer is offered the waitlist."""
+
+
 def stamp(when: datetime, style: str = "f") -> str:
     """A Discord timestamp: shown in each reader's own time zone."""
     return f"<t:{int(when.timestamp())}:{style}>"
@@ -140,7 +152,8 @@ def welcome_embed(shop: "Shop", member, pack: Pack) -> discord.Embed:
             "1 token = 1 scan + its build. If it fails, you get the token back."
             + (" A **season pass** gives unlimited scans and builds until the season ends." if shop.sells_pass
                else "")
-            + "\n`/tokens balance` to check · `/buy` for more · `/help` for everything else"
+            + "\nI'll remind you here when you're down to your last one. "
+            "`/tokens balance` to check · **Top up** below for more · `/help` for everything else"
         ),
     )
     if who:
@@ -161,6 +174,7 @@ class Shop:
         support_id: int | None = None,
         coc_token: str | None = None,
         support_role_id: int | None = None,
+        waitlist_role_id: int | None = None,
     ):
         self.bot, self.api, self.store = bot, api, store
         self.coc_token = coc_token  # sets the season end from the ranked season
@@ -172,6 +186,7 @@ class Shop:
             support_id,
         )
         self.support_role_id = support_role_id  # pinged for help instead of support_id, when set
+        self.waitlist_role_id = waitlist_role_id  # given to the waitlist, pinged when a spot opens
         self.lock = (
             asyncio.Lock()
         )  # one change to purchases at a time (button, poll, /refund)
@@ -221,9 +236,9 @@ class Shop:
             try:
                 if not self.ready:
                     await self.load_packs()
-                    self.bot.add_view(
-                        ShopFront(self)
-                    )  # its buttons work again after a restart
+                    for full in (False, True):  # its buttons work again after a restart
+                        self.bot.add_view(ShopFront(self, full=full))
+                    self.bot.add_view(TopUpView(self, every=True))  # the customer channels' Top up buttons
                 if time.monotonic() - last_full >= POLL_SECONDS:
                     last_full = time.monotonic()
                     await self.poll()
@@ -237,6 +252,14 @@ class Shop:
                 await self.update_front()
             except Exception:  # noqa: BLE001
                 log.exception("shop: updating the shop message failed")
+            try:
+                await self.check_spots()
+            except Exception:  # noqa: BLE001
+                log.exception("shop: telling the waitlist failed")
+            try:
+                await self.close_due()
+            except Exception:  # noqa: BLE001
+                log.exception("shop: closing out-of-token channels failed")
             await asyncio.sleep(
                 FAST_SECONDS if self.store.pending else POLL_SECONDS / 4
             )
@@ -260,13 +283,14 @@ class Shop:
         if not self.ready:
             return
         running = self.sells_pass and self.store.season_running()
-        state = (tuple(self.packs), running, self.store.season_end if running else None)
+        state = (tuple(self.packs), running, self.store.season_end if running else None,
+                 self.store.spot_limit, self.spots_free())
         if state == self.front_state and not force:
             return
         ch = self.bot.get_channel(self.buy_channel_id)
         if ch is None:
             return
-        embed, view = front_embed(self), ShopFront(self)
+        embed, view = front_embed(self), ShopFront(self, full=self.full)
         msg = None
         if self.store.shop_message:
             try:
@@ -323,6 +347,152 @@ class Shop:
     def guild(self):
         ch = self.bot.get_channel(self.buy_channel_id)
         return getattr(ch, "guild", None)
+
+    # --- spots and the waitlist -----------------------------------------------------------
+    def holders(self) -> set[int]:
+        """Members holding a spot: tokens left, or a season pass running."""
+        t = self.bot.tokens
+        return {u for u, n in t.balances.items() if n > 0} | {u for u in t.passes if t.has_pass(u)}
+
+    def reserving(self) -> set[int]:
+        """Members without a spot whose open checkout holds one for them."""
+        return {int(p["user"]) for p in self.store.pending.values()} - self.holders()
+
+    def spots_taken(self) -> int:
+        return len(self.holders()) + len(self.reserving())
+
+    def spots_free(self) -> int | None:
+        """None: no limit."""
+        limit = self.store.spot_limit
+        return None if limit is None else max(0, limit - self.spots_taken())
+
+    @property
+    def full(self) -> bool:
+        return self.spots_free() == 0
+
+    def has_spot(self, user_id: int) -> bool:
+        return user_id in self.holders() or user_id in self.reserving()
+
+    def full_for(self, user_id: int) -> bool:
+        """They can't buy: every spot is taken and none is theirs (they can still top up)."""
+        return self.full and not self.has_spot(user_id)
+
+    def notify_text(self) -> str:
+        """How the waitlist hears a spot opened."""
+        if self.store.notify == "dm":
+            return "everyone on the waitlist gets a DM from me (keep DMs from server members on)"
+        who = f"<@&{self.waitlist_role_id}>" if self.waitlist_role_id else "the waitlist"
+        return f"{who} gets pinged in <#{self.buy_channel_id}>"
+
+    async def _member(self, user_id: int):
+        guild = self.guild()
+        if guild is None:
+            return None
+        try:
+            return guild.get_member(user_id) or await guild.fetch_member(user_id)
+        except discord.HTTPException:
+            return None
+
+    async def _set_role(self, user_id: int, give: bool) -> bool:
+        """Give (or take) the waitlist role; True if it was changed."""
+        guild = self.guild()
+        role = guild.get_role(self.waitlist_role_id) if guild and self.waitlist_role_id else None
+        member = await self._member(user_id) if role else None
+        if member is None or (role in getattr(member, "roles", [])) == give:
+            return False
+        try:
+            if give:
+                await member.add_roles(role, reason="Mimikyu waitlist")
+            else:
+                await member.remove_roles(role, reason="Mimikyu waitlist")
+            return True
+        except discord.HTTPException as e:
+            log.warning("shop: couldn't %s the waitlist role %s %s (%s): the bot's role must be above it "
+                        "and have Manage Roles", "give" if give else "take", "to" if give else "from", user_id, e)
+            return False
+
+    async def join_waitlist(self, user) -> tuple[bool, str]:
+        """(on the waitlist now, what to tell them)."""
+        st = self.store
+        if st.spot_limit is None:
+            return False, f"There's no waitlist: tokens are on sale. Pick a pack in <#{self.buy_channel_id}>."
+        if self.has_spot(user.id):
+            return False, "You already have a spot. Top up any time with the **Top up** buttons in your channel."
+        if not self.full:
+            return False, (f"A spot is free right now! Grab it before someone else does: pick a pack in "
+                           f"<#{self.buy_channel_id}>.")
+        how = f"When a spot opens, {self.notify_text()}, and the first to buy gets it."
+        if user.id in st.waitlist:
+            return True, f"You're already on the waitlist. {how}"
+        given = await self._set_role(user.id, True)
+        st.join_waitlist(user.id, given)
+        log.info("shop: %s joined the waitlist (%d on it)", user.id, len(st.waitlist))
+        return True, f"\N{WHITE HEAVY CHECK MARK} You're on the waitlist. {how}"
+
+    async def leave_waitlist(self, user_id: int) -> bool:
+        """Off the waitlist (and the role off them, if the bot gave it). False if they weren't on it."""
+        w = self.store.leave_waitlist(user_id)
+        if w is None:
+            return False
+        if w.get("role"):
+            await self._set_role(user_id, False)
+        return True
+
+    async def check_spots(self) -> None:
+        """Tell the waitlist when spots open (once per opening; again if more open). With no
+        limit any more, tell them the shop's open and empty the waitlist."""
+        st = self.store
+        free = self.spots_free()
+        if free is None:
+            st.announced_free = 0
+            if st.waitlist:
+                await self.announce(None)
+                for uid in list(st.waitlist):
+                    await self.leave_waitlist(uid)
+            return
+        if free < st.announced_free:
+            st.announced_free = free
+            st.save()
+        elif free > st.announced_free and st.waitlist:
+            st.announced_free = free
+            st.save()
+            await self.announce(free)
+
+    def _shop_link(self) -> str:
+        guild = self.guild()
+        gid = getattr(guild, "id", "@me")
+        tail = f"/{self.store.shop_message}" if self.store.shop_message else ""
+        return f"https://discord.com/channels/{gid}/{self.buy_channel_id}{tail}"
+
+    async def announce(self, free: int | None) -> None:
+        """A spot (or ``free`` of them; None: the limit's gone) is open: ping the role in the buy
+        channel, or DM everyone on the waitlist, as /spots notify says."""
+        if free is None:
+            what = "The shop is open again: anyone can buy tokens."
+        else:
+            what = (f"**{'A spot' if free == 1 else f'{free} spots'} just opened!** "
+                    "The first to buy gets it, so be quick.")
+        view = discord.ui.View()
+        view.add_item(discord.ui.Button(label="Go to the shop", emoji="\N{SHOPPING TROLLEY}", url=self._shop_link()))
+        st = self.store
+        log.info("shop: telling the waitlist (%d, by %s): %s free", len(st.waitlist), st.notify, free)
+        if st.notify == "dm":
+            for uid in list(st.waitlist):
+                try:
+                    user = self.bot.get_user(uid) or await self.bot.fetch_user(uid)
+                    await user.send(f"\N{BELL} {what}", view=view)
+                except discord.HTTPException as e:
+                    log.warning("shop: couldn't DM %s about a free spot (%s)", uid, e)
+            return
+        ch = self.bot.get_channel(self.buy_channel_id)
+        if ch is None:
+            return
+        ping = f"<@&{self.waitlist_role_id}> " if self.waitlist_role_id else ""
+        try:
+            await ch.send(f"{ping}\N{BELL} {what}", view=view,
+                          allowed_mentions=discord.AllowedMentions(roles=True, users=False, everyone=False))
+        except discord.HTTPException as e:
+            log.warning("shop: couldn't ping the waitlist in %s (%s)", self.buy_channel_id, e)
 
     # --- checking Stripe ------------------------------------------------------------------
     async def poll(self) -> None:
@@ -404,6 +574,10 @@ class Shop:
         else:
             self.bot.tokens.give(uid, pack.tokens)
         log.info("shop: %s bought %s (%s)", uid, pack.name, pack.gives)
+        try:
+            await self.leave_waitlist(uid)
+        except Exception:  # noqa: BLE001 - only the role; what they bought is theirs
+            log.exception("shop: taking %s off the waitlist failed", uid)
         ch = None
         try:
             ch = await self._open_channel(uid, meta.get("channel"), pack)
@@ -457,9 +631,10 @@ class Shop:
         await ch.set_permissions(member, overwrite=CUSTOMER, reason="Mimikyu purchase")
         first = self.store.channels.get(uid) != ch.id
         self.store.channels[uid] = ch.id
+        self.store.closing.pop(uid, None)  # bought again: the channel stays
         self.store.save()
         if first:
-            await ch.send(member.mention, embed=welcome_embed(self, member, pack))
+            await ch.send(member.mention, embed=welcome_embed(self, member, pack), view=TopUpView(self))
         else:
             what = (
                 f"Your season pass runs until {stamp(self.bot.tokens.passes[uid])}."
@@ -467,7 +642,8 @@ class Shop:
                 else f"You now have **{self.bot.tokens.balance(uid)}** tokens."
             )
             await ch.send(
-                f"{member.mention} \N{ADMISSION TICKETS} Thanks! **{pack.name}** added. {what}"
+                f"{member.mention} \N{ADMISSION TICKETS} Thanks! **{pack.name}** added. {what}",
+                view=TopUpView(self),
             )
         return ch
 
@@ -530,14 +706,14 @@ class Shop:
             )
             raise ShopError(SETUP_PROBLEM) from e
 
-    async def _delete_channel(self, channel_id: int | None) -> None:
+    async def _delete_channel(self, channel_id: int | None, reason: str = "Mimikyu checkout expired unpaid") -> None:
         guild = self.guild()
         ch = guild.get_channel(channel_id) if guild and channel_id else None
         if ch is not None:
             try:
-                await ch.delete(reason="Mimikyu checkout expired unpaid")
+                await ch.delete(reason=reason)
             except discord.HTTPException:
-                log.warning("shop: couldn't delete unused channel %s", channel_id)
+                log.warning("shop: couldn't delete channel %s (%s)", channel_id, reason)
 
     async def _on_event(self, e: dict) -> None:
         """A refund made in Stripe's dashboard, or a chargeback: take away what wasn't used."""
@@ -586,6 +762,115 @@ class Shop:
             else (f"{p['tokens']} tokens" if not p["season"] else "season pass")
         )
 
+    async def remind_low(self, uid: int) -> bool:
+        """They're down to their last token: say so in their channel, with Top up buttons, so they
+        can buy more before they run out (and, with a spot limit, before their spot goes). True
+        if the reminder went out."""
+        t = self.bot.tokens
+        guild = self.guild()
+        ch = guild.get_channel(self.store.channels.get(uid, 0)) if guild else None
+        if ch is None or t.balance(uid) != 1 or t.has_pass(uid):
+            return False
+        e = discord.Embed(
+            title="\N{WARNING SIGN} 1 token left",
+            colour=looks.CHECK,
+            description="You've got **one** scan + build left. Top up now so you don't run out mid-way."
+            + ("\n\nOnly so many members can have tokens at once: once yours run out, your spot goes to "
+               "the waitlist, so top up to keep it." if self.store.spot_limit is not None else ""),
+        )
+        try:
+            await ch.send(f"<@{uid}>", embed=e, view=TopUpView(self))
+        except discord.HTTPException as err:
+            log.warning("shop: couldn't remind %s about their last token (%s)", uid, err)
+            return False
+        return True
+
+    def out_text(self, closes: int | None = None) -> str:
+        """The DM a member gets once their last token is used (``closes``: when their channel goes)."""
+        if self.store.spot_limit is None:
+            again = f"You can buy more any time in <#{self.buy_channel_id}>."
+        else:
+            again = (f"Your spot has gone to the next person, but you can buy again in <#{self.buy_channel_id}> "
+                     "as soon as a spot is free. `/waitlist` there tells you when one opens.")
+        channel = (f"Your channel stays open until <t:{closes}:f> (<t:{closes}:R>) so you can save your last "
+                   "build's pictures and link; buying again before then keeps it.\n\n" if closes else "")
+        return ("\N{SPARKLING HEART} **Thanks for using Mimikyu!** You've used your last token.\n\n"
+                f"{again}\n\n{channel}"
+                "`/bases` is still yours to use: browse the saved bases and open their layout links in the game, "
+                "no tokens needed.")
+
+    def out_of_tokens(self, uid: int) -> bool:
+        """Was a customer, and has nothing left: no tokens and no season pass."""
+        t = self.bot.tokens
+        return t.known(uid) and t.balance(uid) == 0 and not t.has_pass(uid)
+
+    async def thank_out(self, uid: int, closes: int | None = None) -> bool:
+        """DM them a thank you, how to buy again, and that /bases still works. True if it went out."""
+        view = discord.ui.View()
+        view.add_item(discord.ui.Button(label="Go to the shop", emoji="\N{SHOPPING TROLLEY}", url=self._shop_link()))
+        try:
+            user = self.bot.get_user(uid) or await self.bot.fetch_user(uid)
+            await user.send(self.out_text(closes), view=view)
+        except discord.HTTPException as err:
+            log.warning("shop: couldn't DM %s about running out of tokens (%s)", uid, err)
+            return False
+        return True
+
+    async def wind_down(self, uid: int, now: int | None = None) -> bool:
+        """After one of their builds: if that was the last of their tokens (and they've no paid
+        scan still to build), ping them in their channel that it's deleted in ``CLOSE_AFTER``,
+        and DM a thank you (once). A later build (a /resume) restarts the countdown. True if
+        the countdown started (or restarted)."""
+        from .bot import has_build_left  # here, as bot.py imports this module
+
+        if not self.out_of_tokens(uid) or has_build_left(self.bot, uid):
+            return False
+        guild = self.guild()
+        cid = self.store.channels.get(uid)
+        ch = guild.get_channel(cid) if guild and cid else None
+        when = (now_ts() if now is None else now) + CLOSE_AFTER
+        again = uid in self.store.closing
+        if ch is not None:
+            self.store.closing[uid] = when
+            self.store.save()
+        if not again:
+            await self.thank_out(uid, when if ch is not None else None)
+            log.info("shop: %s used their last token; thanked them, channel %s closes at %s", uid, cid, when)
+        if ch is None:
+            return False
+        e = discord.Embed(
+            title="\N{HOURGLASS WITH FLOWING SAND} This channel closes soon",
+            colour=looks.CHECK,
+            description=(f"That was your last token, thanks for using Mimikyu! This channel is deleted "
+                         f"<t:{when}:R> (<t:{when}:f>), so save your build's pictures and link above before then.\n\n"
+                         "Top up below to keep it. `/bases` still works without tokens."),
+        )
+        try:
+            await ch.send(f"<@{uid}>", embed=e, view=TopUpView(self))
+        except discord.HTTPException as err:
+            log.warning("shop: couldn't warn %s their channel closes (%s)", uid, err)
+        return True
+
+    async def close_due(self, now: int | None = None) -> list[int]:
+        """Delete the channels whose countdown is over (members who bought again keep theirs).
+        Returns who lost their channel."""
+        from .bot import has_build_left
+
+        now = now_ts() if now is None else now
+        closed = []
+        for uid, when in list(self.store.closing.items()):
+            if not self.out_of_tokens(uid):  # bought again (or was removed): no countdown
+                del self.store.closing[uid]
+                self.store.save()
+            elif when <= now and not has_build_left(self.bot, uid):
+                cid = self.store.channels.pop(uid, None)
+                del self.store.closing[uid]
+                self.store.save()
+                await self._delete_channel(cid, "Mimikyu: out of tokens")
+                log.info("shop: %s's channel %s deleted: out of tokens", uid, cid)
+                closed.append(uid)
+        return closed
+
     async def _tell(self, uid: int, text: str) -> None:
         guild = self.guild()
         ch = guild.get_channel(self.store.channels.get(uid, 0)) if guild else None
@@ -614,6 +899,8 @@ class Shop:
                     f"You already have a season pass until {stamp(self.bot.tokens.passes[user.id])}."
                 )
         async with self.lock:
+            if self.full_for(user.id):
+                raise ShopFull(full_text(self))
             cid = self.store.channels.get(user.id)  # a channel they've already paid for
             ch = guild.get_channel(cid) if cid else None
             if ch is None:
@@ -691,7 +978,7 @@ class PayView(discord.ui.View):
             self.stop()
         elif state == "expired":
             await interaction.followup.send(
-                "That checkout expired without a payment. Use `/buy` again.",
+                f"That checkout expired without a payment. Pick a pack again in <#{self.shop.buy_channel_id}>.",
                 ephemeral=True,
             )
         else:
@@ -718,6 +1005,9 @@ async def start_purchase(
     await interaction.response.defer(ephemeral=True, thinking=True)
     try:
         s = await shop.checkout(interaction, pack)
+    except ShopFull as e:
+        await interaction.followup.send(str(e), view=WaitlistButton(shop, join=True), ephemeral=True)
+        return
     except ShopError as e:
         await interaction.followup.send(str(e), ephemeral=True)
         return
@@ -747,11 +1037,16 @@ class ShopFront(discord.ui.View):
     """The buttons on the shop message: one per pack, and "My tokens". Persistent (fixed ids,
     no timeout), so they keep working after the bot restarts."""
 
-    def __init__(self, shop: Shop):
+    def __init__(self, shop: Shop, full: bool = False):
         super().__init__(timeout=None)
         self.shop = shop
         season_on = shop.store.season_running()
-        for pack in shop.packs.values():
+        if full:  # every spot taken: the waitlist instead of the packs
+            w = discord.ui.Button(label="Join Waitlist", emoji="\N{BELL}", style=discord.ButtonStyle.success,
+                                  custom_id="shop:waitlist")
+            w.callback = self._waitlist
+            self.add_item(w)
+        for pack in ([] if full else shop.packs.values()):
             b = discord.ui.Button(
                 label=(
                     f"{pack.name} · {pack.cost}"
@@ -792,6 +1087,9 @@ class ShopFront(discord.ui.View):
 
         return buy
 
+    async def _waitlist(self, interaction: discord.Interaction):
+        await join_from_button(self.shop, interaction)
+
     async def _mine(self, interaction: discord.Interaction):
         from .bot import balance_text  # here, as bot.py imports this module
 
@@ -810,25 +1108,68 @@ class ShopFront(discord.ui.View):
         await interaction.response.send_message(text, view=view, ephemeral=True)
 
 
-class BuyView(discord.ui.View):
-    """/buy: the shop message's pack buttons, privately."""
+async def join_from_button(shop: Shop, interaction: discord.Interaction) -> None:
+    await interaction.response.defer(ephemeral=True, thinking=True)
+    on, text = await shop.join_waitlist(interaction.user)
+    await interaction.followup.send(text, view=WaitlistButton(shop, join=False) if on else discord.utils.MISSING,
+                                    ephemeral=True)
 
-    def __init__(self, shop: Shop):
+
+class WaitlistButton(discord.ui.View):
+    """Under a private reply: "Join Waitlist", or "Leave waitlist" once they're on it."""
+
+    def __init__(self, shop: Shop, join: bool):
         super().__init__(timeout=15 * 60)
         self.shop = shop
+        b = discord.ui.Button(label="Join Waitlist" if join else "Leave waitlist", emoji="\N{BELL}" if join else None,
+                              style=discord.ButtonStyle.success if join else discord.ButtonStyle.secondary)
+        b.callback = self._join if join else self._leave
+        self.add_item(b)
+
+    async def _join(self, interaction: discord.Interaction):
+        await join_from_button(self.shop, interaction)
+
+    async def _leave(self, interaction: discord.Interaction):
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        gone = await self.shop.leave_waitlist(interaction.user.id)
+        await interaction.followup.send("You've left the waitlist." if gone else "You weren't on the waitlist.",
+                                        ephemeral=True)
+
+
+def full_text(shop: Shop) -> str:
+    """For a newcomer when every spot is taken."""
+    return (f"\N{NO ENTRY SIGN} All **{shop.store.spot_limit}** spots are taken right now. Join the waitlist: "
+            f"when a spot opens, {shop.notify_text()}, and the first to buy gets it.")
+
+
+class TopUpView(discord.ui.View):
+    """Top up buttons for a customer's own channel: one per pack, as in the shop. Persistent
+    (fixed ids, no timeout), so they keep working after the bot restarts; ``every``: all packs,
+    for registering those ids, even a season pass while no season runs."""
+
+    def __init__(self, shop: Shop, every: bool = False):
+        super().__init__(timeout=None)
+        self.shop = shop
+        season_on = shop.sells_pass and shop.store.season_running()
         for pack in shop.packs.values():
+            if pack.season and not (season_on or every):
+                continue
             b = discord.ui.Button(
-                label=f"{pack.name} · {pack.cost}"[:80],
-                style=discord.ButtonStyle.primary,
-                emoji=(
-                    "\N{WHITE MEDIUM STAR}" if pack.season else "\N{ADMISSION TICKETS}"
-                ),
+                label=f"Top up: {pack.name} · {pack.cost}"[:80],
+                style=discord.ButtonStyle.success if pack.season else discord.ButtonStyle.primary,
+                emoji="\N{WHITE MEDIUM STAR}" if pack.season else "\N{ADMISSION TICKETS}",
+                custom_id=f"shop:topup:{pack.price}",
             )
-            b.callback = self._buyer(pack)
+            b.callback = self._buyer(pack.price)
             self.add_item(b)
 
-    def _buyer(self, pack: Pack):
+    def _buyer(self, price: str):
         async def buy(interaction: discord.Interaction):
+            pack = self.shop.packs.get(price)
+            if pack is None:  # taken off sale since this message went up
+                await interaction.response.send_message("That pack isn't on sale any more: pick another one.",
+                                                        ephemeral=True)
+                return
             await start_purchase(self.shop, interaction, pack)
 
         return buy
@@ -857,6 +1198,16 @@ def front_embed(shop: Shop) -> discord.Embed:
         value="1 token = 1 base. Rescans are free. If a scan fails, you get the token back."
         + (f"\nQuestions? Ping {who}." if who else ""),
     )
+    free, limit = shop.spots_free(), shop.store.spot_limit
+    if free == 0:
+        e.add_field(
+            name="\N{NO ENTRY SIGN} Sold out",
+            inline=False,
+            value=f"All **{limit}** spots are taken. Press **Join Waitlist**: when a spot opens, "
+            f"{shop.notify_text()}, and the first to buy gets it.\nAlready have tokens? Top up in your own channel.",
+        )
+    elif free is not None:
+        e.add_field(name="Spots left", value=f"**{free}** of {limit}", inline=False)
     for p in shop.packs.values():
         value = p.gives[0].upper() + p.gives[1:]
         if p.tokens > 1:
@@ -872,35 +1223,6 @@ def front_embed(shop: Shop) -> discord.Embed:
     return e
 
 
-def shop_embed(shop: Shop, user) -> discord.Embed:
-    e = discord.Embed(
-        title="Mimikyu shop",
-        colour=looks.BRAND,
-        description=(
-            "**Mimikyu** reads a Clash of Clans base from a screenshot, builds it and gives "
-            "you a link to copy it. One token is one scan and one build of it."
-        ),
-    )
-    for p in shop.packs.values():
-        e.add_field(
-            name=f"{p.name} · {p.cost}",
-            value=p.gives[0].upper() + p.gives[1:],
-            inline=True,
-        )
-    if shop.sells_pass and shop.store.season_running():
-        e.add_field(
-            name="Season ends", value=stamp(shop.store.season_end), inline=False
-        )
-    tokens = shop.bot.tokens
-    if tokens.known(user.id):
-        n = tokens.balance(user.id)
-        e.set_footer(
-            text=f"You have {n} token{'s' if n != 1 else ''}"
-            + (" and a season pass." if tokens.has_pass(user.id) else ".")
-        )
-    return e
-
-
 def parse_day(text: str) -> datetime:
     """``2027-01-31`` -> the end of that day, UTC."""
     day = datetime.strptime(text.strip(), "%Y-%m-%d").replace(tzinfo=timezone.utc)
@@ -908,25 +1230,7 @@ def parse_day(text: str) -> datetime:
 
 
 def register(bot) -> None:
-    """/buy and /refund (only when the bot has a shop), and /season when a season pass is on sale."""
-
-    @bot.tree.command(name="buy", description="Buy tokens" + (" or a season pass" if bot.shop.sells_pass else ""))
-    @app_commands.guild_only()
-    async def buy(interaction: discord.Interaction):
-        shop = bot.shop
-        if interaction.guild_id != getattr(shop.guild(), "id", None):
-            await interaction.response.send_message(
-                f"The shop is in <#{shop.buy_channel_id}>.", ephemeral=True
-            )
-            return
-        if not shop.ready or not shop.packs:
-            await interaction.response.send_message(
-                "The shop is still starting up. Try again in a minute.", ephemeral=True
-            )
-            return
-        await interaction.response.send_message(
-            embed=shop_embed(shop, interaction.user), view=BuyView(shop), ephemeral=True
-        )
+    """/refund (only when the bot has a shop), and /season when a season pass is on sale."""
 
     season = app_commands.Group(
         name="season", description="When the season (and every season pass) ends"
@@ -979,6 +1283,63 @@ def register(bot) -> None:
     if bot.shop.sells_pass:
         bot.tree.add_command(season)
 
+    spots = app_commands.Group(
+        name="spots", description="How many members can have tokens at once, and the waitlist"
+    )
+
+    @spots.command(
+        name="limit",
+        description="How many members can have tokens at once; 0 = no limit (bot admins only)",
+    )
+    @app_commands.describe(number="Most members with tokens (or a season pass) at once; 0 = no limit")
+    async def limit(interaction: discord.Interaction, number: app_commands.Range[int, 0, 100000]):
+        await interaction.response.send_message(
+            set_spot_limit(bot, interaction.user, number), ephemeral=True
+        )
+        await refresh_spots(bot.shop)
+
+    @spots.command(
+        name="notify",
+        description="How the waitlist hears a spot opened: ping the role, or DM each (bot admins only)",
+    )
+    @app_commands.describe(how="Ping the waitlist role in the shop channel, or DM everyone on the waitlist")
+    @app_commands.choices(how=[
+        app_commands.Choice(name="Ping the waitlist role in the shop channel", value="role"),
+        app_commands.Choice(name="DM everyone on the waitlist", value="dm"),
+    ])
+    async def notify(interaction: discord.Interaction, how: app_commands.Choice[str]):
+        await interaction.response.send_message(
+            set_notify(bot, interaction.user, how.value), ephemeral=True
+        )
+        await refresh_spots(bot.shop)
+
+    @spots.command(name="status", description="How many spots are taken, and who's waiting")
+    async def spots_status(interaction: discord.Interaction):
+        await interaction.response.send_message(
+            spots_text(bot.shop, interaction.user), ephemeral=True,
+            allowed_mentions=discord.AllowedMentions.none(),
+        )
+
+    bot.tree.add_command(spots)
+
+    waitlist = app_commands.Group(
+        name="waitlist", description="Be told when a spot opens to buy tokens"
+    )
+
+    @waitlist.command(name="join", description="Be told when a spot opens to buy tokens")
+    async def join(interaction: discord.Interaction):
+        await join_from_button(bot.shop, interaction)
+
+    @waitlist.command(name="leave", description="Stop being told when a spot opens")
+    async def leave(interaction: discord.Interaction):
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        gone = await bot.shop.leave_waitlist(interaction.user.id)
+        await interaction.followup.send(
+            "You've left the waitlist." if gone else "You aren't on the waitlist.", ephemeral=True
+        )
+
+    bot.tree.add_command(waitlist)
+
     @bot.tree.command(
         name="refund",
         description="Refund the unused part of a member's latest purchase "
@@ -1003,6 +1364,71 @@ def register(bot) -> None:
         await interaction.response.send_message(
             text, view=RefundView(bot.shop, sid, member.id, money), ephemeral=True
         )
+
+
+async def refresh_spots(shop: Shop) -> None:
+    """After a /spots change: the shop message, and the waitlist if spots opened."""
+    try:
+        await shop.update_front()
+        await shop.check_spots()
+    except Exception:  # noqa: BLE001 - the poll tries again within seconds
+        log.exception("shop: updating after a /spots change failed")
+
+
+def set_spot_limit(bot, user, number: int) -> str:
+    """``/spots limit``; returns the reply."""
+    if not bot.is_admin(user):
+        return "Only bot admins can set the limit."
+    shop = bot.shop
+    shop.store.spot_limit = number or None
+    shop.store.save()
+    taken = shop.spots_taken()
+    if not number:
+        return ("No limit now: anyone can buy tokens."
+                + (" The waitlist is being told." if shop.store.waitlist else ""))
+    text = (f"Up to **{number}** member{'s' if number != 1 else ''} can have tokens at once. "
+            f"{taken} {'has' if taken == 1 else 'have'} a spot now")
+    if taken >= number:
+        text += (", so the shop is full: newcomers get **Join Waitlist** instead."
+                 + (" Nobody loses tokens; spots open as members run out." if taken > number else ""))
+    else:
+        text += f": {number - taken} free."
+    return text
+
+
+def set_notify(bot, user, how: str) -> str:
+    """``/spots notify``; returns the reply."""
+    if not bot.is_admin(user):
+        return "Only bot admins can change how the waitlist is told."
+    shop = bot.shop
+    shop.store.notify = how
+    shop.store.save()
+    text = f"When a spot opens, {shop.notify_text()}."
+    if how == "role" and not shop.waitlist_role_id:
+        text += " (No WAITLIST_ROLE_ID is set, so the message goes out without a ping.)"
+    return text
+
+
+def spots_text(shop: Shop, user) -> str:
+    """``/spots status``: everyone sees the count and where they stand; admins also who's waiting."""
+    st = shop.store
+    if st.spot_limit is None:
+        text = "No limit: anyone can buy tokens."
+    else:
+        free = shop.spots_free()
+        text = (f"**{st.spot_limit - free} of {st.spot_limit}** spots taken"
+                + (" (full)" if free == 0 else f", {free} free")
+                + f" \N{MIDDLE DOT} **{len(st.waitlist)}** on the waitlist.")
+        if shop.has_spot(user.id):
+            text += "\nYou have a spot."
+        elif user.id in st.waitlist:
+            text += f"\nYou're on the waitlist: when a spot opens, {shop.notify_text()}."
+    if shop.bot.is_admin(user):
+        text += f"\n\nWaitlist told by: **{'DM' if st.notify == 'dm' else 'role ping'}** (`/spots notify`)."
+        if st.waitlist:
+            order = sorted(st.waitlist.items(), key=lambda kv: kv[1].get("at", 0))
+            text += "\nWaiting: " + ", ".join(f"<@{u}>" for u, _ in order)
+    return text[:1990]
 
 
 def change_season(bot, new: datetime, manual: bool) -> int:

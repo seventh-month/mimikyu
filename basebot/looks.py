@@ -362,5 +362,5 @@ def status_embed(accounts: list[tuple], queue: list[tuple], more: int = 0, show_
 
 def announcement_embed(title: str, text: str) -> discord.Embed:
     e = discord.Embed(title=f"\N{CHEERING MEGAPHONE} {title}", description=text[:4000], colour=SCAN)
-    e.set_footer(text="Base Bot update \N{MIDDLE DOT} server admins: /updates channel to move these, /updates off to stop them")
+    e.set_footer(text="Mimikyu update \N{MIDDLE DOT} server admins: /updates channel to move these, /updates off to stop them")
     return e

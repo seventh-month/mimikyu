@@ -1,11 +1,17 @@
 """The Stripe shop's bookkeeping: what's for sale, checkouts waiting to be paid, purchases,
 each customer's channel, and the season's end. No Discord here (that's basebot/buy.py).
 
-How a purchase goes: /buy makes a Stripe Checkout page for one pack (``Pack``) and remembers
+How a purchase goes: a pack button makes a Stripe Checkout page for one pack (``Pack``) and remembers
 it in ``pending``. Nothing calls the bot back (no webhook): the bot asks Stripe instead, when
 the buyer presses "I've paid", and every minute for any completed checkout it made. Each
 paid checkout is recorded in ``purchases`` once (its id is the key), so a payment is never
 counted twice, even across restarts.
+
+Spots: an admin can cap how many members have tokens at once (``spot_limit``; /spots limit).
+A member holds a spot while they have tokens left or a season pass running, and an open
+checkout holds one for its buyer. When every spot is taken the shop closes to newcomers,
+who can join the ``waitlist`` instead; when a spot opens, everyone on it is told at once
+(a role ping or a DM each, ``notify``) and the first to buy gets it.
 
 Refunds give back only what wasn't used: for tokens, the share of the pack still unspent
 (a member's tokens are counted as coming from their newest packs first); for a season pass,
@@ -22,6 +28,7 @@ from pathlib import Path
 
 DEFAULT_PATH = Path("data/shop.json")
 SEEN_EVENTS = 500  # newest Stripe event ids kept, so an event isn't handled twice
+NOTIFY = ("role", "dm")  # how the waitlist hears a spot opened: a role ping, or a DM each
 
 
 @dataclass(frozen=True)
@@ -80,6 +87,11 @@ class ShopStore:
         self.purchases: dict[str, dict] = {}  # checkout id -> what was bought, paid and refunded
         self.events_since: int = now_ts() - 24 * 3600  # Stripe events older than this are handled
         self.seen_events: list[str] = []
+        self.spot_limit: int | None = None  # most members with tokens at once (None: no limit)
+        self.notify = "role"  # one of NOTIFY
+        self.waitlist: dict[int, dict] = {}  # member -> {"at": when they joined, "role": the bot gave them the role}
+        self.announced_free = 0  # free spots the waitlist was last told about
+        self.closing: dict[int, int] = {}  # member out of tokens -> when their channel is deleted (unix time)
         if self.path and self.path.exists():
             try:
                 raw = json.loads(self.path.read_text(encoding="utf-8"))
@@ -92,6 +104,12 @@ class ShopStore:
                 self.purchases = dict(raw.get("purchases", {}))
                 self.events_since = int(raw.get("events_since", self.events_since))
                 self.seen_events = list(raw.get("seen_events", []))
+                limit = raw.get("spot_limit")
+                self.spot_limit = int(limit) if limit is not None else None
+                self.notify = raw.get("notify") if raw.get("notify") in NOTIFY else "role"
+                self.waitlist = {int(u): dict(w) for u, w in raw.get("waitlist", {}).items()}
+                self.announced_free = int(raw.get("announced_free", 0))
+                self.closing = {int(u): int(t) for u, t in raw.get("closing", {}).items()}
             except (ValueError, TypeError, AttributeError) as e:
                 raise SystemExit(f"{self.path} is broken ({e}); fix or delete it") from e
 
@@ -110,6 +128,22 @@ class ShopStore:
             return self.channels[user_id]
         return next((int(p["channel"]) for p in self.pending.values()
                      if p["user"] == user_id and p.get("channel")), None)
+
+    # --- waitlist -----------------------------------------------------------------------
+    def join_waitlist(self, user_id: int, role_given: bool = False) -> bool:
+        """False if they're on it already."""
+        if user_id in self.waitlist:
+            return False
+        self.waitlist[user_id] = {"at": now_ts(), "role": role_given}
+        self.save()
+        return True
+
+    def leave_waitlist(self, user_id: int) -> dict | None:
+        """Their entry (None if they weren't on it)."""
+        w = self.waitlist.pop(user_id, None)
+        if w is not None:
+            self.save()
+        return w
 
     # --- checkouts ----------------------------------------------------------------------
     def add_pending(self, session: str, user_id: int, price: str, channel: int | None, expires: int) -> None:
@@ -211,7 +245,11 @@ class ShopStore:
             "shop_message": self.shop_message,
             "channels": {str(u): c for u, c in sorted(self.channels.items())},
             "pending": self.pending, "purchases": self.purchases,
-            "events_since": self.events_since, "seen_events": self.seen_events}, indent=2), encoding="utf-8")
+            "events_since": self.events_since, "seen_events": self.seen_events,
+            "spot_limit": self.spot_limit, "notify": self.notify,
+            "waitlist": {str(u): w for u, w in sorted(self.waitlist.items())},
+            "announced_free": self.announced_free,
+            "closing": {str(u): t for u, t in sorted(self.closing.items())}}, indent=2), encoding="utf-8")
         os.replace(tmp, self.path)  # never leaves a half-written file behind
 
 

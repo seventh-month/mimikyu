@@ -11,7 +11,7 @@ given back.
 Being given tokens (even if they run out) is what lets a member use the bot: members without
 a /whitelist grant or a .env entry need them. Whitelisted members, BUILD_USER_IDS,
 BUILD_ROLE_IDS and WHITELIST_ADMINS never spend any, nor do members with a season pass (bought
-with /buy) until it ends.
+in the shop) until it ends.
 """
 from __future__ import annotations
 

@@ -2,8 +2,8 @@
 and (for allowed users) have it built on the account attached to this machine.
 
 Slash commands:
-  /help, /info           what the bot does and how to use it (only the asker sees it)
-  /scan image [title] [image2..4]
+  /help                  what the bot does and how to use it (only the asker sees it)
+  /scan image|replay_link [title] [image2..4]
                          reads the base (up to 4 screenshots of it read together, the first
                          zoomed out; see basebot/multiscan.py) and replies with a blueprint ("layout.json" button
                          sends the layout privately); with
@@ -13,11 +13,6 @@ Slash commands:
                          whoever ran the scan and WHITELIST_ADMINS
   /build layout [title]  builds a layout.json (e.g. one corrected by hand); the build's
                          progress message has a "Cancel build" button
-  /replay [link] [number] [battle_log] [ranked] [title] [account]
-                         opens a replay link (the game's Share link), or a replay from a game
-                         account's battle log, in the game on its emulator,
-                         pauses it at the start and scans the base like /scan (basebot/replay.py);
-                         WHITELIST_ADMINS only
   /resume [account]      carries on with the last build if it stopped part way or left pieces
   /share [account]       posts the share link of layout slot 3 (game on the Layout Editor; the
                          share-catcher helper app in android/sharecatcher receives it)
@@ -29,7 +24,7 @@ Slash commands:
   /whitelist add|remove|list
                          (WHITELIST_ADMINS only) lets servers, members or roles build, on one
                          account or any; kept in data/whitelist.json (basebot/whitelist.py)
-  /bases                 (WHITELIST_ADMINS only) the saved bases: numbers, six a page as a picture
+  /bases                 (everyone, in BASES_GUILD_IDS; admins anywhere) the saved bases: numbers, six a page as a picture
                          grid, and any one full size with its screenshot (or blueprint) and link
   /addbase, /removebase  (WHITELIST_ADMINS only) add layout links to the library (up to 20 at once;
                          the bot opens each in the game on a free account and screenshots it,
@@ -40,7 +35,9 @@ Slash commands:
                          (WHITELIST_ADMINS only) makes a new TH19 base on its own (basebot/generate.py):
                          a saved base's walls and building spots with the buildings rearranged, or
                          (style Rings) a ring template; same buttons as a scan plus "Another one"
-  /buy, /season, /refund  the Stripe shop (basebot/buy.py), when STRIPE_KEY is set
+  /season, /refund, /spots, /waitlist
+                         the Stripe shop (basebot/buy.py), when STRIPE_KEY is set; buying
+                         is the shop message's buttons, not a command
   /tokens give|take|set|remove|list|balance
                          (WHITELIST_ADMINS, except balance) gives members tokens: one token is one
                          scan + build; kept in data/tokens.json (basebot/tokens.py)
@@ -81,7 +78,7 @@ from .activity import ActivityServer, EditSession
 from .autobuild import BuildCancelled
 from .catalogue import get_type
 from .build_queue import BUSY_SECONDS, BuildQueue, Waiting, job_seconds, plan
-from .config import STATUS_DM_DEFAULT, load_config
+from .config import BASES_GUILD_DEFAULT, STATUS_DM_DEFAULT, load_config
 from .frames import IMAGE_EXTS, VIDEO_EXTS
 from .generate import Generated, generate_from_library
 from .grid import GridNotFound
@@ -124,8 +121,8 @@ class Payment:
 BUILD_PAYMENT: contextvars.ContextVar[Payment | None] = contextvars.ContextVar("BUILD_PAYMENT", default=None)
 GAVE_BACK = "Your token was given back."
 MAX_UPLOAD = 50 * 1024 * 1024
-SHOP_COMMANDS = ("buy", "help", "info", "tokens", "season")  # these also work in the buy channel
-GLOBAL_COMMANDS = ("status",)  # these work in every channel, for everyone
+SHOP_COMMANDS = ("help", "tokens", "season", "waitlist", "spots")  # these also work in the buy channel
+GLOBAL_COMMANDS = ("status", "bases")  # these work in every channel, for everyone
 PUMP_EVERY = 10  # seconds between checks for a free account for the queue
 
 
@@ -177,6 +174,7 @@ class BaseBot(discord.Client):
         self.build_user_ids = build_user_ids
         self.build_role_ids = build_role_ids
         self.admin_ids = admin_ids
+        self.bases_guild_ids = BASES_GUILD_DEFAULT  # servers where every member may use /bases
         _register_commands(self)
 
     def may_build(self, user: discord.abc.User) -> bool:
@@ -204,8 +202,8 @@ class BaseBot(discord.Client):
 
     def channel_allowed(self, interaction: discord.Interaction) -> bool:
         """A server with channels in ALLOWED_CHANNEL_IDS only allows those and threads inside
-        them; the shop's server also allows its customer channels, and /buy, /help, /info and
-        /tokens in the buy channel. Other servers, DMs, and whitelist admins: anywhere."""
+        them; the shop's server also allows its customer channels, and /help, /tokens,
+        /season, /waitlist and /spots in the buy channel. Other servers, DMs, and whitelist admins: anywhere."""
         if self.is_admin(interaction.user):
             return True
         if getattr(getattr(interaction, "command", None), "qualified_name", "") in GLOBAL_COMMANDS:
@@ -232,7 +230,7 @@ class BaseBot(discord.Client):
             if mine_:
                 return f"Use me in your channel, <#{mine_}>."
             if not self.channels_in(interaction.guild_id):
-                return f"Use `/buy` in <#{self.shop.buy_channel_id}> to get your own channel."
+                return f"Buy tokens in <#{self.shop.buy_channel_id}> to get your own channel."
         where = ", ".join(f"<#{c}>" for c in sorted(self.channels_in(interaction.guild_id)))
         return f"Use me in {where}."
 
@@ -688,10 +686,53 @@ async def send_generated(bot: BaseBot, interaction: discord.Interaction, seed: i
                                     view=GenerateView(bot, made, title, style))
 
 
-def out_of_tokens(bot: BaseBot) -> str:
-    more = (f"buy more with `/buy` in <#{bot.shop.buy_channel_id}>" if getattr(bot, "shop", None) is not None
+def out_of_tokens(bot: BaseBot, top_up: bool = False) -> str:
+    more = ("top up below" if top_up else
+            f"buy more in <#{bot.shop.buy_channel_id}>" if getattr(bot, "shop", None) is not None
             else "ask an admin for more")
     return f"You're out of tokens. One token is one scan + build: {more} (`/tokens balance` shows what you have)."
+
+
+def top_up_buttons(bot: BaseBot, interaction: discord.Interaction) -> discord.ui.View | None:
+    """The shop's Top up buttons, where they work: in the shop's server, once it has its prices."""
+    shop = getattr(bot, "shop", None)
+    if shop is None or not shop.ready or not shop.packs or interaction.guild_id != bot.shop_guild_id():
+        return None
+    from .buy import TopUpView
+
+    return TopUpView(shop)
+
+
+async def say_out_of_tokens(bot: BaseBot, interaction: discord.Interaction) -> None:
+    view = top_up_buttons(bot, interaction)
+    await interaction.response.send_message(out_of_tokens(bot, top_up=view is not None),
+                                            view=view or discord.utils.MISSING, ephemeral=True)
+
+
+LOW_REMINDER_DELAY = 45  # seconds after a token is spent: a scan that reads nothing gives it back first
+
+
+def remind_if_low(bot: BaseBot, user_id: int) -> None:
+    """Just spent their second-last token: a little later (once the scan has had its chance to
+    give the token back), remind them in their channel, with Top up buttons. (Their last one is
+    handled once its build is over: ``wind_down``.)"""
+    shop = getattr(bot, "shop", None)
+    if shop is None or bot.tokens.balance(user_id) != 1:
+        return
+
+    async def later() -> None:
+        await asyncio.sleep(LOW_REMINDER_DELAY)
+        try:
+            await shop.remind_low(user_id)
+        except Exception:  # noqa: BLE001 - only a reminder
+            log.exception("reminding %s about their last token failed", user_id)
+
+    tasks = getattr(bot, "reminders", None)
+    if tasks is None:
+        tasks = bot.reminders = set()
+    task = asyncio.create_task(later())
+    tasks.add(task)  # kept, so it isn't garbage-collected before it runs
+    task.add_done_callback(tasks.discard)
 
 
 async def pay_for_scan(bot: BaseBot, interaction: discord.Interaction,
@@ -716,10 +757,35 @@ async def pay_for_scan(bot: BaseBot, interaction: discord.Interaction,
         new = open_tickets[user.id] = Ticket(user.id, carried=True)
         return new, False
     if not bot.tokens.spend(user.id, "scan"):
-        await interaction.response.send_message(out_of_tokens(bot), ephemeral=True)
+        await say_out_of_tokens(bot, interaction)
         return None
+    remind_if_low(bot, user.id)
     new = open_tickets[user.id] = Ticket(user.id)
     return new, True
+
+
+def has_build_left(bot: BaseBot, user_id: int) -> bool:
+    """Something of theirs isn't over yet: a paid scan whose build hasn't started, a build
+    running, or one waiting in the queue."""
+    t = getattr(bot, "open_tickets", {}).get(user_id)
+    if t is not None and t.user == user_id and not t.built:
+        return True
+    if any(u == user_id and getattr(s, "busy", False) for s, u in getattr(bot, "started_by", {}).items()):
+        return True
+    queue = getattr(bot, "queue", None)
+    return queue is not None and any(e.user == user_id and e.kind == "build" for e in queue)
+
+
+async def wind_down(bot: BaseBot, user_id: int) -> None:
+    """After a build: if that used up the last of their tokens, the shop thanks them and
+    starts the countdown to deleting their channel."""
+    shop = getattr(bot, "shop", None)
+    if shop is None:
+        return
+    try:
+        await shop.wind_down(user_id)
+    except Exception:  # noqa: BLE001 - the build's result is already out
+        log.exception("winding down %s's channel failed", user_id)
 
 
 def refund_scan(bot: BaseBot, ticket: Ticket) -> None:
@@ -741,9 +807,6 @@ class CapturedImage:
         return self.data
 
 
-REPLAY_LOGS = {"attack": "attack log", "defense": "defense log"}
-
-
 SCAN_HOW = ("`/scan` needs one of these:\n"
             "\N{BULLET} **A screenshot** in `image`: the whole base, zoomed all the way out.\n"
             "\N{BULLET} **A replay link** in `replay_link`: in the game, battle log, the share icon next to "
@@ -760,7 +823,7 @@ async def scan_command(bot: BaseBot, interaction: discord.Interaction, image, re
             ephemeral=True)
         return
     if link:
-        await replay_scan(bot, interaction, title=title.strip()[:80], link=link)
+        await replay_scan(bot, interaction, link, title.strip()[:80])
         return
     if image is None:
         await interaction.response.send_message(SCAN_HOW, ephemeral=True)
@@ -777,50 +840,35 @@ async def scan_command(bot: BaseBot, interaction: discord.Interaction, image, re
     await send_scan(bot, interaction, images, title.strip()[:80], None, *paid)
 
 
-async def replay_scan(bot: BaseBot, interaction: discord.Interaction, number: int = 1, which: str = "attack",
-                      ranked: bool = False, title: str = "", account: str = "", link: str = "") -> bool:
-    """/replay: open a replay on a game account's emulator, from that account's battle log or
-    from a replay ``link`` (the game's Share link, opened in the game), screenshot the base
-    paused at the replay's start, and reply as /scan does (blueprint, Build it, Rescan).
-    Anyone who may /scan can use it with a link (it costs what a scan costs); the bot account's
-    own battle log (no link) is for bot admins."""
+async def replay_scan(bot: BaseBot, interaction: discord.Interaction, link: str, title: str = "") -> bool:
+    """/scan with a replay link: open the replay ``link`` (the game's Share link) in the game on
+    a free account's emulator, screenshot the base paused at the replay's start, and reply as
+    /scan does (blueprint, Build it, Rescan). It costs what a scan costs."""
     from .replay import replay_link
 
     admin = bot.is_admin(interaction.user)
     if not bot.may_scan(interaction.user):
-        await interaction.response.send_message("You aren't on the whitelist for /replay, and have no tokens.",
+        await interaction.response.send_message("You aren't on the whitelist for /scan, and have no tokens.",
                                                 ephemeral=True)
         return False
-    if not admin and not link:
+    link = replay_link(link)
+    if link is None:
         await interaction.response.send_message(
-            "Paste a replay `link`: in the game, battle log, the share icon next to **Replay**, then **Share link**.",
+            "That isn't a replay link. In the game: battle log, the share icon next to **Replay**, then "
+            "**Share link**. It looks like `https://link.clashofclans.com/en?action=OpenReplay&id=...`.",
             ephemeral=True)
         return False
-    if link:
-        link = replay_link(link)
-        if link is None:
-            await interaction.response.send_message(
-                "That isn't a replay link. In the game: battle log, the share icon next to **Replay**, then "
-                "**Share link**. It looks like `https://link.clashofclans.com/en?action=OpenReplay&id=...`.",
-                ephemeral=True)
-            return False
     if bot.builder is None:
         await interaction.response.send_message("Reading replays needs the bot's emulator, which isn't set up.",
                                                 ephemeral=True)
         return False
     allowed = list(pool(bot).services)  # a replay builds nothing: any account can open it
-    svc = await pick_account(bot, interaction, account) if admin else None
-    if svc is False:
-        return False
-    if svc is not None and svc not in allowed:
-        await interaction.response.send_message(not_yours(svc), ephemeral=True)
-        return False
     paid = await pay_for_scan(bot, interaction)
     if paid is None:
         return False
     ticket, charged = paid
     await interaction.response.defer(thinking=True)
-    got = await replay_account(bot, interaction, [svc] if svc is not None else allowed, admin)
+    got = await replay_account(bot, interaction, allowed, admin)
     if got is None:  # it said why (or they left the queue)
         if charged:
             refund_scan(bot, ticket)
@@ -831,8 +879,7 @@ async def replay_scan(bot: BaseBot, interaction: discord.Interaction, number: in
         interaction = ChannelReplies(interaction)
     try:
         try:
-            frame = await asyncio.to_thread(svc.capture_replay, number, which, "ranked" if ranked else "battle",
-                                            link or None)
+            frame = await asyncio.to_thread(svc.capture_replay, link)
         except (BuildNotReady, RuntimeError) as e:
             if charged:
                 refund_scan(bot, ticket)
@@ -846,12 +893,7 @@ async def replay_scan(bot: BaseBot, interaction: discord.Interaction, number: in
 
     ok, png = cv2.imencode(".png", frame)
     where_ = on_account(svc, bot) if admin else ""
-    if link:
-        name, said, default = "replay_link.png", f"The linked replay{where_}", "Linked replay"
-    else:
-        where = f"{'ranked ' if ranked else ''}{REPLAY_LOGS[which]}"
-        name = f"replay{number}_{which}{'_ranked' if ranked else ''}.png"
-        said, default = f"Replay {number} from the {where}{where_}", f"Replay {number} ({where})"
+    name, said, default = "replay_link.png", f"The linked replay{where_}", "Linked replay"
     await interaction.followup.send(f"{said}, paused at its start:",
                                     file=discord.File(io.BytesIO(png.tobytes()), filename=name))
     await send_scan(bot, interaction, [CapturedImage(png.tobytes(), name)], title or default, None, *paid)
@@ -1169,8 +1211,9 @@ async def start_build(bot: BaseBot, interaction: discord.Interaction, layout: La
         covered = ticket is not None and ticket.user == user.id and not ticket.built
         if not covered:
             if not bot.tokens.spend(user.id, "build"):
-                await interaction.response.send_message(out_of_tokens(bot), ephemeral=True)
+                await say_out_of_tokens(bot, interaction)
                 return False
+            remind_if_low(bot, user.id)
             charged = True
         payment = Payment(user.id, ticket if covered else None, charged)
     ok = False
@@ -1507,6 +1550,7 @@ async def run_build(bot: BaseBot, status: discord.Message, layout: Layout, title
         free_account(bot, svc)  # the reservation start_build took
         if cancel is not None:
             cancel.stop()
+        await wind_down(bot, user.id)
 
 
 async def _run_build(bot: BaseBot, svc: BuildService, status: discord.Message, layout: Layout, title: str,
@@ -1810,11 +1854,11 @@ def account_rows(bot: BaseBot, checks: dict | None = None) -> list[tuple[str, st
 
 
 def help_embed(bot: BaseBot, user: discord.abc.User) -> discord.Embed:
-    """What /help and /info show: what the bot does, and how to use each command. Short on
+    """What /help shows: what the bot does, and how to use each command. Short on
     purpose: one or two lines per command, the details are on the cards the bot posts."""
     building = bot.builder is not None
     e = discord.Embed(
-        title="Base Bot",
+        title="Mimikyu",
         colour=looks.BRAND,
         description="Turns a screenshot or replay of a Clash of Clans base into a **blueprint**"
         + (", builds it in the game and posts a **share link** anyone can copy." if building else "."),
@@ -1836,16 +1880,16 @@ def help_embed(bot: BaseBot, user: discord.abc.User) -> discord.Embed:
     ))
     e.add_field(name="\N{CLOCKWISE RIGHTWARDS AND LEFTWARDS OPEN CIRCLE ARROWS} Other commands", inline=False,
                 value="\n".join([
-                    "`/replay link`: scan a base from a replay link",
                     "`/resume`: carry on with a build that stopped part way",
                     "`/share`: post your latest build's link again",
                     "`/status`: the queue and how long until your build starts",
+                    "`/bases`: browse the saved bases and their layout links (free, even with no tokens)",
                 ]))
     if bot.is_admin(user):  # never shown to anyone else
         e.add_field(name="\N{CROWN} Bot admins", inline=False, value=(
             "`/tokens give` · `take` · `set` · `remove` · `list` · `balance member`: members' tokens\n"
             "`/whitelist add` · `remove` · `list`: who may build for free\n"
-            "`/replay` without a link · `/generate` · `/bases` · `/addbase` · `/removebase`\n"
+            "`/generate` · `/bases` · `/addbase` · `/removebase`\n"
             + ("`/accounts` · " if pool(bot).multi else "") + "`/servers` · `/announce`"
             + (" · `/refund`" if getattr(bot, "shop", None) is not None else "")
             + "\n`/help admin` explains each one."
@@ -1859,7 +1903,7 @@ def help_embed(bot: BaseBot, user: discord.abc.User) -> discord.Embed:
         e.add_field(name=f"\N{ADMISSION TICKETS} Tokens: you have {n} · /tokens balance", inline=False, value=(
             "One token = one `/scan` + one **Build it** of it. Rescans, `/resume` and sharing are free, and a scan "
             "or build that fails gives the token back. "
-            + (f"Buy more with `/buy` in <#{bot.shop.buy_channel_id}>." if bot.shop is not None
+            + (f"Buy more in <#{bot.shop.buy_channel_id}>." if bot.shop is not None
                else "Ask an admin for more.")))
         e.set_footer(text="You can cancel, resume, save and share your own builds." + MORE_HELP)
         return e
@@ -1936,7 +1980,6 @@ def _register_commands(bot: BaseBot) -> None:
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
     bot.tree.command(name="help", description="What this bot does and how to use it")(show_help)
-    bot.tree.command(name="info", description="What this bot does and how to use it")(show_help)
 
     @bot.tree.command(name="scan", description="Scan a base: attach a screenshot OR paste a replay link")
     @app_commands.describe(
@@ -1995,23 +2038,6 @@ def _register_commands(bot: BaseBot) -> None:
     @app_commands.autocomplete(account=account_names)
     async def resume(interaction: discord.Interaction, account: str = ""):
         await resume_build(bot, interaction, account.strip())
-
-    @bot.tree.command(name="replay", description="Scan a base from a replay link")
-    @app_commands.describe(
-        link="A replay link from the game (battle log, share icon, Share link): the bot opens it in the game",
-        number="Bot admins, without a link: which replay in the bot's battle log (1 = the newest)",
-        battle_log="Bot admins, without a link: the attack log or the defense log",
-        ranked="Bot admins, without a link: the Ranked Battle log instead of normal battles",
-        title="Optional title for the blueprint",
-        account="Bot admins only: which game account opens it (default: the first free one)",
-    )
-    @app_commands.choices(battle_log=[app_commands.Choice(name="Attack log", value="attack"),
-                                      app_commands.Choice(name="Defense log", value="defense")])
-    @app_commands.autocomplete(account=account_names)
-    async def replay(interaction: discord.Interaction, link: str = "", number: app_commands.Range[int, 1, 4] = 1,
-                     battle_log: str = "attack", ranked: bool = False, title: str = "", account: str = ""):
-        await replay_scan(bot, interaction, number, battle_log, ranked, title.strip()[:80], account.strip(),
-                          link.strip())
 
     @bot.tree.command(name="share", description="Post the share link of your latest build again")
     @app_commands.describe(account="Bot admins only: which game account (default: the newest build)")
@@ -2086,7 +2112,7 @@ def _register_commands(bot: BaseBot) -> None:
 
 
 def register_shop(bot: BaseBot, shop) -> None:
-    """Switch the Stripe shop on: /buy, /season and /refund."""
+    """Switch the Stripe shop on: /season, /refund, /spots and /waitlist."""
     from . import buy
 
     bot.shop = shop
@@ -2267,7 +2293,7 @@ def balance_text(bot: BaseBot, user: discord.abc.User, asker: discord.abc.User) 
     if bot.tokens.has_pass(user.id):
         end = int(bot.tokens.passes[user.id].timestamp())
         return f"\N{WHITE MEDIUM STAR} {who} {has} a season pass: unlimited scans and builds until <t:{end}:f>."
-    get_more = (f"Buy some with `/buy` in <#{bot.shop.buy_channel_id}>" if bot.shop is not None
+    get_more = (f"Buy some in <#{bot.shop.buy_channel_id}>" if bot.shop is not None
                 else "Ask an admin for some")
     if not bot.tokens.known(user.id):
         return f"{who} {has} no tokens. {get_more}: one token is one scan + build." if you else \
@@ -2419,7 +2445,7 @@ class BasesView(discord.ui.View):
         self.add_item(pick)
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
-        return interaction.user.id == self.owner and self.bot.is_admin(interaction.user)
+        return interaction.user.id == self.owner
 
     async def _redraw(self, interaction: discord.Interaction) -> None:
         self.refresh()
@@ -2623,6 +2649,11 @@ async def remove_base(bot: BaseBot, interaction: discord.Interaction, number: in
                                             "library.", ephemeral=True)
 
 
+def may_see_bases(bot: BaseBot, interaction: discord.Interaction) -> bool:
+    """/bases: everyone in BASES_GUILD_IDS, bot admins anywhere."""
+    return bot.is_admin(interaction.user) or interaction.guild_id in getattr(bot, "bases_guild_ids", ())
+
+
 def _register_bases(bot: BaseBot) -> None:
     @app_commands.default_permissions(administrator=True)  # hidden from members
     @bot.tree.command(name="addbase", description="Add bases to the library from layout links; the bot screenshots "
@@ -2644,11 +2675,11 @@ def _register_bases(bot: BaseBot) -> None:
     async def removebase(interaction: discord.Interaction, number: app_commands.Range[int, 1]):
         await remove_base(bot, interaction, number)
 
-    @app_commands.default_permissions(administrator=True)  # hidden from members
-    @bot.tree.command(name="bases", description="The saved bases: numbers, pictures and links (bot admins only)")
+    @app_commands.guild_only()
+    @bot.tree.command(name="bases", description="Browse the saved bases: pictures and layout links")
     async def bases(interaction: discord.Interaction):
-        if not bot.is_admin(interaction.user):
-            await interaction.response.send_message("Only bot admins can see the saved bases.", ephemeral=True)
+        if not may_see_bases(bot, interaction):
+            await interaction.response.send_message("`/bases` isn't available in this server.", ephemeral=True)
             return
         every = await asyncio.to_thread(bot.library.all)
         if not every:
@@ -2942,14 +2973,15 @@ def main() -> None:
             log.warning("STRIPE_KEY is a LIVE key: purchases take real money")
         register_shop(bot, Shop(bot, StripeAPI(cfg.stripe_key), ShopStore(), parse_prices(cfg.stripe_prices),
                                 cfg.buy_channel_id, cfg.shop_category, cfg.support_user_id, cfg.coc_api_token,
-                                support_role_id=cfg.support_role_id))
-        log.info("shop on: /buy in channel %s", cfg.buy_channel_id)
+                                support_role_id=cfg.support_role_id, waitlist_role_id=cfg.waitlist_role_id))
+        log.info("shop on: shop message in channel %s", cfg.buy_channel_id)
     bot.build_gif = cfg.build_gif
     bot.auto_share = cfg.auto_share
     bot.editor_url = cfg.editor_url
     bot.activity_port = cfg.activity_port
     bot.client_secret = cfg.discord_client_secret
     bot.status_dm_ids = cfg.status_dm_ids
+    bot.bases_guild_ids = cfg.bases_guild_ids
     if cfg.activity_port and not cfg.discord_client_secret:
         log.error("ACTIVITY_PORT is set but DISCORD_CLIENT_SECRET isn't: the editor Activity is off")
     if cfg.build_gif and not cfg.build_gif.startswith(("http://", "https://")) and not Path(cfg.build_gif).is_file():

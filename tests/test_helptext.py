@@ -19,14 +19,15 @@ def test_every_card_fits_discords_limits():
 def test_people_are_only_offered_what_they_can_use():
     member = Viewer(building=True, may_build=True, auto_share=True)
     keys = [t.key for t in topics_for(member)]
-    assert {"scan", "build", "share", "resume", "status"} <= set(keys)
-    assert "replay" in keys  # anyone may /replay a link
-    assert not {"admin", "generate", "bases", "whitelist", "tokens", "buy", "accounts"} & set(keys)
-    assert [t.key for t in topics_for(Viewer())] == ["scan", "updates"]  # building off
+    assert {"scan", "build", "share", "resume", "status", "bases"} <= set(keys)
+    assert "replay" not in keys  # /scan takes replay links
+    assert not {"admin", "generate", "whitelist", "tokens", "shop", "accounts"} & set(keys)
+    assert "/addbase" not in topic_embed(member, "bases").description  # admin-only parts left out
+    assert "/addbase" in topic_embed(EVERYTHING, "bases").description
+    assert [t.key for t in topics_for(Viewer())] == ["scan", "bases", "updates"]  # building off
     asked = topic_embed(member, "whitelist").description  # asked anyway: no hint that admin commands exist
     assert "no help for `whitelist`" in asked and "admin" not in asked.lower()
-    assert "Bot admins" not in topic_embed(member, "replay").description
-    assert "battle log" in topic_embed(EVERYTHING, "replay").description
+    assert find("replay").key == "scan" and find("buy").key == "shop"
 
 
 def test_admins_get_every_admin_command_in_one_card():
@@ -81,7 +82,7 @@ def test_help_takes_a_command(tmp_path):
     asyncio.run(cmd.callback(i, command="share"))
     assert sent[-1]["embed"].title.startswith("\N{LINK SYMBOL} Sharing")
     asyncio.run(cmd.callback(i))
-    assert sent[-1]["embed"].title == "Base Bot"
+    assert sent[-1]["embed"].title == "Mimikyu"
 
 
 async def _record(sent, kw):

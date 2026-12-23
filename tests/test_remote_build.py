@@ -231,7 +231,8 @@ def test_help_explains_the_bot_within_discord_limits(tmp_path):
 
     for builder, ids in ((None, frozenset()), (BuildService(out_root=tmp_path), frozenset({42}))):
         bot = BaseBot(None, None, builder, ids)
-        assert {"help", "info", "scan"} <= {c.name for c in bot.tree.get_commands()}
+        names = {c.name for c in bot.tree.get_commands()}
+        assert {"help", "scan"} <= names and not {"info", "replay"} & names
         for uid in (42, 7):
             e = help_embed(bot, SimpleNamespace(id=uid))
             assert len(e) <= 6000 and all(len(f.value) <= 1024 for f in e.fields)

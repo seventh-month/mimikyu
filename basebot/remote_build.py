@@ -276,13 +276,11 @@ class BuildService:
             (out / "build.log").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     # ---- replays ---------------------------------------------------------
-    def capture_replay(self, number: int = 1, which: str = "attack", tab: str = "battle",
-                       link: str | None = None) -> np.ndarray:
-        """A screenshot of the base in the ``number``th replay of this account's battle log
-        (``which``: "attack" or "defense"; ``tab``: "battle" or "ranked"), or in the replay
-        ``link`` when given, paused at its start. The game is brought back to the village first
-        if it was left elsewhere, and is left there. See basebot/replay.py."""
-        from .replay import ReplayError, capture_replay, capture_replay_link
+    def capture_replay(self, link: str) -> np.ndarray:
+        """A screenshot of the base in the replay ``link``, paused at its start. The game is
+        brought back to the village first if it was left elsewhere, and is left there. See
+        basebot/replay.py."""
+        from .replay import ReplayError, capture_replay_link
 
         if not self._lock.acquire(blocking=False):
             raise RuntimeError("a build is running")
@@ -292,9 +290,7 @@ class BuildService:
             except DeviceError as e:
                 raise BuildNotReady(f"Can't reach the emulator: {e}") from e
             try:
-                if link:
-                    return capture_replay_link(device, link, log=lambda m: None)
-                return capture_replay(device, number, which, tab, log=lambda m: None)
+                return capture_replay_link(device, link, log=lambda m: None)
             except ReplayError as e:
                 raise BuildNotReady(str(e)) from e
         finally:
