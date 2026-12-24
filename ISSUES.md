@@ -30,12 +30,8 @@ saying what changed. Each area is worked on in its own session and branch.
   channel; an abandoned checkout holds a spot ~33 min; `close_due` can delete a channel while a
   top-up checkout from it is open.
 
-## B. Scans and token safety (`bot.py` scan, ScanView, Build it, replay scan)
+## B. Scan errors and scan buttons (`bot.py` `_send_scan`, ScanView, replay scan, `/addbase`, global error handler)
 
-- [ ] **1. Pressing Build it twice gives a free build or a free token** (checked). `ticket.built`
-  is only set after `_start_build` returns (bot.py ~1331-1351), which can be minutes when queued.
-  Queued: the second press gets "you already have a build waiting" and `give_back` refunds the
-  scan's token. Two free accounts: two builds for one token.
 - [ ] **3. A frozen emulator loses the replay token and leaves "thinking…" forever** (checked).
   `subprocess.TimeoutExpired` from `Device._run` (device.py ~229) isn't caught; the replay path only
   refunds on `BuildNotReady`/`RuntimeError` (bot.py ~992). Same in `/addbase` (bot.py ~3139).
@@ -49,8 +45,12 @@ saying what changed. Each area is worked on in its own session and branch.
   Discord just says "This interaction failed". Add `on_timeout` that disables them (and see 2 for
   restarts).
 
-## C. Build queue, resume and share (`bot.py` build handlers, `remote_build.py`, `build_queue.py`)
+## C. Build payment, queue, resume and share (`bot.py` `start_build` and build handlers, `remote_build.py` build/share, `build_queue.py`)
 
+- [ ] **1. Pressing Build it twice gives a free build or a free token** (checked). `ticket.built`
+  is only set after `_start_build` returns (bot.py ~1331-1351), which can be minutes when queued.
+  Queued: the second press gets "you already have a build waiting" and `give_back` refunds the
+  scan's token. Two free accounts: two builds for one token.
 - [ ] **2. A restart loses the queue, jobs and started_by with no refund.** Tokens are taken before
   joining the queue (bot.py ~1334); `BuildQueue`, `jobs`, `started_by`, `open_tickets` are
   memory-only (bot.py ~172-175). No build/scan view is re-registered (no `add_view` outside buy.py),
