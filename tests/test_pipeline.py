@@ -197,7 +197,7 @@ def test_bot_scan_attachment_returns_blueprint_layout():
     class Bad(Att):
         filename = "notes.txt"
 
-    with pytest.raises(ValueError, match="Unsupported"):
+    with pytest.raises(ValueError, match="can.t read"):
         asyncio.run(scan_attachment(Scanner.default(), Bad(), ""))
 
 
@@ -299,7 +299,7 @@ def test_bot_scans_several_attachments_together():
     asyncio.run(scan_attachment(FakeScanner(), Att("a.png"), ""))
     asyncio.run(scan_attachment(FakeScanner(), [Att("a.png"), Att("b.jpg")], ""))
     assert calls == [("one", ".png"), ("several", [".png", ".jpg"])]
-    with pytest.raises(ValueError, match="Unsupported"):
+    with pytest.raises(ValueError, match="can.t read"):
         asyncio.run(scan_attachment(FakeScanner(), [Att("a.png"), Att("b.txt")], ""))
 
 
