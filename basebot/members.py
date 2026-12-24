@@ -165,6 +165,11 @@ class Members:
         self._save()
         return by
 
+    def undo_referral(self, by: int) -> None:
+        """Someone ``by`` brought in had their first purchase refunded: it doesn't count any more."""
+        self._get(by)["referrals"] = max(0, self.referrals(by) - 1)
+        self._save()
+
     def referrals(self, uid: int) -> int:
         """How many people this member brought in (who then bought)."""
         return int(self.data.get(uid, {}).get("referrals", 0))

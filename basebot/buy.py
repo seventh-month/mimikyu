@@ -672,7 +672,7 @@ class Shop:
             self.bot.tokens.give(uid, pack.tokens)
         log.info("shop: %s bought %s (%s)", uid, pack.name, pack.gives)
         try:
-            await self.reward_referral(uid)
+            await self.reward_referral(uid, s["id"])
         except Exception:  # noqa: BLE001 - what they bought is theirs either way
             log.exception("shop: the referral reward for %s's purchase failed", uid)
         try:
@@ -688,9 +688,10 @@ class Shop:
             log.exception("shop: couldn't open %s's channel", uid)
         await self._tell_buyer(s["id"], pack, ch)
 
-    async def reward_referral(self, uid: int) -> int | None:
-        """``uid`` just bought: on their first purchase, whoever they named with /refer gets
-        REFERRAL_TOKENS tokens (once) and a ping in their channel (or a DM). Returns who got them."""
+    async def reward_referral(self, uid: int, session: str = "") -> int | None:
+        """``uid`` just bought (``session``): on their first purchase, whoever they named with
+        /refer gets REFERRAL_TOKENS tokens (once) and a ping in their channel (or a DM). Noted on
+        the purchase, so a refund of it takes them back. Returns who got them."""
         n = getattr(self.bot, "referral_tokens", 0)
         members = getattr(self.bot, "members", None)
         if n <= 0 or members is None or len(self.store.bought(uid)) != 1:
@@ -699,6 +700,9 @@ class Shop:
         if by is None:
             return None
         self.bot.tokens.give(by, n)
+        if session in self.store.purchases:
+            self.store.purchases[session]["referral"] = [by, n]
+            self.store.save()
         log.info("shop: %s referred %s: +%d token(s)", by, uid, n)
         text = (f"\N{WRAPPED PRESENT} <@{uid}> bought their first tokens and said you sent them: here's "
                 f"**{n}** free token{'s' if n != 1 else ''}. Thank you! You have **{self.bot.tokens.balance(by)}** now.")
@@ -867,39 +871,74 @@ class Shop:
         obj = (e.get("data") or {}).get("object") or {}
         pi = obj.get("payment_intent")
         found = self.store.by_payment(pi) if pi else None
-        if (
-            found is None or found[1]["status"] != "paid"
-        ):  # not ours, or /refund already settled it
+        if found is None or found[1]["status"] == "disputed":  # not ours, or everything's gone already
             return
         sid, p = found
+        settled = p["status"] != "paid"  # /refund (or a full refund) took what was left already
         kind = "refunded" if e["type"] == "charge.refunded" else "disputed"
-        money = int(obj.get("amount_refunded") or 0) if kind == "refunded" else 0
-        took = self.take_back(sid, kind, money)
+        money, part = 0, None
+        if kind == "refunded":
+            total = int(obj.get("amount_refunded") or 0)  # every refund of it so far, this one included
+            money = total - p["refunded"]
+            if money <= 0:  # /refund made it, or it's an older event than the last one
+                return
+            paid = int(obj.get("amount") or p["amount"])
+            if total < paid:
+                part = self.store.owed_tokens(sid, total, paid)
+        if settled:
+            self.store.settle(sid, kind, money, 0)
+            await self._undo_referral(sid)
+            return
+        took = self.take_back(sid, kind, money, part)
         log.warning(
             "shop: purchase %s by %s %s in Stripe; took back %s",
             sid,
             p["user"],
-            kind,
+            kind if part is None else "partly refunded",
             took,
         )
         await self._tell(
-            p["user"], f"Your purchase **{self._pack_name(p)}** was {kind}: {took}."
+            p["user"], f"Your purchase **{self._pack_name(p)}** was {kind if part is None else 'partly refunded'}: {took}."
         )
+        await self._undo_referral(sid)
 
-    def take_back(self, session: str, kind: str, money: int) -> str:
-        """Remove what's left of a purchase (its unused tokens, or the pass) and settle it."""
+    def take_back(self, session: str, kind: str, money: int, part: int | None = None) -> str:
+        """Remove what's left of a purchase (its unused tokens, or the pass) and settle it. For a
+        refund of only part of it, at most ``part`` tokens go and the rest stays theirs (a later
+        refund or chargeback takes more); a season pass keeps running."""
         p = self.store.purchases[session]
         uid = p["user"]
         _, tokens = self.store.refund_quote(session, self.bot.tokens.balance(uid))
+        if part is not None:
+            kind, tokens = "paid", min(tokens, part)
         if p["season"]:
-            self.bot.tokens.end_pass(uid, why=kind)
-            took = "the season pass has ended"
+            if part is None:
+                self.bot.tokens.end_pass(uid, why=kind)
+            took = "the season pass has ended" if part is None else "your season pass keeps running"
         else:
             if tokens:
                 self.bot.tokens.give(uid, -tokens)
             took = f"{tokens} unused token{'s' if tokens != 1 else ''} removed"
         self.store.settle(session, kind, money, tokens)
         return took
+
+    async def _undo_referral(self, session: str) -> None:
+        """The purchase that earned a referral reward was fully refunded or charged back: the
+        referrer's free tokens go again (as many as they still have)."""
+        p = self.store.purchases[session]
+        if not p.get("referral") or (p["status"] != "disputed" and p["refunded"] < p["amount"]):
+            return
+        by, n = p.pop("referral")
+        self.store.save()
+        took = min(int(n), self.bot.tokens.balance(by))
+        self.bot.members.undo_referral(by)
+        if took:
+            self.bot.tokens.give(by, -took)
+        log.info("shop: %s's purchase was undone; took %d referral token(s) back from %s", p["user"], took, by)
+        if took:
+            await self._tell(by, f"<@{p['user']}>'s first purchase was refunded, so the {took} free "
+                                 f"token{'s' if took != 1 else ''} you got for sending them {'were' if took != 1 else 'was'} "
+                                 f"taken back. You have **{self.bot.tokens.balance(by)}** now.")
 
     def _pack_name(self, p: dict) -> str:
         pack = self.packs.get(p["price"])
@@ -1757,6 +1796,7 @@ class RefundView(discord.ui.View):
                 )
                 return
             took = shop.take_back(self.session, "refunded", money)
+            await shop._undo_referral(self.session)
         cost = Pack("", amount=money, currency=p["currency"]).cost
         await interaction.edit_original_response(
             content=f"\N{WHITE HEAVY CHECK MARK} Refunded {cost} to <@{self.uid}>;"

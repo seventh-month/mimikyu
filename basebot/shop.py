@@ -223,6 +223,7 @@ class ShopStore:
         p = self.purchases[session]
         if p["status"] != "paid":
             return 0, 0
+        left = max(0, p["amount"] - p["refunded"])  # part of it may have been refunded already
         if p["season"]:
             now = now or datetime.now(timezone.utc)
             until = datetime.fromisoformat(p["until"]) if p.get("until") else None
@@ -230,14 +231,23 @@ class ShopStore:
             if until is None or now >= until or until <= start:
                 return 0, 0
             share = min(1.0, (until - now) / (until - start))
-            return int(p["amount"] * share), 0
+            return min(int(p["amount"] * share), left), 0
         unused = self.unused_tokens(p["user"], balance).get(session, 0)
         if not p["tokens"]:
             return 0, 0
-        return p["amount"] * unused // p["tokens"], unused
+        return min(p["amount"] * unused // p["tokens"], left), unused
+
+    def owed_tokens(self, session: str, refunded: int, amount: int) -> int:
+        """Tokens still to take away once ``refunded`` of the ``amount`` paid has gone back in
+        all: that share of the pack, rounded down (in the member's favour), less those taken for
+        earlier refunds of it."""
+        p = self.purchases[session]
+        due = p["tokens"] if refunded >= amount else p["tokens"] * refunded // amount
+        return max(0, due - p["tokens_removed"])
 
     def settle(self, session: str, status: str, refunded: int, tokens_removed: int) -> None:
-        """Mark a purchase refunded or disputed: it gives nothing more back after this."""
+        """Note a refund or dispute. ``status``: "refunded" or "disputed" once it gives nothing
+        more back, still "paid" after a refund of only part of it."""
         p = self.purchases[session]
         p["status"] = status
         p["refunded"] += refunded

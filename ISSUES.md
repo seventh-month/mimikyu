@@ -19,10 +19,16 @@ saying what changed. Each area is worked on in its own session and branch.
   pending entry is never cleared (holds a spot, keeps fast polling on).
   Fixed: checkouts now carry what they sold, so it is given even if the price has gone; an older one
   that does not say tells the buyer and DMs the admins, and is no longer pending.
-- [ ] **7. A partial refund takes back every unused token of the pack** (buy.py ~860 `take_back`),
+- [x] **7. A partial refund takes back every unused token of the pack** (buy.py ~860 `take_back`),
   and marks the purchase settled so a later refund or dispute on it is ignored.
-- [ ] **8. Referral tokens aren't taken back** when the referred member's purchase is refunded or
+  Fixed: a refund made in Stripe takes the refunded share of the pack (rounded down, never more than
+  is unused); the purchase stays open, so later refunds and disputes take the rest. A partly
+  refunded season pass keeps running until it's fully refunded or charged back.
+- [x] **8. Referral tokens aren't taken back** when the referred member's purchase is refunded or
   charged back (buy.py ~662, ~860). Farmable with alts.
+  Fixed: the reward is noted on the purchase that earned it, and a full refund or chargeback of that
+  purchase takes it back (as many as the referrer still has), once. Rewards given before this fix
+  aren't noted, so those stay.
 - [ ] **9. `/tokens give` doesn't make a channel.** A member given tokens by an admin (new, or
   whose channel was deleted) has no channel; in the shop server `/scan` sends them to #buy, and
   `/waitlist join` says "top up in your channel", which doesn't exist.

@@ -144,3 +144,105 @@ def test_an_unknown_price_tells_the_buyer_and_the_admins_once(tmp_path):
     shop.packs[TEN] = pack  # back in STRIPE_PRICES: given by itself
     run(shop.poll())
     assert bot.tokens.balance(ALICE) == 10
+
+
+# --- 7: partial refunds -------------------------------------------------------------------
+
+def test_a_partial_refund_takes_its_share_and_later_ones_still_count(tmp_path):
+    bot, shop, api, guild = make_shop(tmp_path)
+    sid = buy(shop, api, guild, ALICE)  # 10 tokens for £5
+    ch = guild.channels[shop.store.channels[ALICE]]
+    event(api, REFUND, sid, 40)  # 40p is under one token (50p): nothing to take
+    run(shop.poll())
+    p = shop.store.purchases[sid]
+    assert bot.tokens.balance(ALICE) == 10 and p["status"] == "paid" and p["refunded"] == 40
+    event(api, REFUND, sid, 190)  # £1.90 in all: 3.8 tokens, rounded down
+    run(shop.poll())
+    assert bot.tokens.balance(ALICE) == 7 and "partly refunded: 3 unused tokens removed" in ch.sent[-1][0]
+    assert shop.store.refund_quote(sid, 7) == (310, 7)  # never more than what's left of the payment
+    event(api, REFUND, sid, 190)  # the same total again: nothing new
+    run(shop.poll())
+    assert bot.tokens.balance(ALICE) == 7
+    event(api, DISPUTE, sid)
+    run(shop.poll())
+    assert bot.tokens.balance(ALICE) == 0 and p["status"] == "disputed" and p["tokens_removed"] == 10
+
+
+def test_a_partial_refund_only_takes_unused_tokens(tmp_path):
+    bot, shop, api, guild = make_shop(tmp_path)
+    sid = buy(shop, api, guild, ALICE)
+    bot.tokens.set(ALICE, 2)  # 8 used
+    event(api, REFUND, sid, 250)  # half: 5 tokens, but only 2 are left
+    run(shop.poll())
+    assert bot.tokens.balance(ALICE) == 0
+    event(api, REFUND, sid, 500)
+    run(shop.poll())
+    assert bot.tokens.balance(ALICE) == 0 and shop.store.purchases[sid]["status"] == "refunded"
+
+
+def test_a_partial_refund_keeps_a_season_pass_and_a_full_one_ends_it(tmp_path):
+    bot, shop, api, guild = make_shop(tmp_path)
+    shop.store.season_end = datetime.now(timezone.utc) + timedelta(days=20)
+    sid = buy(shop, api, guild, BOB, PASS, 2000)
+    event(api, REFUND, sid, 500, amount=2000)
+    run(shop.poll())
+    assert bot.tokens.has_pass(BOB)
+    event(api, REFUND, sid, 2000, amount=2000)
+    run(shop.poll())
+    assert not bot.tokens.has_pass(BOB) and shop.store.purchases[sid]["status"] == "refunded"
+
+
+# --- 8: referral rewards ------------------------------------------------------------------
+
+def referred(tmp_path):
+    """Alice (a customer) referred Bob, who just made his first purchase."""
+    from basebot.bot import refer_text
+
+    bot, shop, api, guild = make_shop(tmp_path)
+    bot.referral_tokens = 1
+    buy(shop, api, guild, ALICE)
+    refer_text(bot, guild.get_member(BOB), guild.get_member(ALICE))
+    sid = buy(shop, api, guild, BOB)
+    assert bot.tokens.balance(ALICE) == 11 and bot.members.referrals(ALICE) == 1
+    return bot, shop, api, guild, sid
+
+
+@pytest.mark.parametrize("kind", [REFUND, DISPUTE])
+def test_a_refunded_first_purchase_takes_the_referral_tokens_back(tmp_path, kind):
+    bot, shop, api, guild, sid = referred(tmp_path)
+    if kind == REFUND:
+        event(api, REFUND, sid, 250)  # only part of it: a real purchase, the reward stays
+        run(shop.poll())
+        assert bot.tokens.balance(ALICE) == 11
+    event(api, kind, sid, 500 if kind == REFUND else None)
+    run(shop.poll())
+    assert bot.tokens.balance(ALICE) == 10 and bot.members.referrals(ALICE) == 0
+    assert "taken back" in guild.channels[shop.store.channels[ALICE]].sent[-1][0]
+    event(api, DISPUTE, sid)
+    run(shop.poll())
+    assert bot.tokens.balance(ALICE) == 10  # once
+    buy(shop, api, guild, BOB)
+    assert bot.tokens.balance(ALICE) == 10  # and buying again doesn't earn it a second time
+
+
+def test_slash_refund_then_chargeback_takes_the_referral_tokens_back(tmp_path):
+    bot, shop, api, guild, sid = referred(tmp_path)
+    bot.tokens.spend(BOB)  # one used: /refund gives back £4.50, so the purchase still counts
+
+    async def press():
+        who = Clicker(ADMIN, guild)
+
+        async def edit(**kw):
+            pass
+
+        who.response.edit_message = who.edit_original_response = edit
+        await RefundView(shop, sid, BOB, 450).go.callback(who)
+
+    run(press())
+    assert bot.tokens.balance(BOB) == 0 and bot.tokens.balance(ALICE) == 11
+    event(api, REFUND, sid, 450)  # Stripe reports that same refund: nothing new
+    run(shop.poll())
+    assert bot.tokens.balance(ALICE) == 11
+    event(api, DISPUTE, sid)
+    run(shop.poll())
+    assert bot.tokens.balance(ALICE) == 10 and shop.store.purchases[sid]["status"] == "disputed"
