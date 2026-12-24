@@ -24,7 +24,7 @@ def problems(layout: Layout, most: int = 8) -> list[str]:
     out: list[str] = []
     for b in layout.buildings:
         if b.type not in CATALOGUE:
-            out.append(f"`{b.type}` at ({b.x}, {b.y}) isn't a building the bot knows")
+            out.append(f"`{b.type[:40]}` at ({b.x}, {b.y}) isn't a building the bot knows")
             continue
         s = get_type(b.type).size
         if b.x < 0 or b.y < 0 or b.x + s > GRID_SIZE or b.y + s > GRID_SIZE:
@@ -61,8 +61,8 @@ def limit(key: str) -> int | None:
 
 
 def over_limits(layout: Layout) -> list[str]:
-    """Pieces there are more of than a base can have: the editor never lets that happen, so a
-    build from it with any is refused."""
+    """Pieces there are more of than a base can have (so the bot's game accounts don't have them
+    either): a build with any is refused."""
     counts = Counter(b.type for b in layout.buildings)
     out = []
     for key, n in sorted(counts.items()):

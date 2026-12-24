@@ -117,7 +117,7 @@ def test_builds_only_go_to_allowed_accounts(tmp_path):
     main, alt = Service(out_root=tmp_path / "a", name="main"), Service(out_root=tmp_path / "b", name="alt")
     bot = BaseBot(None, None, BuildPool([main, alt]), whitelist=wl)
 
-    one = Layout(buildings=[Building("cannon", 3, 3)])  # an empty layout is refused before any account
+    one = Layout(buildings=[Building("gold_mine", 3, 3)])  # an empty layout is refused before any account
     asyncio.run(start_build(bot, interaction(member(ALICE)), one, "x"))
     assert tried == ["alt"]  # main was free too, but isn't hers
     assert alt.reserve()

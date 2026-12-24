@@ -10,14 +10,20 @@ CompressionStream("deflate-raw")) reads and writes exactly this.
 from __future__ import annotations
 
 import base64
+import re
 import zlib
 
 from .catalogue import GRID_SIZE
-from .layout import Building, Layout
+from .layout import MAX_PIECES, Building, Layout
 
 PREFIX = "BB1."
+CODE = re.compile(re.escape(PREFIX) + r"([A-Za-z0-9_-]*)")
+MAX_TEXT = 64 * 1024  # bytes a code may unpack to: a full base is ~1.5 KB, and a tiny code can hold gigabytes
 ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqr"  # one character per tile, 0..43
 assert len(ALPHABET) == GRID_SIZE
+
+
+TOO_MANY = "That's more pieces than a village holds."
 
 
 class BadCode(ValueError):
@@ -38,17 +44,27 @@ def encode(layout: Layout) -> str:
 
 
 def decode(code: str) -> Layout:
-    code = "".join(code.split())
-    if "#" in code:  # a whole editor link pasted
-        code = code.rsplit("#", 1)[1]
-    if not code.startswith(PREFIX):
-        raise BadCode("that isn't a layout code (they start with BB1.)")
-    body = code[len(PREFIX):]
+    """The layout in ``code``: the code itself, or anything with it inside (the whole editor link,
+    or the code in backticks or quotes, as phones copy it)."""
+    m = CODE.search("".join(code.split()))
+    if m is None:
+        raise BadCode("That isn't a layout code (they start with BB1.). In the editor, press **Copy code** and "
+                      "paste all of it.")
+    body = m.group(1)
+    damaged = "That layout code is damaged (copied only part of it?). Press **Copy code** in the editor again."
     try:
         raw = base64.urlsafe_b64decode(body + "=" * (-len(body) % 4))
-        text = zlib.decompress(raw, -15).decode("utf-8")
-    except (ValueError, zlib.error, UnicodeDecodeError) as e:
-        raise BadCode("that layout code is damaged (copied only part of it?)") from e
+        unpack = zlib.decompressobj(-15)
+        data = unpack.decompress(raw, MAX_TEXT)
+        if not unpack.eof and len(data) >= MAX_TEXT:
+            raise BadCode(TOO_MANY)
+        if not unpack.eof:
+            raise BadCode(damaged)
+        text = data.decode("utf-8")
+    except BadCode:
+        raise
+    except (ValueError, zlib.error) as e:
+        raise BadCode(damaged) from e
     title, *lines = text.split("\n")
     buildings = []
     for line in lines:
@@ -56,12 +72,14 @@ def decode(code: str) -> Layout:
             continue
         t, _, spots = line.partition(":")
         if not t or len(spots) % 2:
-            raise BadCode("that layout code is damaged")
+            raise BadCode(damaged)
+        if len(buildings) + len(spots) // 2 > MAX_PIECES:
+            raise BadCode(TOO_MANY)
         for i in range(0, len(spots), 2):
             try:
                 x, y = ALPHABET.index(spots[i]), ALPHABET.index(spots[i + 1])
             except ValueError as e:
-                raise BadCode("that layout code is damaged") from e
+                raise BadCode(damaged) from e
             buildings.append(Building(t.strip(), x, y))
     return Layout(buildings=buildings, title=title)
 

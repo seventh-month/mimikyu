@@ -17,6 +17,7 @@ import ctypes
 import json
 import logging
 import os
+import queue
 import re
 import threading
 import time
@@ -44,6 +45,46 @@ TOUCH_MAPS = {
 
 class IPCError(RuntimeError):
     pass
+
+
+CALL_WAIT = 10  # seconds the library gets to answer (it takes milliseconds) before adb takes over
+CONNECT_WAIT = 30
+
+
+class _Caller:
+    """Makes a connection's calls to the library in a thread of its own, so that one that never
+    comes back (a frozen emulator) is an IPCError after a while, not a build stuck for ever."""
+
+    def __init__(self):
+        self.stuck = False
+        self._jobs: queue.SimpleQueue = queue.SimpleQueue()
+        threading.Thread(target=self._run, name="mumu-ipc", daemon=True).start()
+
+    def _run(self) -> None:
+        while (job := self._jobs.get()) is not None:
+            fn, out = job
+            try:
+                out.put((fn(), None))
+            except BaseException as e:  # noqa: BLE001 - raised again where it was asked for
+                out.put((None, e))
+
+    def __call__(self, fn, wait: float | None = None):
+        if self.stuck:
+            raise IPCError("MuMu's library stopped answering")
+        wait = CALL_WAIT if wait is None else wait
+        out: queue.SimpleQueue = queue.SimpleQueue()
+        self._jobs.put((fn, out))
+        try:
+            got, error = out.get(timeout=wait)
+        except queue.Empty:
+            self.stuck = True
+            raise IPCError(f"MuMu's library didn't answer within {wait:g} s") from None
+        if error is not None:
+            raise error
+        return got
+
+    def stop(self) -> None:
+        self._jobs.put(None)
 
 
 def find_root() -> tuple[str, str] | None:
@@ -95,10 +136,16 @@ class MuMuIPC:
         self.index = index
         self.lib = self._load(self.dll)
         self.lock = threading.Lock()
-        self.handle = self.lib.nemu_connect(self.root, index)
-        if not self.handle:
-            raise IPCError(f"couldn't connect to MuMu instance {index}")
-        display = self.lib.nemu_get_display_id(self.handle, GAME_PACKAGE.encode(), 0)
+        self._call = _Caller()
+        self.handle = 0
+        try:
+            self.handle = self._call(lambda: self.lib.nemu_connect(self.root, index), CONNECT_WAIT)
+            if not self.handle:
+                raise IPCError(f"couldn't connect to MuMu instance {index}")
+            display = self._call(lambda: self.lib.nemu_get_display_id(self.handle, GAME_PACKAGE.encode(), 0))
+        except BaseException:
+            self._call.stop()
+            raise
         self.display = display if display >= 0 else 0
         self.width = self.height = 0
         self._buf = None
@@ -127,18 +174,26 @@ class MuMuIPC:
             return cls._lib
 
     def close(self) -> None:
+        try:
+            if not self._call.stuck:  # else it still holds the lock: nothing can be let go of cleanly
+                self._call(self._close)
+        finally:
+            self.handle = 0
+            self._call.stop()
+
+    def _close(self) -> None:
         with self.lock:
             if self.handle:
-                try:
-                    if self.pressed:
-                        self.lib.nemu_input_event_touch_up(self.handle, self.display)
-                    self.lib.nemu_disconnect(self.handle)
-                finally:
-                    self.handle = 0
+                if self.pressed:
+                    self.lib.nemu_input_event_touch_up(self.handle, self.display)
+                self.lib.nemu_disconnect(self.handle)
 
     # ---- screen ------------------------------------------------------------------------
     def screenshot(self) -> np.ndarray:
         """The screen as a BGR array."""
+        return self._call(self._screenshot)
+
+    def _screenshot(self) -> np.ndarray:
         with self.lock:
             w, h = ctypes.c_int(0), ctypes.c_int(0)
             for _ in range(2):  # twice if the screen changed size since the last one
@@ -168,12 +223,18 @@ class MuMuIPC:
     def down(self, x: float, y: float) -> None:
         """Press at (x, y) in screen pixels, or move there if already pressed."""
         tx, ty = self._point(x, y)
+        self._call(lambda: self._down(tx, ty))
+
+    def _down(self, tx: int, ty: int) -> None:
         with self.lock:
             if self.lib.nemu_input_event_touch_down(self.handle, self.display, tx, ty) != 0:
                 raise IPCError("MuMu refused a touch")
             self.pressed = True
 
     def up(self) -> None:
+        self._call(self._up)
+
+    def _up(self) -> None:
         with self.lock:
             self.pressed = False
             if self.lib.nemu_input_event_touch_up(self.handle, self.display) != 0:

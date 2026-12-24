@@ -49,6 +49,14 @@ GROUPS = [
 ]
 
 
+TITLE_MAX = 256  # Discord refuses an embed with a longer title
+
+
+def fit(title: str) -> str:
+    """An embed title cut to what Discord takes."""
+    return title if len(title) <= TITLE_MAX else title[:TITLE_MAX - 1].rstrip("\\ ") + "\N{HORIZONTAL ELLIPSIS}"
+
+
 def bar(fraction: float, width: int = 14) -> str:
     """A text progress bar, e.g. ``▰▰▰▰▱▱▱▱``."""
     fraction = min(1.0, max(0.0, fraction))
@@ -84,7 +92,7 @@ def scan_embed(layout: Layout, title: str, notes: list[str] | None = None, can_b
     counts = Counter(get_type(b.type).category for b in layout.buildings)
     has_th = counts.get("townhall", 0) > 0
     e = discord.Embed(
-        title=f"\N{TRIANGULAR RULER} {title or 'Blueprint'}",
+        title=fit(f"\N{TRIANGULAR RULER} {title or 'Blueprint'}"),
         colour=SCAN,
         description=f"*{voice.scanned(pick)}* Read **{len(layout.buildings)}** buildings and walls."
         + ("" if has_th else "\n\N{WARNING SIGN} **No Town Hall found**: check the blueprint."),
@@ -146,7 +154,7 @@ def progress_embed(title: str, p, who: discord.abc.User | None = None, account: 
                    gif: str | None = None, what: str = "", now: float | None = None) -> discord.Embed:
     """The live status card of a build (``p``: remote_build.Progress, or None before it starts)."""
     now = time.time() if now is None else now
-    e = discord.Embed(title=f"\N{HAMMER} Building {title}", colour=WORKING)
+    e = discord.Embed(title=fit(f"\N{HAMMER} Building {title}"), colour=WORKING)
     if p is None or not p.total:
         e.description = f"{bar(0)}  **0%**\nGetting the game ready…" + (f"\n{what}" if what else "")
     else:
@@ -173,7 +181,7 @@ def progress_embed(title: str, p, who: discord.abc.User | None = None, account: 
 
 def stopped_embed(title: str, text: str, cancelled: bool = True) -> discord.Embed:
     head = "\N{OCTAGONAL SIGN} Cancelled" if cancelled else "\N{CROSS MARK} Stopped"
-    return discord.Embed(title=f"{head}: {title}", description=text, colour=QUIET if cancelled else BAD)
+    return discord.Embed(title=fit(f"{head}: {title}"), description=text, colour=QUIET if cancelled else BAD)
 
 
 # ---- a finished build -----------------------------------------------------
@@ -201,7 +209,7 @@ def result_embed(title: str, outcome, account: str = "", image: str = "result_wi
     leftovers = list(leftovers or [])
     unknown = getattr(outcome, "unrecognised", 0)
     clean = len(left) <= CLEAN and not (unknown and not leftovers) and not share_error
-    e = discord.Embed(title=f"\N{WHITE HEAVY CHECK MARK} Built {title}", colour=GOOD if clean else CHECK)
+    e = discord.Embed(title=fit(f"\N{WHITE HEAVY CHECK MARK} Built {title}"), colour=GOOD if clean else CHECK)
     if steps:
         frac = good / len(steps)
         e.description = (f"{bar(frac)}  **{round(100 * frac)}%**\n**{good}** of {len(steps)} on target "
@@ -260,7 +268,7 @@ def result_embed(title: str, outcome, account: str = "", image: str = "result_wi
 
 def sharing_embed(title: str, built_minutes: float) -> discord.Embed:
     """The status card between the build finishing and its share link coming back."""
-    return discord.Embed(title=f"\N{LINK SYMBOL} Saving & sharing {title}", colour=WORKING, description=(
+    return discord.Embed(title=fit(f"\N{LINK SYMBOL} Saving & sharing {title}"), colour=WORKING, description=(
         f"Built in {minutes(built_minutes * 60)}. Saving it in the game and getting its share link…\n"
         "If something's still in the tray, it goes down in free space first."))
 
@@ -280,7 +288,7 @@ def link_embed(link: str, where: str, saved: bool, leftovers: list[str] | None =
 
 def accounts_embed(rows: list[tuple[str, str, object]]) -> discord.Embed:
     """``rows``: (name, state, detail): state free | building (detail: its progress) | busy |
-    offline | no_game | issue (detail: why)."""
+    offline | no_game | blocked | issue (detail: why)."""
     e = discord.Embed(title="\N{VIDEO GAME} Accounts", colour=SCAN)
     for name, state, p in rows:
         if state == "building" and p is not None and getattr(p, "total", 0):
@@ -294,6 +302,8 @@ def accounts_embed(rows: list[tuple[str, str, object]]) -> discord.Embed:
             value = f"\N{LARGE RED CIRCLE} Offline\n{p or 'the emulator is off'}"
         elif state == "no_game":
             value = f"\N{LARGE ORANGE CIRCLE} Game closed\n{p or 'open Clash of Clans on it'}"
+        elif state == "blocked":
+            value = f"\N{LARGE ORANGE CIRCLE} Stuck on a popup\n{p or 'look at the emulator'}"
         elif state == "issue":
             value = _clip(f"\N{NO ENTRY} Out of use (failed share)\n{p or 'see the DM'}\n`/fixed` puts it back")
         else:
@@ -339,6 +349,8 @@ def status_embed(accounts: list[tuple], queue: list[tuple], more: int = 0, show_
             lines = ["\N{LARGE RED CIRCLE} Offline", str(p or "the emulator is off")]
         elif state == "no_game":
             lines = ["\N{LARGE ORANGE CIRCLE} Game closed", str(p or "Clash of Clans isn't open")]
+        elif state == "blocked":
+            lines = ["\N{LARGE ORANGE CIRCLE} Stuck on a popup", str(p or "look at the emulator")]
         elif state == "issue":
             lines = ["\N{NO ENTRY} Out of use (failed share)", str(p or "see the DM")]
         else:
@@ -367,6 +379,6 @@ def status_embed(accounts: list[tuple], queue: list[tuple], more: int = 0, show_
 # ---- update announcements ---------------------------------------------------
 
 def announcement_embed(title: str, text: str) -> discord.Embed:
-    e = discord.Embed(title=f"\N{CHEERING MEGAPHONE} {title}", description=text[:4000], colour=SCAN)
+    e = discord.Embed(title=fit(f"\N{CHEERING MEGAPHONE} {title}"), description=text[:4000], colour=SCAN)
     e.set_footer(text="Mimikyu update \N{MIDDLE DOT} server admins: /updates channel to move these, /updates off to stop them")
     return e

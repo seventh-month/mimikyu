@@ -15,17 +15,19 @@ from __future__ import annotations
 
 import re
 import time
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs
 
 import cv2
 import numpy as np
 
 from .navigate import (
+    LINK_HOST,
     NavigationError,
     _current_state,
     _find,
     _wait_for,
     back_to_village,
+    game_link,
     screen_state,
 )
 from .share import UI_DIR
@@ -53,7 +55,6 @@ def leave_replay(device, log=print) -> None:
 
 
 GAME_PACKAGE = "com.supercell.clashofclans"
-LINK_HOST = "link.clashofclans.com"
 REPLAY_ID = re.compile(r"[A-Za-z0-9-]{1,40}")
 LANG = re.compile(r"[a-z]{2}(?:-[A-Za-z]{2})?")
 VERSION = re.compile(r"[0-9.]{1,20}")
@@ -63,12 +64,9 @@ def replay_link(text: str) -> str | None:
     """The replay link in ``text`` (the game's "Share link", e.g.
     https://link.clashofclans.com/en?action=OpenReplay&id=2-13805682661&version=19.32.22),
     rebuilt from its checked parts so nothing else can reach the device's shell; None if it
-    isn't one."""
-    m = re.search(r"https?://\S+", text.strip())
-    if m is None:
-        return None
-    url = urlparse(m.group(0).rstrip(">)]."))
-    if url.hostname != LINK_HOST:
+    isn't one. The https:// may be missing, and it may have punctuation around it."""
+    url = game_link(text)
+    if url is None:
         return None
     query = parse_qs(url.query)
     if query.get("action", [""])[0] != "OpenReplay":
@@ -83,6 +81,12 @@ def replay_link(text: str) -> str | None:
     if VERSION.fullmatch(version):
         link += f"&version={version}"
     return link
+
+
+def is_layout_link(text: str) -> bool:
+    """``text`` is the game's Share link for a layout, not for a replay (easily mixed up)."""
+    url = game_link(text)
+    return url is not None and parse_qs(url.query).get("action", [""])[0] == "OpenLayout"
 
 
 def _settled(device, timeout: float = 10) -> None:

@@ -26,7 +26,7 @@ from typing import Awaitable, Callable
 
 from aiohttp import ClientSession, ClientTimeout, web
 
-from .layout import Layout
+from .layout import MAX_PIECES, Layout
 
 log = logging.getLogger(__name__)
 
@@ -34,7 +34,6 @@ DISCORD_API = "https://discord.com/api/v10"
 SESSION_SECONDS = 6 * 3600  # as long as a scan's buttons work
 TOKEN_CACHE_SECONDS = 600  # how long "this token is user X" is trusted before asking Discord again
 MAX_BODY = 512 * 1024  # a full base is ~40 KB of JSON
-MAX_PIECES = 1500  # a full TH19 base is ~450
 
 
 @dataclass

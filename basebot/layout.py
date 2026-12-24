@@ -14,12 +14,32 @@ JSON shape::
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 import numpy as np
 
 from .catalogue import CLASS_NAMES, GRID_SIZE, get_type
+
+
+MAX_PIECES = 1500  # most pieces a layout sent to the bot may have: a full TH19 base is ~450
+
+
+def _whole(value) -> int:
+    """A tile position: a whole number (or text of one). ValueError otherwise."""
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        raise ValueError("a piece's x and y must be whole numbers")
+    try:
+        return int(value)
+    except (ValueError, OverflowError) as e:  # text, NaN, infinity
+        raise ValueError("a piece's x and y must be whole numbers") from e
+
+
+def _number(value, kind=float):
+    """``value`` if it's a finite number, else None (a level or confidence that isn't known)."""
+    ok = isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    return kind(value) if ok else None
 
 
 @dataclass
@@ -55,19 +75,19 @@ class Layout:
 
     @classmethod
     def from_dict(cls, data: dict) -> "Layout":
-        return cls(
-            title=data.get("title", ""),
-            buildings=[
-                Building(
-                    type=b["type"],
-                    x=int(b["x"]),
-                    y=int(b["y"]),
-                    level=b.get("level"),
-                    confidence=b.get("confidence"),
-                )
-                for b in data.get("buildings", [])
-            ],
-        )
+        """ValueError (saying what's wrong) if ``data`` isn't shaped like a layout. A title that
+        isn't text, or a level or confidence that isn't a number, counts as not given."""
+        pieces = data.get("buildings", []) if isinstance(data, dict) else None
+        if not isinstance(pieces, list):
+            raise ValueError("it has no list of buildings")
+        buildings = []
+        for b in pieces:
+            if not isinstance(b, dict) or not isinstance(b.get("type"), str) or "x" not in b or "y" not in b:
+                raise ValueError("every piece needs a type, an x and a y")
+            buildings.append(Building(type=b["type"], x=_whole(b["x"]), y=_whole(b["y"]),
+                                      level=_number(b.get("level"), int), confidence=_number(b.get("confidence"))))
+        title = data.get("title")
+        return cls(title=title if isinstance(title, str) else "", buildings=buildings)
 
     @classmethod
     def from_json(cls, text: str) -> "Layout":

@@ -14,6 +14,7 @@ The game ignores drags it thinks are too short or too fast, so ``press``, ``hold
 from __future__ import annotations
 
 import os
+import threading
 from contextlib import contextmanager
 
 from dotenv import load_dotenv
@@ -66,18 +67,40 @@ def load() -> dict[str, float]:
     return out
 
 
-PACE = load()
+class _Pace(dict):
+    """The pauses, with SAFE's in their place for a build that's inside ``slow``. Each account
+    builds in a thread of its own, so one account's fill never changes another's pauses."""
+
+    def __init__(self, *args):
+        super().__init__(*args)
+        self._mine = threading.local()
+
+    @property
+    def slowed(self) -> bool:
+        """Is this thread's build inside ``slow``?"""
+        return getattr(self._mine, "slow", False)
+
+    @slowed.setter
+    def slowed(self, on: bool) -> None:
+        self._mine.slow = on
+
+    def __getitem__(self, name: str) -> float:
+        return SAFE[name] if self.slowed else super().__getitem__(name)
+
+
+PACE = _Pace(load())
 
 
 @contextmanager
 def slow(device=None, builder=None):
     """The old pauses (SAFE) for as long as this lasts, then back to what they were: for the
-    fill. ``device`` gets its settle/press/hold/gap set too, ``builder`` its select_pause."""
-    saved = dict(PACE)
+    fill, in this thread only. ``device`` gets its settle/press/hold/gap set too, ``builder``
+    its select_pause."""
+    was = PACE.slowed
     attrs = {"settle": "settle", "press": "press", "hold": "hold", "gap": "gap"}
     dev_saved = {a: getattr(device, a) for a in attrs if device is not None and hasattr(device, a)}
     sel_saved = getattr(builder, "select_pause", None)
-    PACE.update(SAFE)
+    PACE.slowed = True
     for a in dev_saved:
         setattr(device, a, SAFE[attrs[a]])
     if sel_saved:  # a test may have switched it off (0): leave it off
@@ -85,8 +108,7 @@ def slow(device=None, builder=None):
     try:
         yield
     finally:
-        PACE.clear()
-        PACE.update(saved)
+        PACE.slowed = was
         for a, v in dev_saved.items():
             setattr(device, a, v)
         if sel_saved:

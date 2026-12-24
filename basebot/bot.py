@@ -73,17 +73,17 @@ from pathlib import Path
 import discord
 from discord import app_commands
 
-from . import brag, checks, helptext, layoutcode, looks, stats, voice
-from .activity import ActivityServer, EditSession
+from . import brag, checks, disk, helptext, layoutcode, looks, stats, voice
+from .activity import MAX_BODY, ActivityServer, EditSession
 from .autobuild import BuildCancelled
 from .catalogue import get_type
 from .build_queue import BUSY_SECONDS, BuildLedger, BuildQueue, Waiting, job_seconds, plan
 from .config import BASES_GUILD_DEFAULT, STATUS_DM_DEFAULT, load_config
-from .frames import IMAGE_EXTS, VIDEO_EXTS
+from .frames import FILE_TYPES, IMAGE_EXTS, VIDEO_EXTS
 from .generate import Generated, generate_from_library
 from .grid import GridNotFound
 from .pipeline import Scanner, ScanResult
-from .layout import Layout
+from .layout import MAX_PIECES, Layout
 from .library import KEEP_SECONDS, LayoutLibrary, Saved
 from .members import TH_MAX, TH_MIN, Members
 from .remote_build import BuildNotReady, BuildPool, BuildService, LayoutNotFinished, Resume
@@ -187,8 +187,10 @@ class BaseBot(discord.Client):
                  admin_ids: frozenset[int] = frozenset(), whitelist: Whitelist | None = None,
                  allowed_channel_ids: frozenset[int] = frozenset(), updates: UpdateChannels | None = None,
                  library: LayoutLibrary | None = None, tokens: Tokens | None = None,
-                 members: Members | None = None):
-        super().__init__(intents=discord.Intents.default())
+                 members: Members | None = None, members_intent: bool = False):
+        intents = discord.Intents.default()
+        intents.members = members_intent  # MEMBERS_INTENT: hear at once when a customer leaves the server
+        super().__init__(intents=intents)
         # `is not None`, not `or`: an empty library has len 0, so `or` would swap the on-disk one for a
         # memory-only one and nothing saved would survive a restart.
         self.library = library if library is not None else LayoutLibrary(None)  # built and saved layouts
@@ -379,6 +381,7 @@ class BaseBot(discord.Client):
                 log.error("BUY_CHANNEL_ID: can't see channel %s; the shop is off", self.shop.buy_channel_id)
             else:
                 self.shop.start()  # checks Stripe every minute (once, however often Discord reconnects)
+                self.shop.left_due = 0.0  # someone may have left while the bot was away
         for c in sorted(self.allowed_channel_ids):
             ch = self.get_channel(c)
             if ch is None:
@@ -386,6 +389,16 @@ class BaseBot(discord.Client):
                             "that server or can't view it); it limits nothing", c)
             else:
                 log.info("server %s: commands only in #%s", ch.guild.name, ch.name)
+
+
+    async def on_member_remove(self, member: discord.Member) -> None:
+        """Only with MEMBERS_INTENT on; without it the shop finds out within the hour (``check_members``)."""
+        if self.shop is not None and member.guild.id == self.shop_guild_id():
+            await self.shop.member_left(member.id)
+
+    async def on_member_join(self, member: discord.Member) -> None:
+        if self.shop is not None and member.guild.id == self.shop_guild_id():
+            await self.shop.member_back(member.id)
 
 
 MAX_SHOTS = 4  # screenshots of one base read together
@@ -402,7 +415,8 @@ async def scan_attachment(scanner: Scanner, attachments, title: str) -> ScanResu
     for a in attachments:
         suffix = Path(a.filename).suffix.lower()
         if suffix not in IMAGE_EXTS | VIDEO_EXTS:
-            raise ValueError(f"Unsupported file type `{suffix}`. Send a screenshot or a screen recording.")
+            what = f"I can't read `{suffix}` files" if suffix else f"`{a.filename}` doesn't say what type of file it is"
+            raise ValueError(f"{what}. Send {FILE_TYPES}.")
         if a.size > MAX_UPLOAD:
             raise ValueError(f"`{a.filename}` is too large (max 50 MB).")
     with tempfile.TemporaryDirectory() as tmp:
@@ -929,11 +943,21 @@ async def pay_for_scan(bot: BaseBot, interaction: discord.Interaction,
 
 def has_build_left(bot: BaseBot, user_id: int) -> bool:
     """Something of theirs isn't over yet: a paid scan whose build hasn't started, a build
-    running, or one waiting in the queue."""
+    running, or one starting or waiting in the queue."""
     t = getattr(bot, "open_tickets", {}).get(user_id)
     if t is not None and t.user == user_id and not t.built:
         return True
+    return building(bot, user_id)
+
+
+def building(bot: BaseBot, user_id: int, channel_id: int | None = None) -> bool:
+    """A build of theirs, or anyone's in channel ``channel_id``, is running, starting or waiting
+    in the queue."""
     if any(u == user_id and getattr(s, "busy", False) for s, u in getattr(bot, "started_by", {}).items()):
+        return True
+    ledger = build_ledger(bot)
+    if any(b.get("user") == user_id or (channel_id is not None and b.get("channel") == channel_id)
+           for b in (*ledger.running.values(), *ledger.pending.values())):
         return True
     queue = getattr(bot, "queue", None)
     return queue is not None and any(e.user == user_id and e.kind == "build" for e in queue)
@@ -970,6 +994,28 @@ class CapturedImage:
         return self.data
 
 
+async def read_layout_file(attachment) -> Layout:
+    """The layout in an uploaded layout.json (/build). ValueError with what to tell the member."""
+    how = ("In `layout`, attach the file from the **layout.json** button under a scan (or from the editor), or "
+           "paste the editor's code in `code`.")
+    if Path(attachment.filename).suffix.lower() in IMAGE_EXTS | VIDEO_EXTS:
+        raise ValueError(f"`{attachment.filename}` is a picture or recording: `/scan` it first, then press "
+                         "**Build it**. `/build` takes a layout.json.")
+    if attachment.size > MAX_BODY:
+        raise ValueError(f"`{attachment.filename}` is too big to be a layout.json. {how}")
+    try:
+        data = json.loads(await attachment.read())
+    except (ValueError, RecursionError) as e:
+        raise ValueError(f"`{attachment.filename}` isn't a layout.json. {how}") from e
+    try:
+        layout = Layout.from_dict(data)
+    except ValueError as e:
+        raise ValueError(f"`{attachment.filename}` isn't a layout.json the bot can read: {e}. {how}") from e
+    if len(layout.buildings) > MAX_PIECES:
+        raise ValueError("That's more pieces than a village holds.")
+    return layout
+
+
 SCAN_HOW = ("`/scan` needs one of these:\n"
             "\N{BULLET} **A screenshot** in `image`: the whole base, zoomed all the way out.\n"
             "\N{BULLET} **A replay link** in `replay_link`: in the game, battle log, the share icon next to "
@@ -980,7 +1026,8 @@ async def scan_command(bot: BaseBot, interaction: discord.Interaction, image, re
                        image2=None, image3=None, image4=None) -> None:
     """/scan: a screenshot (or recording) in ``image``, or a replay link in ``replay_link``, never both."""
     link = replay_link.strip()
-    if image is not None and link:
+    images = [a for a in (image, image2, image3, image4) if a is not None]
+    if images and link:
         await interaction.response.send_message(
             "Use one or the other: a **screenshot** in `image`, or a **replay link** in `replay_link`.",
             ephemeral=True)
@@ -988,7 +1035,7 @@ async def scan_command(bot: BaseBot, interaction: discord.Interaction, image, re
     if link:
         await replay_scan(bot, interaction, link, title.strip()[:80])
         return
-    if image is None:
+    if not images:
         await interaction.response.send_message(SCAN_HOW, ephemeral=True)
         return
     trial = on_trial(bot, interaction.user)
@@ -1003,7 +1050,6 @@ async def scan_command(bot: BaseBot, interaction: discord.Interaction, image, re
     if paid is None:
         return
     await interaction.response.defer(thinking=True)
-    images = [a for a in (image, image2, image3, image4) if a is not None]
     ok = await send_scan(bot, interaction, images, title.strip()[:80], None, *paid)
     if trial:
         await after_trial(bot, interaction, ok)
@@ -1025,9 +1071,15 @@ async def replay_scan(bot: BaseBot, interaction: discord.Interaction, link: str,
     """/scan with a replay link: open the replay ``link`` (the game's Share link) in the game on
     a free account's emulator, screenshot the base paused at the replay's start, and reply as
     /scan does (blueprint, Build it, Rescan). It costs what a scan costs."""
-    from .replay import replay_link
+    from .replay import is_layout_link, replay_link
 
     admin = bot.is_admin(interaction.user)
+    if is_layout_link(link):
+        await interaction.response.send_message(
+            "That's a **layout link**, not a replay link. There's nothing to scan: tap it in Clash of Clans and it "
+            "copies the base into your layouts. To scan that base anyway, open it in the game, zoom all the way "
+            "out, and send a screenshot in `image`.", ephemeral=True)
+        return False
     if on_trial(bot, interaction.user):
         await interaction.response.send_message(
             "Replay links take a token (the bot opens them in the game). Free scans are for screenshots: "
@@ -1053,8 +1105,18 @@ async def replay_scan(bot: BaseBot, interaction: discord.Interaction, link: str,
     if paid is None:
         return False
     ticket, charged = paid
-    await interaction.response.defer(thinking=True)
-    got = await replay_account(bot, interaction, allowed, admin)
+    try:
+        await interaction.response.defer(thinking=True)
+        got = await replay_account(bot, interaction, allowed, admin)
+    except BaseException as e:  # no account was taken yet: the token goes back, whatever it was
+        if charged:
+            refund_scan(bot, ticket)
+        if not isinstance(e, Exception):
+            raise
+        log.exception("finding an account for a replay failed")
+        await _tell(ChannelReplies(interaction), False, error_text(bot, interaction.user, e)
+                    + ("\n\nYour token was given back." if charged else ""))
+        return False
     if got is None:  # it said why (or they left the queue)
         if charged:
             refund_scan(bot, ticket)
@@ -1091,7 +1153,7 @@ async def replay_scan(bot: BaseBot, interaction: discord.Interaction, link: str,
     try:
         await interaction.followup.send(f"{said}, paused at its start:",
                                         file=discord.File(io.BytesIO(png.tobytes()), filename=name))
-    except discord.HTTPException as e:  # only the picture: the scan below still replies (and refunds if it must)
+    except Exception as e:  # noqa: BLE001 - only the picture: the scan below still replies (and refunds if it must)
         log.warning("couldn't post the replay's screenshot: %s", e)
     await send_scan(bot, interaction, [CapturedImage(png.tobytes(), name)], title or default, None, *paid)
     return True
@@ -1464,6 +1526,17 @@ async def start_build(bot: BaseBot, interaction: discord.Interaction, layout: La
                    if getattr(bot, "editor_url", "") else "\nFix the layout.json, then `/build` it."),
                 ephemeral=True)
             return False
+        too_many = checks.over_limits(layout)
+        if too_many:  # pieces the bot's game accounts (Town Hall 19) don't have
+            await interaction.response.send_message(
+                "\N{WARNING SIGN} This layout has more than a base can have, so it can't be built as it is:\n"
+                + "\n".join(f"\N{BULLET} {p}" for p in too_many[:8])
+                + (f"\n\N{BULLET} …and {len(too_many) - 8} more" if len(too_many) > 8 else "")
+                + ("\nMisread? Take the extras out with **Edit** on the scan (or in the editor), or **Rescan**."
+                   if editor_on(bot) else "\nMisread? **Rescan**, or take the extras out of the layout.json and "
+                   "`/build` it."),
+                ephemeral=True)
+            return False
     charged = False
     payment = None
     if pay and resume is None and pays(bot, user) and pool(bot) is not None and usable(bot, user):
@@ -1711,9 +1784,11 @@ async def pump_queue(bot) -> int:
         for svc in accounts.services:
             if svc.busy or queue.first_for(svc) is None:
                 continue
+            if getattr(svc, "blocked", ""):  # a popup is over the game: every build would fail
+                continue
             if accounts.multi:
                 try:
-                    state = (await asyncio.to_thread(svc.probe))[0]
+                    state = (await in_thread(svc.probe, limit=PROBE_LIMIT))[0]
                 except Exception:  # noqa: BLE001 - can't tell: leave it for the next check
                     continue
                 if state != "online":
@@ -1884,14 +1959,77 @@ async def run_build(bot: BaseBot, status: discord.Message, layout: Layout, title
                     user: discord.abc.User, resume: Resume | None = None, svc: BuildService | None = None,
                     cancel: "CancelView | None" = None) -> None:
     svc = svc or pool(bot).services[0]
+    stuck = None
     try:
         await _run_build(bot, svc, status, layout, title, prepared, user, resume, cancel)
+    except BuildStalled as e:  # its card says so already
+        stuck = e.task
     finally:
         build_ledger(bot).ran(svc.key)
-        free_account(bot, svc)  # the reservation start_build took
+        free_when_done(bot, svc, stuck)  # the reservation start_build took
         if cancel is not None:
             cancel.stop()
         await wind_down(bot, user.id)
+
+
+STALL_AFTER = 15 * 60  # seconds a build may go without logging anything (a piece takes seconds)
+STALL_LOOK = 15  # seconds between looks
+STALL_GRACE = 60  # seconds a stalled build gets to stop by itself before it's given up on
+
+
+class BuildStalled(Exception):
+    """A build stopped getting anywhere. ``task``: its thread, which may never end."""
+
+    def __init__(self, task: asyncio.Future):
+        super().__init__("the build stopped responding")
+        self.task = task
+
+
+async def in_thread(work, *args, limit: float) -> object:
+    """``work(*args)`` in a thread, for ``limit`` seconds at most: then Overdue, with the thread
+    (which can't be stopped) still going."""
+    task = asyncio.ensure_future(asyncio.to_thread(work, *args))
+    done, _ = await asyncio.wait({task}, timeout=limit)
+    if not done:
+        raise Overdue(task)
+    return task.result()
+
+
+class Overdue(Exception):
+    def __init__(self, task: asyncio.Future):
+        super().__init__("it stopped answering")
+        self.task = task
+
+
+async def build_or_stall(svc: BuildService, *args) -> object:
+    """``svc.build(*args)`` in a thread. BuildStalled if it goes quiet for STALL_AFTER: it's told
+    to stop, which a build that's only going round in circles does."""
+    task = asyncio.ensure_future(asyncio.to_thread(svc.build, *args))
+    while True:
+        done, _ = await asyncio.wait({task}, timeout=STALL_LOOK)
+        if done:
+            return task.result()
+        if svc.quiet_for > STALL_AFTER:
+            svc.cancel()
+            await asyncio.wait({task}, timeout=STALL_GRACE)
+            if task.done() and not isinstance(task.exception(), BuildCancelled):
+                return task.result()  # it finished (or failed) after all
+            raise BuildStalled(task)
+
+
+def free_when_done(bot, svc: BuildService, task: asyncio.Future | None = None) -> None:
+    """``free_account``, but not while a thread that hung (``task``) may still be using the
+    emulator: the account stays taken until it ends (or the bot restarts)."""
+    if task is None:
+        free_account(bot, svc)
+        return
+
+    def ended(t: asyncio.Future) -> None:
+        if not t.cancelled():
+            t.exception()  # looked at, so asyncio doesn't log it as forgotten
+        free_account(bot, svc)
+
+    task.add_done_callback(ended)
 
 
 async def _run_build(bot: BaseBot, svc: BuildService, status: discord.Message, layout: Layout, title: str,
@@ -1930,7 +2068,21 @@ async def _run_build(bot: BaseBot, svc: BuildService, status: discord.Message, l
 
     ticker = asyncio.create_task(keep_posting())
     try:
-        outcome = await asyncio.to_thread(svc.build, layout, None, prepared, resume)
+        outcome = await build_or_stall(svc, layout, None, prepared, resume)
+    except BuildStalled as e:
+        hung = not e.task.done()
+        log.error("the build on %s stopped responding%s", svc.key, " and can't be stopped" if hung else "")
+        back = _give_back_if_nothing_placed(bot, svc, payment)
+        if svc.current is not None:
+            svc.current.finished = True  # shown as busy from now on, not as building
+        await _end_card(status, user, embed=looks.stopped_embed(name, (
+            f"The build stopped responding, so it was ended. The bot's owner has been told.\n\n`{again}` carries on "
+            f"from where it got to, once the bot is free again.{back}"), cancelled=False))
+        await tell_admins(bot, f"\N{WARNING SIGN} The build on {svc.key} did nothing for {STALL_AFTER // 60} minutes, so "
+                               "it was ended. " + ("Its emulator is still not answering, so the account isn't used "
+                                                   "until it does: restart that emulator, then the bot if the account "
+                                                   "stays busy." if hung else "Check its emulator."))
+        raise
     except BuildCancelled:
         p = svc.current
         got = f" after {p.done} of {p.total} pieces" if p is not None and p.total else ""
@@ -1983,7 +2135,7 @@ async def _run_build(bot: BaseBot, svc: BuildService, status: discord.Message, l
             await remember_link(bot, layout, link, title, user.id, outcome.final_png, build_numbers(outcome))
     try:
         await status.edit(**DONE, embed=discord.Embed(
-            title=f"\N{WHITE HEAVY CHECK MARK} Built {name}", colour=looks.GOOD,
+            title=looks.fit(f"\N{WHITE HEAVY CHECK MARK} Built {name}"), colour=looks.GOOD,
             description=f"Done in {looks.minutes(outcome.minutes * 60)}. Results below \N{DOWNWARDS BLACK ARROW}"))
     except discord.HTTPException:  # the card was deleted: the result below still goes out
         pass
@@ -2274,8 +2426,8 @@ def accounts_text(bot: BaseBot, checks: dict | None = None) -> str:
             state = f"building: {p.line()}" if p is not None else "building"
         elif state == "busy":
             state = "busy (setting up, saving or sharing)"
-        elif state in ("offline", "no_game"):
-            state = f"{'offline' if state == 'offline' else 'game closed'} ({p})"
+        elif state in ("offline", "no_game", "blocked"):
+            state = f"{ {'offline': 'offline', 'no_game': 'game closed'}.get(state, 'stuck on a popup')} ({p})"
         elif state == "issue":
             state = f"out of use after a failed share ({p}): `/fixed` once it's sorted"
         lines.append(f"\N{BULLET} **{discord.utils.escape_markdown(name)}**: {state}")
@@ -2297,6 +2449,8 @@ def not_ready_message(allowed: list[BuildService], checks: dict, admin: bool = T
             why.append(f"{name} is busy")
         elif state == "no_game":
             why.append(f"{name} has the game closed")
+        elif state == "blocked":
+            why.append(f"{name} is stuck on a popup ({reason})")
         elif state == "offline":
             why.append(f"{name} is offline ({reason})" if reason else f"{name} is offline")
         else:  # was ready a moment ago, but another build took it first
@@ -2306,20 +2460,50 @@ def not_ready_message(allowed: list[BuildService], checks: dict, admin: bool = T
 
 
 WATCH_EVERY = 300  # seconds between the watchdog's looks at idle accounts
-WATCH_WORDS = {"offline": "is offline", "no_game": "has the game closed"}
+WATCH_WORDS = {"offline": "is offline", "no_game": "has the game closed", "blocked": "is stuck on a popup"}
+
+
+PROBE_LIMIT = 90  # seconds a look at an account may take (each adb command in it has its own, shorter limit)
+HEAL_LIMIT = 300  # and opening or reloading its game
 
 
 async def watchdog(bot: BaseBot) -> None:
     """Every few minutes: look at each idle account's emulator. A closed game is opened again
     and a "disconnected" dialog answered with Reload game; an account that goes offline (or
-    whose game won't open) gets the bot admins a DM, once per change."""
-    last: dict = {}
+    whose game won't open, or is behind a popup like a maintenance break) gets the bot admins a
+    DM, once per change."""
+    accounts_seen: dict = {}
+    disk_seen: dict = {}
     while True:
         await asyncio.sleep(WATCH_EVERY)
-        try:
-            await watch_once(bot, last)
-        except Exception:  # noqa: BLE001 - never let the watchdog die
-            log.exception("watchdog")
+        for look, seen in ((watch_once, accounts_seen), (watch_disk, disk_seen)):
+            try:
+                await look(bot, seen)
+            except Exception:  # noqa: BLE001 - never let the watchdog die
+                log.exception("watchdog")
+
+
+async def watch_disk(bot: BaseBot, seen: dict, now: float | None = None) -> None:
+    """Once a day clear out old builds' debug pictures (KEEP_DEBUG_DAYS), and DM the bot admins,
+    once, when the disk gets too full to build (MIN_FREE_GB). ``seen``: kept between looks."""
+    if pool(bot) is None:
+        return
+    now = time.time() if now is None else now
+    if now - seen.get("tidied", 0) >= 86400:
+        seen["tidied"] = now
+        for root in stats_roots(bot):
+            runs, freed = await asyncio.to_thread(disk.tidy, root, getattr(bot, "keep_debug_days", 0), now)
+            if runs:
+                log.info("cleared %d old builds' debug pictures: %.1f GB freed", runs, freed / disk.GB)
+    svc = pool(bot).services[0]
+    free = await asyncio.to_thread(disk.free_gb, svc.out_root)
+    low = free < svc.min_free_gb
+    if low and not seen.get("low"):
+        await tell_admins(bot, f"\N{WARNING SIGN} The bot's disk is nearly full: {free:.1f} GB left. No build starts "
+                               f"until there's {svc.min_free_gb:g} GB free (MIN_FREE_GB in .env).")
+    elif seen.get("low") and not low:
+        await tell_admins(bot, f"\N{WHITE HEAVY CHECK MARK} The bot's disk has room again: {free:.1f} GB free.")
+    seen["low"] = low
 
 
 async def watch_once(bot: BaseBot, last: dict) -> list[tuple[str, str]]:
@@ -2331,15 +2515,14 @@ async def watch_once(bot: BaseBot, last: dict) -> list[tuple[str, str]]:
     told = []
     checks = await check_accounts(bot)
     for svc, (state, why) in checks.items():
-        if state in ("no_game", "online") and svc.reserve():
-            try:
-                fixed = await asyncio.to_thread(svc.heal, state)
-            finally:
-                svc.release()
-            if fixed:
-                log.info("watchdog: %s %s", svc.name or "the emulator",
-                         "opened the game" if state == "no_game" else "reloaded the game")
-                state, why = await asyncio.to_thread(svc.probe)
+        try:  # one account going wrong mustn't stop the look at the others
+            state, why = await _heal(bot, svc, state, why)
+        except Overdue as e:
+            log.warning("watchdog: %s: %s", svc.name or "the emulator", e)
+            state, why = "offline", str(e)
+        except Exception:  # noqa: BLE001
+            log.exception("watchdog: looking after %s failed", svc.name or "the emulator")
+            state, why = "offline", "couldn't check it"
         before = last.get(svc)
         last[svc] = state
         if state in WATCH_WORDS and before != state:
@@ -2350,6 +2533,26 @@ async def watch_once(bot: BaseBot, last: dict) -> list[tuple[str, str]]:
         elif before in WATCH_WORDS and state == "online":
             await tell_admins(bot, f"\N{WHITE HEAVY CHECK MARK} {svc.name or 'The emulator'} is back online.")
     return told
+
+
+async def _heal(bot: BaseBot, svc: BuildService, state: str, why: str) -> tuple[str, str]:
+    """The watchdog's fix-up on one account; its (state, reason) afterwards."""
+    if state not in ("no_game", "online", "blocked") or not svc.reserve():
+        return state, why
+    stuck = None
+    try:
+        fixed = await in_thread(svc.heal, state, limit=HEAL_LIMIT)
+    except Overdue as e:
+        stuck = e.task
+        raise
+    finally:
+        free_when_done(bot, svc, stuck)
+    if fixed:
+        log.info("watchdog: %s %s", svc.name or "the emulator",
+                 {"no_game": "opened the game", "blocked": "is past the popup"}.get(state, "reloaded the game"))
+    if fixed or getattr(svc, "blocked", ""):
+        state, why = await in_thread(svc.probe, limit=PROBE_LIMIT)
+    return state, why
 
 
 async def tell_admins(bot: BaseBot, text: str) -> None:
@@ -2536,14 +2739,15 @@ async def check_accounts(bot: BaseBot, services: list[BuildService] | None = Non
     ``services``, default all), all at once. Accounts in use are skipped: they're plainly up,
     and the look would only get in the way."""
     idle = [s for s in (services if services is not None else pool(bot).services) if not s.busy]
-    results = await asyncio.gather(*(asyncio.to_thread(s.probe) for s in idle), return_exceptions=True)
-    return {s: (r if isinstance(r, tuple) else ("offline", "couldn't check it"))
+    results = await asyncio.gather(*(in_thread(s.probe, limit=PROBE_LIMIT) for s in idle), return_exceptions=True)
+    return {s: (r if isinstance(r, tuple) else
+                ("offline", "it stopped answering" if isinstance(r, Overdue) else "couldn't check it"))
             for s, r in zip(idle, results)}
 
 
 def account_rows(bot: BaseBot, checks: dict | None = None) -> list[tuple[str, str, object]]:
     """(name, state, detail) for every account. State: building (detail: its progress), busy,
-    free, or with ``checks`` (from check_accounts) offline / no_game (detail: why)."""
+    free, or with ``checks`` (from check_accounts) offline / no_game / blocked (detail: why)."""
     rows = []
     for s in pool(bot).services:
         p = s.current
@@ -2748,10 +2952,9 @@ def _register_commands(bot: BaseBot) -> None:
             fallback = "Edited base"
         elif layout is not None:
             try:
-                parsed = Layout.from_dict(json.loads(await layout.read()))
-            except (ValueError, KeyError, TypeError) as e:
-                await interaction.response.send_message(f"That isn't a layout.json from /scan ({e}).",
-                                                        ephemeral=True)
+                parsed = await read_layout_file(layout)
+            except ValueError as e:
+                await interaction.response.send_message(str(e), ephemeral=True)
                 return
             fallback = Path(layout.filename).stem
         else:
@@ -2761,7 +2964,8 @@ def _register_commands(bot: BaseBot) -> None:
         if not parsed.buildings:
             await interaction.response.send_message("That layout has no buildings.", ephemeral=True)
             return
-        await start_build(bot, interaction, parsed, title.strip()[:80] or parsed.title or fallback)
+        name = " ".join(title.split()) or " ".join(parsed.title.split()) or fallback
+        await start_build(bot, interaction, parsed, name[:80])
 
 
     async def account_names(interaction: discord.Interaction, current: str) -> list[app_commands.Choice[str]]:
@@ -3089,6 +3293,8 @@ async def tokens_change(bot: BaseBot, interaction: discord.Interaction, how: str
     if how == "remove":
         if not bot.tokens.remove(member.id, interaction.user.id):
             return f"{who} has no tokens to remove."
+        if getattr(bot, "shop", None) is not None:
+            bot.shop.sweep_due = 0.0  # their channel, if they have one, starts its countdown
         return f"\N{WASTEBASKET} Removed {who}: no tokens, and no more scanning or building through tokens."
     if amount < 0:
         return "The amount can't be negative."
@@ -3105,7 +3311,23 @@ async def tokens_change(bot: BaseBot, interaction: discord.Interaction, how: str
         note = "\n(They're on the whitelist or in .env, so they never spend tokens anyway.)"
     elif bot.builder is None:
         note = "\n(Building isn't switched on, so tokens only pay for scans.)"
+    if left and how != "take" and getattr(bot, "shop", None) is not None and not unlimited(bot, member):
+        note += await _open_their_channel(bot, member.id)
     return f"\N{ADMISSION TICKETS} {who} now has **{left}** token{'s' if left != 1 else ''}.{note}"
+
+
+async def _open_their_channel(bot: BaseBot, user_id: int) -> str:
+    """After an admin gave them tokens: their own channel in the shop's server, if they have none
+    (that's where they /scan and top up). Returns a note for the admin ("" if nothing changed)."""
+    if bot.shop.channel_of(user_id) is not None:
+        await bot.shop.ensure_channel(user_id)  # it stays: stops a countdown to closing it
+        return ""
+    try:
+        ch = await bot.shop.ensure_channel(user_id)
+    except Exception:  # noqa: BLE001 - they have their tokens either way
+        log.exception("couldn't open %s's channel", user_id)
+        return "\n(Their channel couldn't be opened: the bot's log says why.)"
+    return f"\nOpened {ch.mention} for them." if ch is not None else "\n(They aren't in the shop's server: no channel.)"
 
 
 def tokens_text(bot: BaseBot) -> str:
@@ -3226,7 +3448,7 @@ async def base_page(bot: BaseBot, saved: list[Saved], i: int) -> dict:
     s = saved[i]
     shot, real = await _picture(bot, s)
     name = "base.png" if real else "blueprint.png"
-    e = discord.Embed(title=f"\N{CLASSICAL BUILDING} {_base_name(s)}", colour=looks.SCAN,
+    e = discord.Embed(title=looks.fit(f"\N{CLASSICAL BUILDING} {_base_name(s)}"), colour=looks.SCAN,
                       description=f"[Open the layout in Clash of Clans]({s.link})\n`{s.link}`")
     th = town_hall_level(s.layout)
     if th:
@@ -3658,8 +3880,9 @@ def _register_tokens(bot: BaseBot) -> None:
     @app_commands.describe(member="Who gets them", amount="How many (one = one scan + build)")
     async def give(interaction: discord.Interaction, member: discord.User,
                    amount: app_commands.Range[int, 1, 10000] = 1):
-        await interaction.response.send_message(await tokens_change(bot, interaction, "give", member, amount),
-                                                ephemeral=True)
+        await interaction.response.defer(ephemeral=True, thinking=True)  # it may open their channel first
+        await interaction.followup.send(await tokens_change(bot, interaction, "give", member, amount),
+                                        ephemeral=True)
 
     @group.command(name="take", description="Take tokens away from a member (bot admins only)")
     @app_commands.describe(member="From whom", amount="How many")
@@ -3672,8 +3895,9 @@ def _register_tokens(bot: BaseBot) -> None:
     @app_commands.describe(member="Whose", amount="Their new number of tokens")
     async def set_(interaction: discord.Interaction, member: discord.User,
                    amount: app_commands.Range[int, 0, 10000]):
-        await interaction.response.send_message(await tokens_change(bot, interaction, "set", member, amount),
-                                                ephemeral=True)
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        await interaction.followup.send(await tokens_change(bot, interaction, "set", member, amount),
+                                        ephemeral=True)
 
     @group.command(name="remove", description="Take all a member's tokens and their access through them "
                                               "(bot admins only)")
@@ -3926,7 +4150,7 @@ def main() -> None:
     if (cfg.build_user_ids or cfg.build_role_ids or cfg.whitelist_admins or whitelist.grants or tokens.balances
             or shop_on):
         accounts = cfg.build_accounts or ((("", cfg.adb_serial),) if cfg.adb_serial else ())
-        builder = BuildPool.from_accounts(accounts, adb=cfg.adb_path)
+        builder = BuildPool.from_accounts(accounts, adb=cfg.adb_path, min_free_gb=cfg.min_free_gb)
         import threading
         threading.Thread(target=builder.install_helpers, args=(log.info,), daemon=True).start()
         if builder.multi:
@@ -3941,7 +4165,8 @@ def main() -> None:
                  len(cfg.build_user_ids), len(cfg.build_role_ids), len(cfg.whitelist_admins), len(whitelist.grants))
     bot = BaseBot(scanner, cfg.dev_guild_id, builder, cfg.build_user_ids, cfg.build_role_ids,
                   cfg.whitelist_admins, whitelist, cfg.allowed_channel_ids, UpdateChannels(), LayoutLibrary(),
-                  tokens, Members())
+                  tokens, Members(), cfg.members_intent)
+    bot.keep_debug_days = cfg.keep_debug_days
     bot.free_scans = cfg.free_scans_per_day
     bot.try_channel_id = cfg.try_channel_id
     bot.share_url = cfg.share_url

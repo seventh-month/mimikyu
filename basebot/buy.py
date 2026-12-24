@@ -40,12 +40,14 @@ from pathlib import Path
 
 from . import looks, stats, voice
 from .coc import CocError, ranked_season_end
-from .shop import Pack, ShopStore, StripeAPI, now_ts
+from .shop import EXPIRY_SLACK, Pack, ShopStore, StripeAPI, now_ts, pack_from
 
 log = logging.getLogger("basebot.shop")
 POLL_SECONDS = 60  # everything: completed checkouts, expired ones, refunds, chargebacks
 FAST_SECONDS = 8  # open checkouts, so a payment shows up within seconds
 CLOSE_AFTER = 6 * 3600  # out of tokens, last build done: their channel is deleted this long after
+SWEEP_EVERY = 10 * 60  # how often to look for channels whose owner has nothing left
+LEFT_EVERY = 3600  # how often to check that customers (and the waitlist) are still in the server
 SEASON_CHECK = (
     6 * 3600
 )  # how often to ask the CoC API when the season ends (and when one does)
@@ -138,19 +140,27 @@ def free_scans(shop: "Shop") -> int:
     return getattr(shop.bot, "free_scans", 0)
 
 
-def welcome_embed(shop: "Shop", member, pack: Pack, pick=None) -> discord.Embed:
+def welcome_embed(shop: "Shop", member, pack: Pack | None, pick=None) -> discord.Embed:
     """The first message in a buyer's new channel: what they got, and three steps to a copied base.
-    A member who's had bases built before is welcomed back, with their track record."""
+    A member who's had bases built before is welcomed back, with their track record. ``pack``
+    None: they didn't just buy (an admin gave them tokens, or their channel had gone)."""
     who = support_mention(shop)
     members = getattr(shop.bot, "members", None)
     record = members.record(member.id) if members is not None else None
     back = bool(record and record.bases)
+    name = getattr(member, "display_name", None) or member.name
+    if pack is not None:
+        got = f"Thanks for your purchase, {name}! You got **{pack.gives}**."
+    elif shop.bot.tokens.has_pass(member.id):
+        got = f"This is your own channel, {name}! Your season pass runs until {stamp(shop.bot.tokens.passes[member.id])}."
+    else:
+        n = shop.bot.tokens.balance(member.id)
+        got = f"This is your own channel, {name}! You have **{n} token{'s' if n != 1 else ''}**."
     e = discord.Embed(
         title=f"Welcome {'back ' if back else ''}to Mimikyu \N{GHOST}",
         colour=looks.GOOD,
         description=f"*{voice.welcome(back, pick)}*\n\n"
-        f"Thanks for your purchase, {getattr(member, 'display_name', None) or member.name}! "
-        f"You got **{pack.gives}**."
+        + got
         + (f"\n\N{TROPHY} So far: {voice.track_record(record.bases, record.minutes, record.share)}" if back else "")
         + f"\n\n{SAFE}",
     )
@@ -218,11 +228,14 @@ class Shop:
         self.waiting: dict[str, discord.Interaction] = (
             {}
         )  # checkout -> the buyer's private pay message
+        self.unknown: set[str] = set()  # paid checkouts for an unknown price the admins were told about
         self.front_state = None  # what the shop message last showed
         self.image = ""  # SHOP_IMAGE: the shop message's picture (a link or a file); "" for none
         self.proof: stats.Stats | None = None  # every build so far, for the shop message's numbers
         self.proof_at = float("-inf")  # time.monotonic() of the last count
         self.library_size = 0  # bases in /bases, also on the shop message
+        self.sweep_due = self.left_due = 0.0  # time.monotonic() of the next sweep and membership check
+        self.channel_lock = asyncio.Lock()  # one channel made at a time, so nobody gets two
 
     # --- setup --------------------------------------------------------------------------
     async def load_packs(self) -> None:
@@ -287,6 +300,10 @@ class Shop:
                 await self.close_due()
             except Exception:  # noqa: BLE001
                 log.exception("shop: closing out-of-token channels failed")
+            try:
+                await self.sweep()
+            except Exception:  # noqa: BLE001
+                log.exception("shop: looking for channels to close failed")
             await asyncio.sleep(
                 FAST_SECONDS if self.store.pending else POLL_SECONDS / 4
             )
@@ -295,9 +312,21 @@ class Shop:
         """Just the open checkouts: a payment comes through within seconds, no button needed."""
         async with self.lock:
             for sid in list(self.store.pending):
-                s = await asyncio.to_thread(self.api.checkout, sid)
-                if s.get("status") == "complete" and s.get("payment_status") == "paid":
-                    await self._fulfill(s)
+                await self._check_pending(sid)
+
+    async def _check_pending(self, sid: str) -> None:
+        """One open checkout: fulfilled if it's paid, forgotten once it can't be paid any more
+        (expired, or Stripe doesn't know it). A problem with it never holds up the others."""
+        try:
+            s = await asyncio.to_thread(self.api.checkout, sid)
+            if s.get("status") == "complete" and s.get("payment_status") == "paid":
+                await self._fulfill(s)
+            elif s.get("status") in ("expired", "missing"):
+                if s["status"] == "missing":  # if it was paid after all, completed_checkouts finds it
+                    log.warning("shop: Stripe doesn't know checkout %s (was STRIPE_KEY changed?); forgetting it", sid)
+                await self._delete_channel(self.store.drop_pending(sid))
+        except Exception:  # noqa: BLE001 - tried again on the next check
+            log.exception("shop: checking checkout %s failed", sid)
 
     @property
     def sells_pass(self) -> bool:
@@ -384,13 +413,14 @@ class Shop:
 
     # --- spots and the waitlist -----------------------------------------------------------
     def holders(self) -> set[int]:
-        """Members holding a spot: tokens left, or a season pass running."""
+        """Members holding a spot: tokens left, or a season pass running, and still in the server."""
         t = self.bot.tokens
-        return {u for u, n in t.balances.items() if n > 0} | {u for u in t.passes if t.has_pass(u)}
+        have = {u for u, n in t.balances.items() if n > 0} | {u for u in t.passes if t.has_pass(u)}
+        return have - set(self.store.left)
 
     def reserving(self) -> set[int]:
         """Members without a spot whose open checkout holds one for them."""
-        return {int(p["user"]) for p in self.store.pending.values()} - self.holders()
+        return {int(p["user"]) for p in self.store.open_checkouts()} - self.holders()
 
     def spots_taken(self) -> int:
         return len(self.holders()) + len(self.reserving())
@@ -485,6 +515,11 @@ class Shop:
         if st.spot_limit is None:
             return False, f"There's no waitlist: tokens are on sale. Pick a pack in <#{self.buy_channel_id}>."
         if self.has_spot(user.id):
+            if user.id in self.holders():
+                try:
+                    await self.ensure_channel(user.id)  # the one this sends them to
+                except Exception:  # noqa: BLE001 - they have their spot either way
+                    log.exception("shop: couldn't open %s's channel", user.id)
             return False, "You already have a spot. Top up any time with the **Top up** buttons in your channel."
         if not self.full:
             return False, (f"A spot is free right now! Grab it before someone else does: pick a pack in "
@@ -568,15 +603,8 @@ class Shop:
         async with self.lock:
             now = now_ts()
             for sid, p in list(self.store.pending.items()):
-                if now > int(p["expires"]) + 120:
-                    s = await asyncio.to_thread(self.api.checkout, sid)
-                    if (
-                        s.get("status") == "complete"
-                        and s.get("payment_status") == "paid"
-                    ):
-                        await self._fulfill(s)
-                    else:
-                        await self._delete_channel(self.store.drop_pending(sid))
+                if now > int(p["expires"]) + EXPIRY_SLACK:
+                    await self._check_pending(sid)
             for s in await asyncio.to_thread(
                 self.api.completed_checkouts, now - 3 * 24 * 3600
             ):
@@ -584,22 +612,48 @@ class Shop:
                     s["id"] not in self.store.purchases
                     and s.get("payment_status") == "paid"
                 ):
-                    await self._fulfill(s)
+                    try:
+                        await self._fulfill(s)
+                    except Exception:  # noqa: BLE001 - tried again on the next poll
+                        log.exception("shop: fulfilling checkout %s failed", s["id"])
+            failed = None  # when the first event that failed happened: asked for again next time
             for e in await asyncio.to_thread(self.api.events, self.store.events_since):
-                if not self.store.seen(e["id"]):
+                if self.store.seen(e["id"]):
+                    continue
+                created = int(e["created"])
+                try:
                     await self._on_event(e)
-                    self.store.mark_seen(e["id"], int(e["created"]))
+                except Exception:  # noqa: BLE001 - the other refunds and chargebacks still count
+                    log.exception("shop: handling Stripe event %s failed", e["id"])
+                    failed = created if failed is None else min(failed, created)
+                    continue
+                self.store.mark_seen(e["id"], created if failed is None else min(failed, created))
 
     async def check(self, session_id: str) -> str:
-        """For "I've paid": "done", "unpaid" or "expired"."""
+        """For "I've paid": "done", "unpaid", "expired", or "unknown" (paid, but the bot can't
+        tell what for: the admins have been told)."""
         async with self.lock:
             if session_id in self.store.purchases:
                 return "done"
             s = await asyncio.to_thread(self.api.checkout, session_id)
             if s.get("status") == "complete" and s.get("payment_status") == "paid":
                 await self._fulfill(s)
-                return "done"
-            return "expired" if s.get("status") == "expired" else "unpaid"
+                return "done" if session_id in self.store.purchases else "unknown"
+            return "expired" if s.get("status") in ("expired", "missing") else "unpaid"
+
+    async def _unknown_price(self, s: dict, uid: int, price: str) -> None:
+        """Paid, but for a price that isn't in STRIPE_PRICES any more, on a checkout that doesn't
+        say what it sold: the admins sort it out (or put the price back: it's then given by itself)."""
+        self.store.drop_pending(s["id"])  # it holds no spot and isn't checked every few seconds
+        if s["id"] in self.unknown:  # the poll keeps finding it for three days: said once
+            return
+        self.unknown.add(s["id"])
+        log.error("shop: checkout %s bought price %s, which isn't in STRIPE_PRICES; nothing given", s["id"], price)
+        from .bot import tell_admins  # here, as bot.py imports this module
+
+        await tell_admins(self.bot, f"\N{WARNING SIGN} <@{uid}> paid for a pack that isn't in STRIPE_PRICES any more "
+                                    f"(`{price}`, checkout `{s['id']}`), so they got nothing. Give them their tokens "
+                                    "with `/tokens give`, or refund it in Stripe.")
 
     async def _fulfill(self, s: dict) -> None:
         """Give what a paid checkout bought (once), and open the buyer's channel."""
@@ -609,13 +663,10 @@ class Shop:
         except (KeyError, ValueError):
             log.error("shop: checkout %s has no Discord user", s.get("id"))
             return
-        pack = self.packs.get(meta.get("price", ""))
+        # a price taken off sale since: the checkout says what it sold
+        pack = self.packs.get(meta.get("price", "")) or pack_from(meta)
         if pack is None:
-            log.error(
-                "shop: checkout %s bought price %s, which isn't in STRIPE_PRICES; nothing given",
-                s.get("id"),
-                meta.get("price"),
-            )
+            await self._unknown_price(s, uid, meta.get("price", ""))
             return
         until = None
         if pack.season:
@@ -643,7 +694,7 @@ class Shop:
             self.bot.tokens.give(uid, pack.tokens)
         log.info("shop: %s bought %s (%s)", uid, pack.name, pack.gives)
         try:
-            await self.reward_referral(uid)
+            await self.reward_referral(uid, s["id"])
         except Exception:  # noqa: BLE001 - what they bought is theirs either way
             log.exception("shop: the referral reward for %s's purchase failed", uid)
         try:
@@ -652,16 +703,18 @@ class Shop:
             log.exception("shop: taking %s off the waitlist failed", uid)
         ch = None
         try:
-            ch = await self._open_channel(uid, meta.get("channel"), pack)
+            async with self.channel_lock:
+                ch = await self._open_channel(uid, meta.get("channel"), pack)
         except (
             Exception
         ):  # noqa: BLE001 - what they bought is theirs already; the channel can be fixed by hand
             log.exception("shop: couldn't open %s's channel", uid)
         await self._tell_buyer(s["id"], pack, ch)
 
-    async def reward_referral(self, uid: int) -> int | None:
-        """``uid`` just bought: on their first purchase, whoever they named with /refer gets
-        REFERRAL_TOKENS tokens (once) and a ping in their channel (or a DM). Returns who got them."""
+    async def reward_referral(self, uid: int, session: str = "") -> int | None:
+        """``uid`` just bought (``session``): on their first purchase, whoever they named with
+        /refer gets REFERRAL_TOKENS tokens (once) and a ping in their channel (or a DM). Noted on
+        the purchase, so a refund of it takes them back. Returns who got them."""
         n = getattr(self.bot, "referral_tokens", 0)
         members = getattr(self.bot, "members", None)
         if n <= 0 or members is None or len(self.store.bought(uid)) != 1:
@@ -670,15 +723,17 @@ class Shop:
         if by is None:
             return None
         self.bot.tokens.give(by, n)
+        if session in self.store.purchases:
+            self.store.purchases[session]["referral"] = [by, n]
+            self.store.save()
         log.info("shop: %s referred %s: +%d token(s)", by, uid, n)
         text = (f"\N{WRAPPED PRESENT} <@{uid}> bought their first tokens and said you sent them: here's "
                 f"**{n}** free token{'s' if n != 1 else ''}. Thank you! You have **{self.bot.tokens.balance(by)}** now.")
-        if not self.store.channels.get(by):  # their channel closed when they ran out: open it again
-            try:
-                await self.reopen_channel(by)
-            except Exception:  # noqa: BLE001 - the tokens are theirs; the channel can be fixed by hand
-                log.exception("shop: couldn't reopen %s's channel for their referral tokens", by)
-        if self.store.channels.get(by):
+        try:  # their channel closed when they ran out: open it again
+            await self.ensure_channel(by, welcome=False)
+        except Exception:  # noqa: BLE001 - the tokens are theirs; the channel can be fixed by hand
+            log.exception("shop: couldn't reopen %s's channel for their referral tokens", by)
+        if self.channel_of(by) is not None:
             await self._tell(by, text)
         else:
             try:
@@ -688,15 +743,29 @@ class Shop:
                 log.info("shop: couldn't tell %s about their referral tokens (%s)", by, e)
         return by
 
-    async def reopen_channel(self, uid: int):
-        """A private channel for ``uid`` again (theirs closed when they ran out of tokens)."""
+    def channel_of(self, uid: int):
+        """Their channel, if they have one and it still exists."""
+        guild, cid = self.guild(), self.store.channels.get(uid)
+        return guild.get_channel(cid) if guild and cid else None
+
+    async def ensure_channel(self, uid: int, welcome: bool = True):
+        """Their private channel, made (with a welcome message, unless not ``welcome``) if they
+        have none: they never bought, or theirs has gone. None if they aren't in the shop's server."""
         guild = self.guild()
         if guild is None:
             return None
-        member = guild.get_member(uid) or await guild.fetch_member(uid)
-        ch = await self.make_channel(guild, member)
-        await ch.set_permissions(member, overwrite=CUSTOMER, reason="Mimikyu referral")
-        self.store.channels[uid] = ch.id
+        async with self.channel_lock:
+            ch = self.channel_of(uid)
+            if ch is None:
+                try:
+                    member = await guild.fetch_member(uid)
+                except discord.NotFound:
+                    return None
+                ch = await self.make_channel(guild, member)
+                await ch.set_permissions(member, overwrite=CUSTOMER, reason="Mimikyu customer")
+                self.store.channels[uid] = ch.id
+                if welcome:
+                    await ch.send(member.mention, embed=welcome_embed(self, member, None), view=TopUpView(self))
         self.store.closing.pop(uid, None)
         self.store.save()
         return ch
@@ -838,39 +907,74 @@ class Shop:
         obj = (e.get("data") or {}).get("object") or {}
         pi = obj.get("payment_intent")
         found = self.store.by_payment(pi) if pi else None
-        if (
-            found is None or found[1]["status"] != "paid"
-        ):  # not ours, or /refund already settled it
+        if found is None or found[1]["status"] == "disputed":  # not ours, or everything's gone already
             return
         sid, p = found
+        settled = p["status"] != "paid"  # /refund (or a full refund) took what was left already
         kind = "refunded" if e["type"] == "charge.refunded" else "disputed"
-        money = int(obj.get("amount_refunded") or 0) if kind == "refunded" else 0
-        took = self.take_back(sid, kind, money)
+        money, part = 0, None
+        if kind == "refunded":
+            total = int(obj.get("amount_refunded") or 0)  # every refund of it so far, this one included
+            money = total - p["refunded"]
+            if money <= 0:  # /refund made it, or it's an older event than the last one
+                return
+            paid = int(obj.get("amount") or p["amount"])
+            if total < paid:
+                part = self.store.owed_tokens(sid, total, paid)
+        if settled:
+            self.store.settle(sid, kind, money, 0)
+            await self._undo_referral(sid)
+            return
+        took = self.take_back(sid, kind, money, part)
         log.warning(
             "shop: purchase %s by %s %s in Stripe; took back %s",
             sid,
             p["user"],
-            kind,
+            kind if part is None else "partly refunded",
             took,
         )
         await self._tell(
-            p["user"], f"Your purchase **{self._pack_name(p)}** was {kind}: {took}."
+            p["user"], f"Your purchase **{self._pack_name(p)}** was {kind if part is None else 'partly refunded'}: {took}."
         )
+        await self._undo_referral(sid)
 
-    def take_back(self, session: str, kind: str, money: int) -> str:
-        """Remove what's left of a purchase (its unused tokens, or the pass) and settle it."""
+    def take_back(self, session: str, kind: str, money: int, part: int | None = None) -> str:
+        """Remove what's left of a purchase (its unused tokens, or the pass) and settle it. For a
+        refund of only part of it, at most ``part`` tokens go and the rest stays theirs (a later
+        refund or chargeback takes more); a season pass keeps running."""
         p = self.store.purchases[session]
         uid = p["user"]
         _, tokens = self.store.refund_quote(session, self.bot.tokens.balance(uid))
+        if part is not None:
+            kind, tokens = "paid", min(tokens, part)
         if p["season"]:
-            self.bot.tokens.end_pass(uid, why=kind)
-            took = "the season pass has ended"
+            if part is None:
+                self.bot.tokens.end_pass(uid, why=kind)
+            took = "the season pass has ended" if part is None else "your season pass keeps running"
         else:
             if tokens:
                 self.bot.tokens.give(uid, -tokens)
             took = f"{tokens} unused token{'s' if tokens != 1 else ''} removed"
         self.store.settle(session, kind, money, tokens)
         return took
+
+    async def _undo_referral(self, session: str) -> None:
+        """The purchase that earned a referral reward was fully refunded or charged back: the
+        referrer's free tokens go again (as many as they still have)."""
+        p = self.store.purchases[session]
+        if not p.get("referral") or (p["status"] != "disputed" and p["refunded"] < p["amount"]):
+            return
+        by, n = p.pop("referral")
+        self.store.save()
+        took = min(int(n), self.bot.tokens.balance(by))
+        self.bot.members.undo_referral(by)
+        if took:
+            self.bot.tokens.give(by, -took)
+        log.info("shop: %s's purchase was undone; took %d referral token(s) back from %s", p["user"], took, by)
+        if took:
+            await self._tell(by, f"<@{p['user']}>'s first purchase was refunded, so the {took} free "
+                                 f"token{'s' if took != 1 else ''} you got for sending them {'were' if took != 1 else 'was'} "
+                                 f"taken back. You have **{self.bot.tokens.balance(by)}** now.")
 
     def _pack_name(self, p: dict) -> str:
         pack = self.packs.get(p["price"])
@@ -924,8 +1028,92 @@ class Shop:
 
     def out_of_tokens(self, uid: int) -> bool:
         """Was a customer, and has nothing left: no tokens and no season pass."""
+        return self.bot.tokens.known(uid) and self.nothing_left(uid)
+
+    def nothing_left(self, uid: int) -> bool:
+        """No tokens and no season pass (they may also have been taken away: /tokens remove)."""
         t = self.bot.tokens
-        return t.known(uid) and t.balance(uid) == 0 and not t.has_pass(uid)
+        return t.balance(uid) == 0 and not t.has_pass(uid)
+
+    def busy_channel(self, uid: int) -> bool:
+        """Not to be deleted yet: a build of theirs, or anyone's in their channel, is running,
+        starting or queued, or they're at the checkout for more tokens."""
+        from .bot import building
+
+        return (building(self.bot, uid, self.store.channels.get(uid))
+                or any(int(p["user"]) == uid for p in self.store.open_checkouts()))
+
+    async def _unlimited(self, uid: int) -> bool:
+        """Uses the bot without tokens (.env or the whitelist), so having none left means nothing."""
+        from .bot import unlimited
+
+        member = await self._member(uid)
+        return member is not None and unlimited(self.bot, member)
+
+    async def sweep(self) -> None:
+        """Now and then: customers who left the server (and came back), and channels whose owner
+        has nothing left without a build having ended (/tokens remove, a refund, a season pass
+        that ran out): those get the same countdown."""
+        clock = time.monotonic()
+        if clock >= self.left_due:
+            self.left_due = clock + LEFT_EVERY
+            await self.check_members()
+        if clock >= self.sweep_due:
+            self.sweep_due = clock + SWEEP_EVERY
+            for uid in list(self.store.channels):
+                if (uid in self.store.closing or uid in self.store.left or not self.nothing_left(uid)
+                        or self.busy_channel(uid) or await self._unlimited(uid)):
+                    continue
+                why = "removed" if not self.bot.tokens.known(uid) else "pass" if uid in self.bot.tokens.passes else ""
+                await self.wind_down(uid, why=why or "empty")
+
+    async def check_members(self) -> None:
+        """Ask Discord whether customers and the waitlist are still in the server: it only tells
+        the bot by itself with MEMBERS_INTENT on (``member_left`` / ``member_back``)."""
+        guild = self.guild()
+        if guild is None:
+            return
+        st = self.store
+        for uid in sorted(set(st.channels) | set(st.waitlist) | set(st.left)):
+            try:
+                await guild.fetch_member(uid)
+            except discord.NotFound:
+                await self.member_left(uid)
+            except discord.HTTPException as e:
+                log.info("shop: couldn't check whether %s is still in the server (%s)", uid, e)
+            else:
+                await self.member_back(uid)
+
+    async def member_left(self, uid: int, now: int | None = None) -> bool:
+        """They left the shop's server: their spot is free at once, and their channel goes after
+        the usual countdown (never while a build in it runs). Their tokens stay theirs, for if
+        they come back. False if they weren't a customer (or it's known already)."""
+        st = self.store
+        await self.leave_waitlist(uid)
+        now = now_ts() if now is None else now
+        if uid in st.left:
+            if uid in st.channels and uid not in st.closing:  # e.g. a payment came through after they left
+                st.closing[uid] = now + CLOSE_AFTER
+                st.save()
+            return False
+        if not (uid in st.channels or uid in self.holders() or uid in self.reserving()):
+            return False
+        st.left[uid] = now
+        if uid in st.channels:
+            st.closing.setdefault(uid, now + CLOSE_AFTER)
+        st.save()
+        log.info("shop: %s left the server; their spot is free, and their channel (if any) closes", uid)
+        return True
+
+    async def member_back(self, uid: int) -> bool:
+        """They're in the server again: with tokens or a pass left, they get their channel back."""
+        if self.store.left.pop(uid, None) is None:
+            return False
+        self.store.save()
+        log.info("shop: %s is back in the server", uid)
+        if not self.nothing_left(uid):
+            await self.ensure_channel(uid)
+        return True
 
     async def thank_out(self, uid: int, closes: int | None = None) -> bool:
         """DM them a thank you, how to buy again, and that /bases still works. True if it went out."""
@@ -939,14 +1127,15 @@ class Shop:
             return False
         return True
 
-    async def wind_down(self, uid: int, now: int | None = None) -> bool:
+    async def wind_down(self, uid: int, now: int | None = None, why: str = "") -> bool:
         """After one of their builds: if that was the last of their tokens (and they've no paid
         scan still to build), ping them in their channel that it's deleted in ``CLOSE_AFTER``,
         and DM a thank you (once). A later build (a /resume) restarts the countdown. True if
-        the countdown started (or restarted)."""
+        the countdown started (or restarted). ``why``: from the ``sweep`` instead of a build:
+        "pass" (their season pass ended), "removed" (/tokens remove) or "empty"; no DM then."""
         from .bot import has_build_left  # here, as bot.py imports this module
 
-        if not self.out_of_tokens(uid) or has_build_left(self.bot, uid):
+        if not (self.nothing_left(uid) if why else self.out_of_tokens(uid)) or has_build_left(self.bot, uid):
             return False
         guild = self.guild()
         cid = self.store.channels.get(uid)
@@ -956,17 +1145,25 @@ class Shop:
         if ch is not None:
             self.store.closing[uid] = when
             self.store.save()
-        if not again:
+        if not again and not why:
             await self.thank_out(uid, when if ch is not None else None)
             log.info("shop: %s used their last token; thanked them, channel %s closes at %s", uid, cid, when)
         if ch is None:
             return False
+        over = {"": "That was your last token, thanks for using Mimikyu!",
+                "pass": "Your season pass has ended, thanks for using Mimikyu!",
+                "removed": "You don't have access to building any more.",
+                "empty": "You have no tokens left, thanks for using Mimikyu!"}[why]
+        # Out of tokens, they hold no spot any more: with a limit, topping up only works if one's free.
+        keep = ("Top up below to keep it." if self.store.spot_limit is None else
+                "To keep it, top up below while a spot is free. If they're all taken by then, `/waitlist join` "
+                "tells you when one opens.")
         e = discord.Embed(
             title="\N{HOURGLASS WITH FLOWING SAND} This channel closes soon",
             colour=looks.CHECK,
-            description=(f"That was your last token, thanks for using Mimikyu! This channel is deleted "
+            description=(f"{over} This channel is deleted "
                          f"<t:{when}:R> (<t:{when}:f>), so save your build's pictures and link above before then.\n\n"
-                         "Top up below to keep it. `/bases` still works without tokens."),
+                         f"{keep} `/bases` still works without tokens."),
         )
         try:
             await ch.send(f"<@{uid}>", embed=e, view=TopUpView(self))
@@ -975,22 +1172,25 @@ class Shop:
         return True
 
     async def close_due(self, now: int | None = None) -> list[int]:
-        """Delete the channels whose countdown is over (members who bought again keep theirs).
-        Returns who lost their channel."""
+        """Delete the channels whose countdown is over (members who bought again keep theirs, and
+        nobody loses one while a build in it runs or they're paying for more). Returns who lost
+        their channel."""
         from .bot import has_build_left
 
         now = now_ts() if now is None else now
         closed = []
         for uid, when in list(self.store.closing.items()):
-            if not self.out_of_tokens(uid):  # bought again (or was removed): no countdown
+            gone = uid in self.store.left
+            if not gone and not self.nothing_left(uid):  # bought again: no countdown
                 del self.store.closing[uid]
                 self.store.save()
-            elif when <= now and not has_build_left(self.bot, uid):
+            elif when <= now and not self.busy_channel(uid) and (gone or not has_build_left(self.bot, uid)):
+                why = "left the server" if gone else "out of tokens"
                 cid = self.store.channels.pop(uid, None)
                 del self.store.closing[uid]
                 self.store.save()
-                await self._delete_channel(cid, "Mimikyu: out of tokens")
-                log.info("shop: %s's channel %s deleted: out of tokens", uid, cid)
+                await self._delete_channel(cid, f"Mimikyu: {why}")
+                log.info("shop: %s's channel %s deleted: %s", uid, cid, why)
                 closed.append(uid)
         return closed
 
@@ -1033,6 +1233,7 @@ class Shop:
                 "discord_user": str(user.id),
                 "discord_name": user.name[:100],
                 "price": pack.price,
+                **pack.sold,
             }
             if ch is not None:
                 meta["channel"] = str(ch.id)
@@ -1099,6 +1300,12 @@ class PayView(discord.ui.View):
                 ephemeral=True,
             )
             self.stop()
+        elif state == "unknown":
+            await interaction.followup.send(
+                "Your payment went through, but that pack isn't on sale any more, so I couldn't add it by "
+                "myself. An admin has been told and will sort it out.",
+                ephemeral=True,
+            )
         elif state == "expired":
             await interaction.followup.send(
                 f"That checkout expired without a payment. Pick a pack again in <#{self.shop.buy_channel_id}>.",
@@ -1721,6 +1928,7 @@ class RefundView(discord.ui.View):
                 )
                 return
             took = shop.take_back(self.session, "refunded", money)
+            await shop._undo_referral(self.session)
         cost = Pack("", amount=money, currency=p["currency"]).cost
         await interaction.edit_original_response(
             content=f"\N{WHITE HEAVY CHECK MARK} Refunded {cost} to <@{self.uid}>;"
