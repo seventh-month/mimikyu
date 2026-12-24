@@ -87,7 +87,7 @@ from .pipeline import Scanner, ScanResult
 from .layout import MAX_PIECES, Layout
 from .library import KEEP_SECONDS, LayoutLibrary, Saved
 from .members import TH_MAX, TH_MIN, Members
-from .remote_build import BuildNotReady, BuildPool, BuildService, LayoutNotFinished, Resume
+from .remote_build import BuildNotReady, BuildPool, BuildService, LayoutNotFinished, Resume, SlotGone, SlotUnsure
 from .render import contact_sheet, render_png_bytes
 from .scans import BUTTON_SECONDS, KeptScan, ScanStore, Shot
 from .tokens import Ticket, Tokens
@@ -2370,6 +2370,9 @@ async def share_layout(bot: BaseBot, interaction: discord.Interaction, save: boo
         flagged = svc.issue is not None and svc.issue is not before
         if not isinstance(e, (BuildNotReady, RuntimeError)):
             log.exception("share failed")
+        if isinstance(e, SlotUnsure):  # the game was closed since: nothing was saved, the account stays in use
+            await interaction.followup.send(NOT_IN_SLOT if isinstance(e, SlotGone) else str(e))
+            return False
         if isinstance(e, LayoutNotFinished):  # a layout problem: the account stays in use
             admin = _admin(bot, interaction.user)
             await interaction.followup.send(f"Can't save and share yet: {e if admin else UNFINISHED_NOTE}")

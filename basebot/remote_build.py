@@ -28,6 +28,7 @@ from .disk import free_gb
 from .grid import GridNotFound, VillageGrid, _fit_diamond, checker_grid
 from .layout import Layout
 from .navigate import GameBlocked, blocking_pictures, blocking_popup, clean_shot
+from .slotcheck import filled_tiles, grass_tiles, still_there
 from .tray import IconLibrary, TrayNotFound, find_tray, tray_dimmed
 
 PROGRESS = re.compile(r"^\[(\d+)/(\d+)\]")
@@ -51,15 +52,30 @@ class LayoutNotFinished(BuildNotReady):
     it down. A problem with the layout, not the account: it isn't taken out of use."""
 
 
+class SlotUnsure(BuildNotReady):
+    """The game was closed since the build, and whether its pieces are still there can't be told
+    (yet). Nothing was changed, and the account stays in use."""
+
+
+class SlotGone(SlotUnsure):
+    """The bot looked, and the build's pieces aren't there any more."""
+
+
+# The last picture of a build that stopped, kept in its run folder (a finished one has final.png).
+STOPPED_PICTURE = "stopped.png"
 # What slot 3 holds on each account, kept in <out_root>/slot3.json so it survives a restart:
 # {"run": the run folder whose pieces are there (None: cleared or disturbed), "saved": saved in
-# the game since, "why": what last disturbed it}. A /resume or Save & share only acts on the
+# the game since, "why": what last disturbed it, "check": the game was closed since, so the pieces
+# may or may not still be there: look before using them (check_slot)}. A /resume or Save & share only acts on the
 # build slot 3 still holds.
 SLOT_FILE = "slot3.json"
 # Said when slot 3 no longer holds a build (another build cleared it, a replay or layout link
-# cancelled its unsaved pieces, or the game closed). No setup words: members see it as it is.
+# cancelled its unsaved pieces, or the game closed and didn't keep them). No setup words: members see it as it is.
 SLOT_GONE = ("The pieces from that build aren't in the game any more (the game closed, or the bot has been used "
              "for something else since), so it can't carry on from there. Start a new build instead.")
+# The game closed since, and the bot couldn't tell whether the pieces are still there.
+SLOT_UNSURE = ("The game closed since that build, and I couldn't tell whether its pieces are still there, so I left "
+               "everything as it is. Try again in a little while, or start a new build instead.")
 
 
 @dataclass
@@ -288,6 +304,7 @@ class BuildService:
                         from .navigate import open_spare_layout
                         open_spare_layout(device, self.SHARE_SLOT, clear=False, leave_other=False,
                                           log=lambda m: None)
+                    self.check_slot(device)  # never save another base over this one
                     for round_ in range(self.LEFTOVER_ROUNDS + 1):
                         try:
                             save_layout(device, log=lambda m: None)
@@ -314,8 +331,8 @@ class BuildService:
                 raise unfinished(e) from e
             except ShareError as e:
                 raise BuildNotReady(str(e)) from e
-        except LayoutNotFinished:
-            raise  # a layout problem (no room for what's left): the account stays in use
+        except (LayoutNotFinished, SlotUnsure):
+            raise  # a layout problem (no room for what's left, or it's gone): the account stays in use
         except Exception as e:
             self.flag_issue(e, "save and share" if save else "share", context, device)
             raise
@@ -338,10 +355,10 @@ class BuildService:
         except (OSError, ValueError):
             return {"run": None, "why": "unreadable"}
 
-    def _set_slot(self, run: str | None, saved: bool = False, why: str = "") -> None:
+    def _set_slot(self, run: str | None, saved: bool = False, why: str = "", check: bool = False) -> None:
         try:
             self.out_root.mkdir(parents=True, exist_ok=True)
-            self._slot_file().write_text(json.dumps({"run": run, "saved": saved, "why": why,
+            self._slot_file().write_text(json.dumps({"run": run, "saved": saved, "why": why, "check": check,
                                                      "at": datetime.now().isoformat(timespec="seconds")}),
                                          encoding="utf-8")
         except OSError:
@@ -360,8 +377,49 @@ class BuildService:
             return  # cancelling edit mode keeps what was saved
         self._set_slot(None, why=why)
 
+    def doubt_slot(self, why: str) -> None:
+        """The game was closed, and only sometimes keeps unsaved pieces: look before they're used
+        again (check_slot). A saved build stays either way."""
+        got = self.slot()
+        run = self.newest_run() if got is None else got.get("run")
+        if run and not (got or {}).get("saved"):
+            self._set_slot(run, why=why, check=True)
+
+    def check_slot(self, device) -> None:
+        """If the game was closed since slot 3's build stopped: compare the map (slot 3 open in
+        Village Edit Mode) with how it was before. SlotGone if the pieces aren't there any more,
+        SlotUnsure if that can't be told; if they are, slot 3 counts as holding the build again."""
+        got = self.slot()
+        if not (got or {}).get("check"):
+            return
+        d = self.run_dir(got.get("run") or "")
+        empty = cv2.imread(str(d / "start.png")) if d is not None else None
+        try:
+            if empty is None:
+                raise SlotUnsure(SLOT_UNSURE)
+            grid0 = start_grid(d)
+            top = find_tray(device.screenshot()).top
+            if frame_view(device, empty, grid0, top, log=lambda m: None) is None:
+                raise SlotUnsure(SLOT_UNSURE)
+            now = filled_tiles(empty, grid0, device.screenshot(), top)
+            if now is None:
+                raise SlotUnsure(SLOT_UNSURE)
+            done = read_build_log((d / "build.log").read_text(encoding="utf-8"))
+        except SlotUnsure:
+            raise
+        except (TrayNotFound, BuildNotReady, OSError) as e:
+            raise SlotUnsure(SLOT_UNSURE) from e
+        last = next((f for n in ("final.png", STOPPED_PICTURE) if (f := d / n).exists()), None)
+        picture = cv2.imread(str(last)) if last is not None else None
+        before = filled_tiles(empty, grid0, picture, top) if picture is not None else None  # None: the log alone
+        if not still_there(now, before, done):
+            self.disturb_slot(f"{got.get('why')}, and the pieces weren't there afterwards")
+            raise SlotGone(SLOT_GONE)
+        self._set_slot(d.name)
+
     def holds(self, run: str | None) -> bool:
-        """Does slot 3 still hold run folder ``run``'s build?"""
+        """Does slot 3 still hold run folder ``run``'s build, as far as is known? (After the game
+        was closed that's only certain once check_slot has looked.)"""
         got = self.slot()
         if got is None:  # nothing recorded yet: only the newest run can be there
             return run is not None and run == self.newest_run()
@@ -474,8 +532,8 @@ class BuildService:
         from .device import GAME_PACKAGE
         from .navigate import NavigationError, reload_if_disconnected
 
-        if state == "no_game":  # unsaved pieces went when it closed, whether or not it opens again now
-            self.disturb_slot("the game was closed")
+        if state == "no_game":  # whether or not it opens again now
+            self.doubt_slot("the game was closed")
         try:
             device = self.device_factory()
             if state == "no_game":
@@ -755,6 +813,7 @@ class BuildService:
                                     "Tap outside it to close it, then try again.") from e
             raise BuildNotReady("The game isn't showing the building tray. Open Village Edit Mode on the "
                                 "layout the build stopped on.") from e
+        self.check_slot(device)  # the game was closed since: are the pieces still there?
         start = cv2.imread(str(resume.run_dir / "start.png"))
         grid0 = start_grid(resume.run_dir)
         grid = frame_view(device, start, grid0, tray.top, log=lambda m: None)
@@ -844,6 +903,7 @@ class BuildService:
                 on_line(line)
 
         started = time.time()
+        builder = None
         try:
             builder = AutoBuilder(device, lib, grid, log=log, debug_dir=out / "debug",
                                   cancelled=self._cancel.is_set, wall_check_every=self.wall_check_every)
@@ -867,13 +927,16 @@ class BuildService:
             log("--- cancelled ---")
             raise
         finally:
+            if (seen := getattr(builder, "last_still", None)) is not None:  # until there's a final.png
+                cv2.imwrite(str(out / STOPPED_PICTURE), seen)
             log_file.close()
             progress.finished = True
             self.live_run = None
         (out / "report.json").write_text(report.to_json())
         final = clean_shot(device, on_line or (lambda _: None))  # the build log is closed by now
         overlay = draw_plan(final, builder.grid, layout)
-        cv2.imwrite(str(out / "final.png"), final)
+        if cv2.imwrite(str(out / "final.png"), final):
+            (out / STOPPED_PICTURE).unlink(missing_ok=True)
         cv2.imwrite(str(out / "final_overlay.png"), overlay)
         minutes = (time.time() - started) / 60
         summary, left = summarise(layout, report, lib, minutes, filled, unrecognised=builder.unrecognised_count)
@@ -1047,20 +1110,6 @@ def start_grid(run_dir: Path) -> VillageGrid:
         return checker_grid(start, find_tray(start).top)
     except (GridNotFound, TrayNotFound, ValueError, KeyError, TypeError) as e:
         raise BuildNotReady(f"Can't read the village grid from {run_dir.name}/start.png.") from e
-
-
-def grass_tiles(grid: VillageGrid, frame: np.ndarray) -> np.ndarray:
-    """44x44 bool: tiles whose middle shows plain green grass (no building or wall on them)."""
-    from .catalogue import GRID_SIZE
-
-    u = np.array([0.3, 0.5, 0.7])
-    tx, ty, du, dv = np.meshgrid(np.arange(GRID_SIZE), np.arange(GRID_SIZE), u, u, indexing="ij")
-    pts = grid.to_px(np.stack([tx + du, ty + dv], axis=-1).reshape(-1, 2)).reshape(GRID_SIZE, GRID_SIZE, 9, 2)
-    h, w = frame.shape[:2]
-    hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
-    px = hsv[pts[..., 1].astype(int).clip(0, h - 1), pts[..., 0].astype(int).clip(0, w - 1)]
-    green = (px[..., 0] >= 30) & (px[..., 0] <= 55) & (px[..., 1] >= 70) & (px[..., 2] >= 100)
-    return green.mean(axis=2) >= 0.8
 
 
 def _png(img: np.ndarray, max_width: int = 1600) -> bytes:

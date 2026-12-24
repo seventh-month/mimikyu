@@ -296,6 +296,20 @@ def transformed(grid: VillageGrid, M: np.ndarray) -> VillageGrid:
     return VillageGrid(*(tuple(map(float, p)) for p in pts.reshape(-1, 2)))
 
 
+def tiles_changed(grid: VillageGrid, before: np.ndarray, after: np.ndarray, tray_top: int) -> np.ndarray:
+    """44x44 bool map of tiles whose centre area changed between two screenshots."""
+    u = np.array([0.3, 0.5, 0.7])
+    tx, ty, du, dv = np.meshgrid(np.arange(GRID_SIZE), np.arange(GRID_SIZE), u, u, indexing="ij")
+    pts = grid.to_px(np.stack([tx + du, ty + dv], axis=-1).reshape(-1, 2)).reshape(GRID_SIZE, GRID_SIZE, 9, 2)
+    h, w = after.shape[:2]
+    xs = pts[..., 0].astype(int)
+    ys = pts[..., 1].astype(int)
+    visible = ((xs >= 0) & (xs < w) & (ys >= 0) & (ys < tray_top)).all(axis=2)
+    diff = cv2.absdiff(before, after).max(axis=2).astype(np.float32)
+    vals = diff[ys.clip(0, h - 1), xs.clip(0, w - 1)].mean(axis=2)
+    return (vals > 18) & visible
+
+
 def frame_view(screen, ref: np.ndarray, ref_grid: VillageGrid, tray_top: int,
                log: Callable[[str], None] = print) -> VillageGrid | None:
     """Get the camera back to where it was on ``ref`` (fully zoomed out, the village in the
@@ -419,6 +433,7 @@ class AutoBuilder:
         self.tray_dir = 1  # +1 reveals cards further right
         self.exhausted: set[str] = set()
         self.failures: dict[str, int] = {}  # failed drops in a row, per type
+        self.last_still: np.ndarray | None = None  # the latest still picture of the map (kept if the build stops)
         self.succeeded: set[str] = set()  # types that have gone down (so their icon label is right)
         self.retried: set[tuple[str, int, int]] = set()
 
@@ -472,17 +487,7 @@ class AutoBuilder:
             self.grid = shifted(self.grid0, dx, dy)
 
     def changed_tiles(self, before: np.ndarray, after: np.ndarray, tray_top: int) -> np.ndarray:
-        """44x44 bool map of tiles whose centre area changed between two screenshots."""
-        u = np.array([0.3, 0.5, 0.7])
-        tx, ty, du, dv = np.meshgrid(np.arange(GRID_SIZE), np.arange(GRID_SIZE), u, u, indexing="ij")
-        pts = self.grid.to_px(np.stack([tx + du, ty + dv], axis=-1).reshape(-1, 2)).reshape(GRID_SIZE, GRID_SIZE, 9, 2)
-        h, w = after.shape[:2]
-        xs = pts[..., 0].astype(int)
-        ys = pts[..., 1].astype(int)
-        visible = ((xs >= 0) & (xs < w) & (ys >= 0) & (ys < tray_top)).all(axis=2)
-        diff = cv2.absdiff(before, after).max(axis=2).astype(np.float32)
-        vals = diff[ys.clip(0, h - 1), xs.clip(0, w - 1)].mean(axis=2)
-        return (vals > 18) & visible
+        return tiles_changed(self.grid, before, after, tray_top)
 
     def locate(self, before: np.ndarray, after: np.ndarray, b: Building, tray_top: int) -> tuple[int, int] | None:
         """Top-left tile of the building that appeared near b's target (see ``locate_scored``)."""
@@ -623,6 +628,7 @@ class AutoBuilder:
 
     def label(self, frame: np.ndarray, tray: Tray) -> tuple[np.ndarray, Tray]:
         """Name the cards on a still frame, and follow the camera."""
+        self.last_still = frame
         tray = self.library.label_tray(frame, tray)
         self.track_camera(frame, tray.top)
         self.tray_labels |= {c.label for c in tray.cards if c.label}

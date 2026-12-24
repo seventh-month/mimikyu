@@ -421,39 +421,33 @@ class ClosedGame:
         self.opened += "monkey" in args
 
 
-def test_reopening_a_closed_game_forgets_the_unsaved_build(tmp_path, monkeypatch):
+def test_a_closed_game_puts_the_unsaved_build_in_doubt(tmp_path, monkeypatch):
+    """The game sometimes keeps unsaved pieces: they're looked for (test_slotcheck.py), not given up."""
     from basebot import remote_build
-    from basebot.bot import _heal, resume_build
+    from basebot.bot import _heal
 
     monkeypatch.setattr(remote_build.time, "sleep", lambda s: None)
     game = ClosedGame()
     svc = service(tmp_path, device_factory=lambda: game, probe=lambda: ("online", ""))
     bot, _ = paying_bot(tmp_path, svc)
-    d = stopped_run(svc)
-    svc._set_slot(d.name)
-    bot.started_by[svc] = ALICE
-    assert svc.last_stopped().gone == ""
-
+    d = stopped_run(svc)  # nothing recorded for slot 3 yet: the newest run is taken to be there
     asyncio.run(_heal(bot, svc, "no_game", "the game isn't open"))  # the watchdog opens it again
-    assert game.opened == 1 and not svc.holds(d.name)
+    assert game.opened == 1 and svc.slot()["check"] and svc.holds(d.name)
+    assert service(tmp_path).slot()["check"]  # remembered across a restart
+    svc.disturb_slot("a replay was opened")  # that does end it
     assert svc.last_stopped().gone == SLOT_GONE
-    with pytest.raises(BuildNotReady, match="the game closed"):
-        svc.preflight_resume(svc.last_stopped())
-    said = Said()
-    assert asyncio.run(resume_build(bot, ask(ALICE, said))) is False
-    assert said.last == SLOT_GONE and svc.started == []
-    assert not service(tmp_path).holds(d.name)  # remembered across a restart
+    svc.heal("no_game")  # and a closed game doesn't bring it back
+    assert not svc.holds(d.name)
 
 
-def test_a_closed_game_is_forgotten_even_if_it_wont_open(tmp_path):
+def test_a_closed_game_is_noted_even_if_it_wont_open(tmp_path):
     from basebot.device import DeviceError
 
     def unreachable():
         raise DeviceError("gone")
     svc = service(tmp_path, device_factory=unreachable)
-    d = stopped_run(svc)
-    svc._set_slot(d.name)
-    assert svc.heal("no_game") is False and not svc.holds(d.name)
+    svc._set_slot(stopped_run(svc).name)
+    assert svc.heal("no_game") is False and svc.slot()["check"]
 
 
 def test_healing_keeps_a_saved_build_and_a_game_that_stayed_open(tmp_path, monkeypatch):
@@ -465,10 +459,10 @@ def test_healing_keeps_a_saved_build_and_a_game_that_stayed_open(tmp_path, monke
     d = stopped_run(svc, finished=True)
     svc._set_slot(d.name)
     svc.heal("online")  # nothing was wrong: the unsaved build is still there
-    assert svc.holds(d.name)
+    assert svc.holds(d.name) and not svc.slot()["check"]
     svc._mark_slot_saved()
     svc.heal("no_game")  # saved in the game: still there once it's open again
-    assert svc.holds(d.name)
+    assert svc.holds(d.name) and not svc.slot()["check"]
 
 
 # ---- 16. An old Save & share button ---------------------------------------------------------

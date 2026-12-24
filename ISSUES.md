@@ -126,8 +126,13 @@ Tests for this section: `tests/test_build_edge_cases.py`.
   preflight's Remove All and a replay or layout-link capture clear it (a saved build survives a
   capture). `/resume` refuses with a plain message, and so does `preflight_resume` (a resume that
   waited in the queue).
-  Fixed since: the watchdog finding the game closed (`heal`) clears it too, whether or not the game
-  opens again; a saved build stays. Reload game after a disconnect doesn't clear it: a build that
+  Fixed since: the watchdog finding the game closed (`heal`) puts an unsaved build in doubt, as the
+  game only sometimes keeps it. The next `/resume` or Save & share then opens slot 3 and compares the
+  tiles with something on them with those before the game closed (`slotcheck.py`: the run's last
+  picture, `stopped.png` or `final.png`, and its log). The same: it carries on. Different: it's refused
+  and slot 3 counts as cleared. Can't tell: it's refused, nothing changes, and it can be tried again.
+  Neither takes the account out of use, and a saved build isn't checked. The tolerances were chosen on
+  the simulated editor and still need a try on the real game. Reload game after a disconnect doesn't clear it: a build that
   disconnects part way already carries on after a reload, relying on the pieces still being there.
 - [x] **16. An old Save & share button (up to 6 h, bot.py ~1794) saves whatever is in slot 3 now**,
   and `remember_link` (bot.py ~1861) links the old layout to the new base's link.
