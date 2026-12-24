@@ -77,7 +77,7 @@ from . import brag, checks, helptext, layoutcode, looks, stats, voice
 from .activity import ActivityServer, EditSession
 from .autobuild import BuildCancelled
 from .catalogue import get_type
-from .build_queue import BUSY_SECONDS, BuildQueue, Waiting, job_seconds, plan
+from .build_queue import BUSY_SECONDS, BuildLedger, BuildQueue, Waiting, job_seconds, plan
 from .config import BASES_GUILD_DEFAULT, STATUS_DM_DEFAULT, load_config
 from .frames import IMAGE_EXTS, VIDEO_EXTS
 from .generate import Generated, generate_from_library
@@ -86,7 +86,7 @@ from .pipeline import Scanner, ScanResult
 from .layout import Layout
 from .library import KEEP_SECONDS, LayoutLibrary, Saved
 from .members import TH_MAX, TH_MIN, Members
-from .remote_build import BuildNotReady, BuildPool, BuildService, Resume
+from .remote_build import BuildNotReady, BuildPool, BuildService, LayoutNotFinished, Resume
 from .render import contact_sheet, render_png_bytes
 from .tokens import Ticket, Tokens
 from .updates import OFF, UpdateChannels, pick_channel
@@ -103,6 +103,8 @@ class Payment:
     ticket: Ticket | None = None
     charged: bool = False
     settled: bool = False
+    key: str = ""  # its entry in the bot's BuildLedger until the build starts (refunded after a restart)
+    told: bool = False  # the member has already been told it was given back
 
     def give_back(self, bot, why: str) -> bool:
         """Back to the member's balance (once); the scan it came from isn't paid for any more."""
@@ -110,6 +112,7 @@ class Payment:
             return False
         self.settled = True
         bot.tokens.refund(self.user, why)
+        build_ledger(bot).settled(self.key)
         t = self.ticket
         if t is not None and t.user == self.user:
             t.user, t.built = None, False
@@ -208,6 +211,9 @@ class BaseBot(discord.Client):
         self.started_by: dict[BuildService, int] = {}  # account -> who started its newest build
         self.queue = BuildQueue()  # builds waiting for an account
         self.jobs: dict[BuildService, tuple[int, float]] = {}  # account -> (pieces, when) of its build
+        # Paid builds not started yet, running builds' cards, started_by: kept across a restart
+        # (main() gives it a file; see recover_builds).
+        self.build_state = BuildLedger(None)
         self._pump_task: asyncio.Task | None = None
         self.editor_server = None  # the editor Activity's web server (activity.ActivityServer), when on
         self.edit_sessions: dict[int, EditSession] = {}  # member -> the scan they pressed Edit on
@@ -312,6 +318,16 @@ class BaseBot(discord.Client):
                 log.error("couldn't serve the editor Activity on port %s: %s", self.activity_port, e)
         if self.builder is not None and getattr(self, "_watch_task", None) is None:
             self._watch_task = asyncio.create_task(watchdog(self))
+        if self.builder is not None:
+            # Build buttons keep answering after a restart: Cancel (nothing's running any more),
+            # Save & share (works while slot 3 still holds that build) and Leave queue.
+            for svc in pool(self).services:
+                self.add_view(CancelView(self, svc, restored=True))
+            self.add_dynamic_items(SaveShareButton, LeaveQueueButton)
+            try:
+                await recover_builds(self)
+            except Exception:  # noqa: BLE001 - never stop the bot starting over this
+                log.exception("sorting out the builds a restart interrupted failed")
         if self.dev_guild_id:
             guild = discord.Object(id=self.dev_guild_id)
             self.tree.copy_global_to(guild=guild)
@@ -1254,9 +1270,12 @@ async def _send_scan(bot: BaseBot, interaction: discord.Interaction, images, tit
 class CancelView(discord.ui.View):
     """The "Cancel build" button on a build's status message."""
 
-    def __init__(self, bot: BaseBot, svc: BuildService):
+    def __init__(self, bot: BaseBot, svc: BuildService, restored: bool = False):
         super().__init__(timeout=None)
         self.bot, self.svc = bot, svc
+        # restored: registered at startup for the buttons of builds a restart stopped
+        self.restored = restored
+        self.cancel.custom_id = f"build:cancel:{svc.key}"[:100]  # the same after a restart
         self.cancelled_by: discord.abc.User | None = None
 
     @discord.ui.button(label="Cancel build", emoji="\N{OCTAGONAL SIGN}", style=discord.ButtonStyle.danger)
@@ -1265,6 +1284,11 @@ class CancelView(discord.ui.View):
             await interaction.response.send_message("Only whoever started it (or the bot's owner) can cancel "
                                                     "this build." if usable(self.bot, interaction.user) else
                                                     "Only the bot's owner can cancel builds.", ephemeral=True)
+            return
+        if self.restored:  # the build this card was for stopped when the bot restarted
+            await interaction.response.send_message(
+                "That build isn't running any more. If it stopped part way, `/resume` carries on from where it "
+                "got to.", ephemeral=True)
             return
         if not self.svc.cancel():
             await interaction.response.send_message("That build has already finished.", ephemeral=True)
@@ -1377,10 +1401,11 @@ def pays(bot, user: discord.abc.User) -> bool:
 
 
 def mine(bot, user: discord.abc.User) -> list[BuildService]:
-    """The accounts ``user`` may cancel, resume, save and share on: all they may use, except
-    that members who pay only get those whose newest build they started."""
+    """The accounts ``user`` may cancel, resume, save and share on: of those they may use, the
+    ones whose newest build they started. The bot's owner (BUILD_USER_IDS) and bot admins
+    (WHITELIST_ADMINS) may act on every build."""
     allowed = usable(bot, user)
-    if not pays(bot, user):
+    if user.id in getattr(bot, "build_user_ids", frozenset()) | getattr(bot, "admin_ids", frozenset()):
         return allowed
     started = getattr(bot, "started_by", {})
     return [s for s in allowed if started.get(s) == user.id]
@@ -1413,6 +1438,22 @@ async def start_build(bot: BaseBot, interaction: discord.Interaction, layout: La
             + (f"\n{spots_line(bot)}" if spots_line(bot) else ""),
             view=shop_button(bot, "Buy tokens") or discord.utils.MISSING, ephemeral=True)
         return False
+    if resume is None and not layout.buildings and pool(bot) is not None and usable(bot, user):
+        # Never start an empty build: preflight would press Remove All on slot 3 and share nothing.
+        await interaction.response.send_message("There's nothing to build: the layout is empty.", ephemeral=True)
+        return False
+    queue = getattr(bot, "queue", None)
+    waiting = queue.find(user.id) if queue is not None else None
+    if waiting is not None and pool(bot) is not None:  # before any token is taken
+        await interaction.response.send_message(
+            f"You already have a build waiting (**#{queue.position(waiting)}** in the queue). `/status` shows it.",
+            ephemeral=True)
+        return False
+    starting = _starting(bot)
+    if ticket is not None and resume is None and id(ticket) in starting:  # Build it pressed again
+        await interaction.response.send_message("That build is already starting (or waiting in the queue).",
+                                                ephemeral=True)
+        return False
     if resume is None:
         fix = checks.problems(layout)
         if fix:  # before any token is taken
@@ -1434,13 +1475,28 @@ async def start_build(bot: BaseBot, interaction: discord.Interaction, layout: La
             remind_if_low(bot, user.id)
             charged = True
         payment = Payment(user.id, ticket if covered else None, charged)
+        # Kept on disk until the build starts: a restart before then gives the token back.
+        payment.key = build_ledger(bot).paid(user.id, title, _channel_id(interaction), ticket=covered)
     ok = False
+    reserved = ticket is not None and resume is None
+    was_built = ticket.built if ticket is not None else False
+    if reserved:
+        # Reserved now, not once the build has started (that can be minutes in the queue): a second
+        # press of Build it, a Rescan or a new /scan can't use the scan's token meanwhile.
+        ticket.built = True
+        starting.add(id(ticket))
     mark = BUILD_PAYMENT.set(payment)  # the build's task (created in _start_build) takes it along
     try:
         ok = await _start_build(bot, interaction, layout, title, resume, service)
     finally:
         BUILD_PAYMENT.reset(mark)
-        if payment is not None and not ok and payment.give_back(bot, "build didn't start"):
+        if reserved:
+            starting.discard(id(ticket))
+            if not ok:
+                ticket.built = was_built  # released (give_back below also detaches a scan's token)
+        if payment is not None and ok:
+            build_ledger(bot).settled(payment.key)  # started: the token is used
+        if payment is not None and not ok and payment.give_back(bot, "build didn't start") and not payment.told:
             try:
                 await interaction.followup.send(GAVE_BACK, ephemeral=True)
             except discord.HTTPException:
@@ -1456,6 +1512,34 @@ async def start_build(bot: BaseBot, interaction: discord.Interaction, layout: La
         except discord.HTTPException:
             pass
     return ok
+
+
+def _starting(bot) -> set[int]:
+    """ids of the scan tickets whose build is starting or waiting in the queue right now."""
+    got = getattr(bot, "starting_tickets", None)
+    if got is None:
+        got = set()
+        try:
+            bot.starting_tickets = got
+        except AttributeError:
+            pass
+    return got
+
+
+def build_ledger(bot) -> BuildLedger:
+    """What the bot remembers about builds across a restart (memory-only if it has none)."""
+    got = getattr(bot, "build_state", None)
+    if got is None:
+        got = BuildLedger(None)
+        try:
+            bot.build_state = got
+        except AttributeError:
+            pass
+    return got
+
+
+def _channel_id(interaction) -> int | None:
+    return getattr(interaction, "channel_id", None) or getattr(getattr(interaction, "channel", None), "id", None)
 
 
 async def _start_build(bot: BaseBot, interaction: discord.Interaction, layout: Layout, title: str,
@@ -1555,6 +1639,9 @@ async def _start_build(bot: BaseBot, interaction: discord.Interaction, layout: L
         raise
     if not resume:
         bot.started_by[svc] = interaction.user.id  # who may cancel, resume, save and share it
+        build_ledger(bot).starter(svc.key, interaction.user.id)
+    build_ledger(bot).run(svc.key, interaction.user.id, getattr(getattr(status, "channel", None), "id", None),
+                          getattr(status, "id", None), title)  # a restart ends this card (recover_builds)
     asyncio.create_task(run_build(bot, status, layout, title, prepared, interaction.user, resume, svc, cancel))
     return True
 
@@ -1618,6 +1705,9 @@ async def pump_queue(bot) -> int:
         return 0
     handed = 0
     async with queue.lock:
+        for e in queue.stuck():  # every account it could use is out of use: don't keep them waiting
+            queue.drop(e, f"The bot can't do that right now (it's being fixed), so your "
+                          f"{'replay' if e.kind == 'replay' else 'build'} has left the queue. Try again later.")
         for svc in accounts.services:
             if svc.busy or queue.first_for(svc) is None:
                 continue
@@ -1638,26 +1728,43 @@ async def pump_queue(bot) -> int:
     return handed
 
 
+class LeaveQueueButton(discord.ui.DynamicItem[discord.ui.Button], template=r"build:leave:(?P<user>\d+):(?P<seq>\d+)"):
+    """The "Leave queue" button. Named by who's waiting and their place's number, so it still
+    answers after a restart (the queue is gone then: any token it took was given back)."""
+
+    def __init__(self, user: int, seq: int, bot: BaseBot | None = None):
+        super().__init__(discord.ui.Button(label="Leave queue", emoji="\N{DOOR}", style=discord.ButtonStyle.secondary,
+                                           custom_id=f"build:leave:{user}:{seq}"))
+        self.user, self.seq, self.bot = user, seq, bot
+
+    @classmethod
+    async def from_custom_id(cls, interaction: discord.Interaction, item: discord.ui.Button, match):
+        return cls(int(match["user"]), int(match["seq"]), interaction.client)
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        bot = self.bot or interaction.client
+        if interaction.user.id != self.user and not bot.is_admin(interaction.user):
+            await interaction.response.send_message("That's someone else's place in the queue.", ephemeral=True)
+            return
+        entry = bot.queue.get(self.user, self.seq)
+        if entry is None or not bot.queue.leave(entry):
+            await interaction.response.send_message("It's not in the queue any more (it has started, already left, "
+                                                    "or the bot restarted: then any token it took was given back).",
+                                                    ephemeral=True)
+            return
+        await interaction.response.edit_message(content="You left the queue." + (
+            " It didn't cost a token." if pays(bot, interaction.user) and entry.kind == "build" else ""),
+            view=None)
+
+
 class QueueView(discord.ui.View):
     """The "Leave queue" button on the private note that someone's build is waiting."""
 
     def __init__(self, bot: BaseBot, entry: Waiting):
         super().__init__(timeout=None)
         self.bot, self.entry = bot, entry
-
-    @discord.ui.button(label="Leave queue", emoji="\N{DOOR}", style=discord.ButtonStyle.secondary)
-    async def leave(self, interaction: discord.Interaction, button: discord.ui.Button):
-        if interaction.user.id != self.entry.user and not self.bot.is_admin(interaction.user):
-            await interaction.response.send_message("That's someone else's place in the queue.", ephemeral=True)
-            return
-        if not self.bot.queue.leave(self.entry):
-            await interaction.response.send_message("It's not in the queue any more (it has started, or "
-                                                    "already left).", ephemeral=True)
-            return
-        self.stop()
-        await interaction.response.edit_message(content="You left the queue." + (
-            " It didn't cost a token." if pays(self.bot, interaction.user) and self.entry.kind == "build" else ""),
-            view=None)
+        self.leave = LeaveQueueButton(entry.user, entry.seq, bot)
+        self.add_item(self.leave)
 
 
 async def wait_in_queue(bot: BaseBot, interaction: discord.Interaction, targets: list[BuildService],
@@ -1692,7 +1799,7 @@ async def wait_in_queue(bot: BaseBot, interaction: discord.Interaction, targets:
         raise
     kick(bot)  # an account may have freed up in the meantime
     try:
-        return await entry.future
+        got = await entry.future
     except BaseException:
         f = entry.future
         if f.done() and not f.cancelled() and f.result() is not None:
@@ -1701,6 +1808,13 @@ async def wait_in_queue(bot: BaseBot, interaction: discord.Interaction, targets:
     finally:
         view.stop()
         queue.leave(entry)  # if the wait was cut short
+    if got is None and entry.dropped:  # the bot took it out of the queue: say why, and give the token back
+        payment = BUILD_PAYMENT.get() if kind == "build" else None
+        back = ""
+        if payment is not None and payment.give_back(bot, "build couldn't start"):
+            payment.told, back = True, f" {GAVE_BACK}"
+        await _tell(interaction, True, entry.dropped + back)
+    return got
 
 
 def free_in(bot, checks: dict | None = None, now: float | None = None) -> dict:
@@ -1773,6 +1887,7 @@ async def run_build(bot: BaseBot, status: discord.Message, layout: Layout, title
     try:
         await _run_build(bot, svc, status, layout, title, prepared, user, resume, cancel)
     finally:
+        build_ledger(bot).ran(svc.key)
         free_account(bot, svc)  # the reservation start_build took
         if cancel is not None:
             cancel.stop()
@@ -1820,13 +1935,13 @@ async def _run_build(bot: BaseBot, svc: BuildService, status: discord.Message, l
         p = svc.current
         got = f" after {p.done} of {p.total} pieces" if p is not None and p.total else ""
         by = f" by {cancel.cancelled_by.mention}" if cancel is not None and cancel.cancelled_by else ""
-        await status.edit(**DONE, embed=looks.stopped_embed(name, (
+        await _end_card(status, user, embed=looks.stopped_embed(name, (
             f"Cancelled{by}{got}. Nothing was saved: what's placed stays in the layout until the next build "
             f"clears it.\n`{again}` carries on from where it stopped.")))
         return
     except RuntimeError as e:
         back = _give_back_if_nothing_placed(bot, svc, payment)
-        await status.edit(**DONE, embed=looks.stopped_embed(
+        await _end_card(status, user, embed=looks.stopped_embed(
             name, f"Didn't start: {friendly_error(e, admin)}{back}", cancelled=False))
         return
     except Exception as e:  # noqa: BLE001 - report anything to the channel
@@ -1834,10 +1949,14 @@ async def _run_build(bot: BaseBot, svc: BuildService, status: discord.Message, l
         back = _give_back_if_nothing_placed(bot, svc, payment)
         text = (f"{e}\n\nSort that out in the game, then use `{again}` to carry on from where it got to."
                 if admin else f"{friendly_error(e, False)}\n\n`{again}` carries on from where it got to.")
-        await status.edit(**DONE, embed=looks.stopped_embed(name, text + back, cancelled=False))
+        await _end_card(status, user, embed=looks.stopped_embed(name, text + back, cancelled=False))
         return
     finally:
         ticker.cancel()
+    try:  # for its Save & share button, which works from the run folder (also after a restart)
+        (Path(outcome.out_dir) / "title.txt").write_text(title, encoding="utf-8")
+    except (OSError, TypeError):
+        pass
     auto = getattr(bot, "auto_share", False)
     link, share_error, leftovers = None, None, []
     if auto:  # save and share it now, while the account is still reserved for this build
@@ -1853,23 +1972,59 @@ async def _run_build(bot: BaseBot, svc: BuildService, status: discord.Message, l
             if not isinstance(e, (BuildNotReady, RuntimeError)):
                 log.exception("auto share failed")
             share_error = friendly_error(str(e) or type(e).__name__, admin)
-            if svc.issue is not None and svc.issue is not before:
+            if isinstance(e, LayoutNotFinished):  # a layout problem: the account stays in use
+                share_error = (f"{e}" if admin else UNFINISHED_NOTE)
+                await tell_unfinished(bot, svc, user, title, e)
+            elif svc.issue is not None and svc.issue is not before:
                 share_error += SHARE_FAILED_NOTE
                 await report_share_failure(bot, svc)
         leftovers = list(getattr(svc, "last_leftovers", None) or [])
         if link:
             await remember_link(bot, layout, link, title, user.id, outcome.final_png, build_numbers(outcome))
-    await status.edit(**DONE, embed=discord.Embed(
-        title=f"\N{WHITE HEAVY CHECK MARK} Built {name}", colour=looks.GOOD,
-        description=f"Done in {looks.minutes(outcome.minutes * 60)}. Results below \N{DOWNWARDS BLACK ARROW}"))
+    try:
+        await status.edit(**DONE, embed=discord.Embed(
+            title=f"\N{WHITE HEAVY CHECK MARK} Built {name}", colour=looks.GOOD,
+            description=f"Done in {looks.minutes(outcome.minutes * 60)}. Results below \N{DOWNWARDS BLACK ARROW}"))
+    except discord.HTTPException:  # the card was deleted: the result below still goes out
+        pass
     numbers = build_numbers(outcome)
-    files = [discord.File(io.BytesIO(outcome.overlay_png), filename="result_with_targets.png"),
-             discord.File(io.BytesIO(outcome.final_png), filename="result.png"),
-             discord.File(io.BytesIO(outcome.summary.encode()), filename="summary.txt")]
-    view = (ResultView(bot, link, title, outcome.final_png, numbers) if link else
-            SaveShareView(bot, svc, layout, title, outcome.final_png, again=share_error is not None, numbers=numbers))
-    await status.channel.send(user.mention, files=files, view=view, embed=looks.result_embed(
-        name, outcome, account, link=link, leftovers=leftovers, share_error=share_error, auto=auto))
+
+    def result() -> dict:  # fresh files for each try
+        files = [discord.File(io.BytesIO(outcome.overlay_png), filename="result_with_targets.png"),
+                 discord.File(io.BytesIO(outcome.final_png), filename="result.png"),
+                 discord.File(io.BytesIO(outcome.summary.encode()), filename="summary.txt")]
+        view = (ResultView(bot, link, title, outcome.final_png, numbers) if link else
+                SaveShareView(bot, svc, layout, title, outcome.final_png, again=share_error is not None,
+                              numbers=numbers, run=Path(outcome.out_dir).name))
+        return {"files": files, "view": view, "embed": looks.result_embed(
+            name, outcome, account, link=link, leftovers=leftovers, share_error=share_error, auto=auto)}
+
+    await _post(status, user, result)
+
+
+async def _post(status, user: discord.abc.User, make) -> bool:
+    """Post ``make()`` (send() arguments) with a ping in the build's channel; if that's gone
+    (deleted, or the bot can't post there any more), DM it to ``user`` instead."""
+    channel = getattr(status, "channel", None)
+    try:
+        await channel.send(user.mention, **make())
+        return True
+    except (discord.HTTPException, AttributeError):
+        log.warning("couldn't post a build's result in its channel; DMing %s instead", getattr(user, "id", user))
+    try:
+        await user.send(**make())
+        return True
+    except (discord.HTTPException, AttributeError):
+        log.warning("couldn't DM a build's result to %s either", getattr(user, "id", user))
+        return False
+
+
+async def _end_card(status, user: discord.abc.User, embed: discord.Embed) -> None:
+    """Show how a build ended on its progress card, or (the card was deleted) post it instead."""
+    try:
+        await status.edit(**DONE, embed=embed)
+    except discord.HTTPException:
+        await _post(status, user, lambda: {"embed": embed})
 
 
 def _give_back_if_nothing_placed(bot: BaseBot, svc: BuildService, payment: Payment | None) -> str:
@@ -1880,40 +2035,106 @@ def _give_back_if_nothing_placed(bot: BaseBot, svc: BuildService, payment: Payme
     return f"\n\n\N{ADMISSION TICKETS} {GAVE_BACK}" if payment.give_back(bot, "build failed") else ""
 
 
-class SaveShareView(discord.ui.View):
+class SaveShareButton(discord.ui.DynamicItem[discord.ui.Button],
+                      template=r"build:save:(?P<run>[\w.-]+):(?P<account>.*)"):
     """The "Save & share" button under a finished build: saves the layout (on the account that
-    built it) and posts its link. The layout is kept with its link (``bot.library``), so later
-    scans of the same base get the link without building it again."""
+    built it) and posts its link, only while slot 3 still holds that build. It's named by the
+    build's run folder and account, and reads the layout, title and screenshot from the run
+    folder, so it keeps working after a restart."""
+
+    def __init__(self, run: str, account: str = "", label: str = "Save & share", bot: BaseBot | None = None):
+        custom_id = f"build:save:{run}:{account}"
+        if len(custom_id) > 100:  # Discord's limit: leave the account out (found by its run folder)
+            custom_id = f"build:save:{run}:"
+        super().__init__(discord.ui.Button(label=label, emoji="\N{LINK SYMBOL}", style=discord.ButtonStyle.success,
+                                           custom_id=custom_id))
+        self.run, self.account, self.bot = run, account, bot
+
+    @classmethod
+    async def from_custom_id(cls, interaction: discord.Interaction, item: discord.ui.Button, match):
+        return cls(match["run"], match["account"], item.label or "Save & share", interaction.client)
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        bot = self.bot or interaction.client
+        accounts = pool(bot)
+        if accounts is None:
+            await interaction.response.send_message("Building isn't switched on for this bot.", ephemeral=True)
+            return
+        svc = (next((s for s in accounts.services if s.key == self.account), None) if self.account else None) or \
+            next((s for s in accounts.services if s.run_dir(self.run) is not None), None)
+        if svc is None:
+            await interaction.response.send_message(f"That build isn't kept any more. {NOT_IN_SLOT_HINT}",
+                                                    ephemeral=True)
+            return
+        layout, title, screenshot, numbers = saved_build(svc, self.run)
+        if await share_layout(bot, interaction, save=True, service=svc, layout=layout, title=title,
+                              screenshot=screenshot, numbers=numbers, run=self.run):
+            self.item.disabled = True
+            self.item.label = "Saved"
+            try:
+                await interaction.message.edit(view=self.view)
+            except (discord.HTTPException, AttributeError):
+                pass
+
+
+def saved_build(svc: BuildService, run: str) -> tuple[Layout | None, str, bytes | None, "BuildNumbers"]:
+    """(layout, title, screenshot, numbers) of a finished build, from its run folder."""
+    d = svc.run_dir(run)
+    if d is None:
+        return None, "", None, BuildNumbers()
+    try:
+        layout = Layout.load(d / "layout.json")
+    except Exception:  # noqa: BLE001 - the link can still be shared, just not kept with the layout
+        layout = None
+    try:
+        title = (d / "title.txt").read_text(encoding="utf-8").strip()
+    except OSError:
+        title = ""
+    title = title or getattr(layout, "title", "") or f"build {run}"
+    try:
+        screenshot = (d / "final.png").read_bytes()
+    except OSError:
+        screenshot = None
+    numbers = BuildNumbers()
+    try:
+        steps = json.loads((d / "report.json").read_text(encoding="utf-8")).get("steps") or []
+        numbers.on_target = sum(1 for st in steps if st.get("status") in ("placed", "corrected")) if steps else None
+        numbers.pieces = len(steps) or None
+        numbers.minutes = json.loads((d / "outcome.json").read_text(encoding="utf-8")).get("minutes")
+    except (OSError, ValueError, AttributeError):
+        pass
+    return layout, title, screenshot, numbers
+
+
+class SaveShareView(discord.ui.View):
+    """Under a finished build that isn't shared yet: the **Save & share** button (SaveShareButton)."""
 
     def __init__(self, bot: BaseBot, svc: BuildService | None = None, layout: Layout | None = None,
                  title: str = "", screenshot: bytes | None = None, again: bool = False,
-                 numbers: "BuildNumbers | None" = None):
-        super().__init__(timeout=6 * 3600)
+                 numbers: "BuildNumbers | None" = None, run: str = ""):
+        super().__init__(timeout=None)  # the button names its build: it works as long as slot 3 holds it
         self.bot, self.svc, self.layout, self.title = bot, svc, layout, title
-        self.numbers = numbers  # how the build went, for the member's history and the share card
-        self.screenshot = screenshot  # the finished build, kept with the saved layout
-        if again:  # sharing straight after the build didn't work
-            self.save_share.label = "Try Save & share again"
+        self.numbers, self.screenshot = numbers, screenshot
+        self.button = SaveShareButton(run or "unknown", svc.key if svc is not None else "",
+                                      "Try Save & share again" if again else "Save & share", bot)
+        self.save_share = self.button.item
+        self.add_item(self.button)
 
-    @discord.ui.button(label="Save & share", emoji="\N{LINK SYMBOL}", style=discord.ButtonStyle.success)
-    async def save_share(self, interaction: discord.Interaction, button: discord.ui.Button):
-        if await share_layout(self.bot, interaction, save=True, service=self.svc, layout=self.layout,
-                              title=self.title, screenshot=self.screenshot, numbers=self.numbers):
-            button.disabled = True
-            button.label = "Saved"
-            try:
-                await interaction.message.edit(view=self)
-            except discord.HTTPException:
-                pass
+
+# A Save & share button whose build isn't in slot 3 any more: saving now would save another base.
+NOT_IN_SLOT_HINT = "Start a new build to get a link."
+NOT_IN_SLOT = ("This build isn't in the game any more (the bot has been used for something else since), so saving "
+               "now would save a different base. " + NOT_IN_SLOT_HINT)
 
 
 async def share_layout(bot: BaseBot, interaction: discord.Interaction, save: bool,
                        service: BuildService | None = None, layout: Layout | None = None,
                        title: str = "", screenshot: bytes | None = None,
-                       numbers: "BuildNumbers | None" = None) -> bool:
+                       numbers: "BuildNumbers | None" = None, run: str | None = None) -> bool:
     """Save (optionally) and share slot 3 on ``service``'s account (default: the account with
     the newest build). With ``save`` and ``layout`` (what was built there) the link is kept for
-    later scans of the same base."""
+    later scans of the same base. With ``run`` (a Save & share button's build), only while slot 3
+    still holds that build."""
     accounts = pool(bot)
     if not usable(bot, interaction.user):
         await interaction.response.send_message("You don't have access to saving and sharing.", ephemeral=True)
@@ -1936,6 +2157,10 @@ async def share_layout(bot: BaseBot, interaction: discord.Interaction, save: boo
     if not svc.reserve():
         await interaction.response.send_message(f"{busy_message(bot, svc)} Try again when it's done.", ephemeral=True)
         return False
+    if run is not None and not svc.holds(run):  # checked once reserved: nothing else can change it now
+        free_account(bot, svc)
+        await interaction.response.send_message(NOT_IN_SLOT, ephemeral=True)
+        return False
     before = svc.issue
     context = share_context("Save & share button" if save else "/share", getattr(interaction, "channel", None),
                             interaction.user, getattr(interaction, "message", None), title)
@@ -1946,6 +2171,11 @@ async def share_layout(bot: BaseBot, interaction: discord.Interaction, save: boo
         flagged = svc.issue is not None and svc.issue is not before
         if not isinstance(e, (BuildNotReady, RuntimeError)):
             log.exception("share failed")
+        if isinstance(e, LayoutNotFinished):  # a layout problem: the account stays in use
+            admin = _admin(bot, interaction.user)
+            await interaction.followup.send(f"Can't save and share yet: {e if admin else UNFINISHED_NOTE}")
+            await tell_unfinished(bot, svc, interaction.user, title, e)
+            return False
         await interaction.followup.send(f"Can't {'save and ' if save else ''}share yet: "
                                         f"{friendly_error(str(e) or type(e).__name__, _admin(bot, interaction.user))}"
                                         + (SHARE_FAILED_NOTE if flagged else ""))
@@ -2136,6 +2366,21 @@ async def tell_admins(bot: BaseBot, text: str) -> None:
 
 SHARE_FAILED_NOTE = ("\n\nThe bot's owner has been told and will sort it out. Your layout is kept: press "
                      "Save & share again later.")
+# The game won't save: something's still in the tray and there's no room to put it down. A
+# problem with this layout, not the account, so it stays in use; the owner is told.
+UNFINISHED_NOTE = ("The game won't save this layout: something is still waiting to be placed and there's no room "
+                   "left for it. The bot's owner has been told and can place it by hand; press Save & share again "
+                   "once they have.")
+
+
+async def tell_unfinished(bot: BaseBot, svc: BuildService, user, title: str, error: BaseException) -> None:
+    """DM the owner about a build the game won't save for lack of room (the account isn't
+    taken out of use for this: it's the layout, not the emulator)."""
+    who = f"<@{user.id}>" if getattr(user, "id", None) is not None else "someone"
+    await tell_admins(bot, f"\N{WARNING SIGN} Couldn't save **{discord.utils.escape_markdown(title or 'a build')}** "
+                           f"for {who} on account {discord.utils.escape_markdown(svc.key)}: {error}\nThe account is "
+                           "still in use. Place what's left by hand, then they (or you) can press Save & share, "
+                           "until the next build clears slot 3.")
 
 
 def share_context(how: str, channel=None, user: discord.abc.User | None = None, message=None,
@@ -2196,6 +2441,7 @@ async def report_share_failure(bot: BaseBot, svc: BuildService) -> None:
     failed on ``svc``, with the emulator's screenshot if one was taken."""
     if svc.issue is None:
         return
+    kick(bot)  # anyone queued only for this account is told and given their token back (pump_queue)
     text = issue_dm(svc)
     shot = svc.issue.get("screenshot")
     for uid in sorted(set(STATUS_DM_DEFAULT) | set(getattr(bot, "status_dm_ids", None) or ())):
@@ -2205,6 +2451,48 @@ async def report_share_failure(bot: BaseBot, svc: BuildService) -> None:
             await user.send(text, files=files)
         except (discord.HTTPException, AttributeError, OSError):
             log.warning("couldn't send the failed-share DM to %s", uid)
+
+
+async def recover_builds(bot: BaseBot) -> None:
+    """After a restart (the queue, and any running build, are gone): give back the tokens of paid
+    builds that never started and say so in their channels, end the progress cards of builds the
+    restart stopped (``/resume`` carries on), and remember who started each account's newest build."""
+    ledger = build_ledger(bot)
+    accounts = pool(bot)
+    if accounts is not None:
+        for svc in accounts.services:
+            uid = ledger.started_by.get(svc.key)
+            if uid is not None:
+                bot.started_by.setdefault(svc, uid)
+    for p in ledger.take_pending():
+        user, title = p.get("user"), str(p.get("title") or "")
+        if user is None:
+            continue
+        bot.tokens.refund(int(user), "build lost in a restart")
+        what = f"your build of **{discord.utils.escape_markdown(title)}**" if title else "your build"
+        await _post_in(bot, p.get("channel"), f"<@{user}> The bot restarted before {what} could start. "
+                                              f"{GAVE_BACK} Start it again when you're ready.")
+    for account, r in ledger.take_running().items():
+        if not (r.get("channel") and r.get("message")):
+            continue
+        embed = looks.stopped_embed(discord.utils.escape_markdown(str(r.get("title") or "")), (
+            "The bot restarted during this build. Nothing was saved: `/resume` carries on from where it got to."),
+            cancelled=False)
+        try:
+            channel = bot.get_channel(r["channel"]) or await bot.fetch_channel(r["channel"])
+            await channel.get_partial_message(r["message"]).edit(embed=embed, view=None, attachments=[])
+        except (discord.HTTPException, AttributeError):
+            log.warning("couldn't end the progress card of %s's build after the restart", account)
+
+
+async def _post_in(bot: BaseBot, channel_id: int | None, text: str) -> None:
+    if not channel_id:
+        return
+    try:
+        channel = bot.get_channel(channel_id) or await bot.fetch_channel(channel_id)
+        await channel.send(text)
+    except (discord.HTTPException, AttributeError):
+        log.warning("couldn't post in channel %s: %s", channel_id, text)
 
 
 def fixed_text(bot: BaseBot, user: discord.abc.User, account: str = "") -> str:
@@ -3435,18 +3723,40 @@ async def resume_build(bot: BaseBot, interaction: discord.Interaction, account: 
     svc = await pick_account(bot, interaction, account)
     if svc is False:
         return False
+    say = interaction.response.send_message
+    if pool(bot) is None:
+        await say("Building isn't switched on for this bot.", ephemeral=True)
+        return False
+    if not usable(bot, interaction.user):
+        await say("You don't have access to building.", ephemeral=True)
+        return False
     allowed = mine(bot, interaction.user)
     ours = BuildPool(allowed) if allowed else None  # only the accounts this person may carry on with
+    if svc is None and ours is None:
+        await say("You don't have a build to carry on with: `/resume` carries on with a build you started.",
+                  ephemeral=True)
+        return False
+    if svc is not None and svc.issue is not None:
+        await say(out_of_use_message(bot, bot.is_admin(interaction.user), svc), ephemeral=True)
+        return False
+    # Busy: its own build still running (nothing has stopped), or something else using the account
+    # (which may clear slot 3). Never queue a resume behind it: it would build the same pieces again.
+    busy = [s for s in ([svc] if svc is not None else ours.services) if s.busy]
+    if busy:
+        await say(f"{busy_message(bot, busy[0])} `/resume` is for a build that stopped: try again once it's done.",
+                  ephemeral=True)
+        return False
     if svc is not None:
         found = (svc, r) if (r := svc.last_stopped()) is not None else None
     else:
-        found = ours.last_stopped() if ours else None
+        found = ours.last_stopped()
     if found is None:
-        if ours is None or (svc or ours).busy:
-            return await start_build(bot, interaction, Layout(), "", service=svc, pay=False)  # says why it can't
-        await interaction.response.send_message("Nothing to carry on with: the last build finished and placed everything it could.", ephemeral=True)
+        await say("Nothing to carry on with: the last build finished and placed everything it could.", ephemeral=True)
         return False
     svc, stopped = found
+    if stopped.gone:  # slot 3 was cleared or disturbed since: its pieces aren't there to carry on from
+        await say(stopped.gone, ephemeral=True)
+        return False
     title = stopped.layout.title or f"build {stopped.run_dir.name}"
     return await start_build(bot, interaction, stopped.layout, title, resume=stopped, service=svc)
 
@@ -3658,6 +3968,7 @@ def main() -> None:
         log.info("shop on: shop message in channel %s", cfg.buy_channel_id)
     bot.build_gif = cfg.build_gif
     bot.auto_share = cfg.auto_share
+    bot.build_state = BuildLedger(Path("data/build_state.json"))  # paid builds a restart would lose, etc.
     bot.editor_url = cfg.editor_url
     bot.activity_port = cfg.activity_port
     bot.client_secret = cfg.discord_client_secret

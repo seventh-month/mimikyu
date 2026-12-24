@@ -45,6 +45,22 @@ class BuildNotReady(Exception):
     """The emulator isn't in a state the builder can start from; the message says what to do."""
 
 
+class LayoutNotFinished(BuildNotReady):
+    """The game won't save the layout: something is still in the tray and there's no room to put
+    it down. A problem with the layout, not the account: it isn't taken out of use."""
+
+
+# What slot 3 holds on each account, kept in <out_root>/slot3.json so it survives a restart:
+# {"run": the run folder whose pieces are there (None: cleared or disturbed), "saved": saved in
+# the game since, "why": what last disturbed it}. A /resume or Save & share only acts on the
+# build slot 3 still holds.
+SLOT_FILE = "slot3.json"
+# Said when slot 3 no longer holds a build (another build cleared it, or a replay or layout link
+# cancelled its unsaved pieces). No setup words: members see it as it is.
+SLOT_GONE = ("The pieces from that build aren't in the game any more (the bot has been used for something "
+             "else since), so it can't carry on from there. Start a new build instead.")
+
+
 @dataclass
 class Progress:
     done: int = 0
@@ -118,6 +134,7 @@ class Resume:
     done: list[tuple[str, int, int, tuple[int, int]]]
     log_text: str
     finished: bool = False  # it ran to the end, but left pieces another go may build
+    gone: str = ""  # why it can't be carried on any more (slot 3 was cleared or disturbed since)
 
 
 @dataclass
@@ -167,6 +184,7 @@ class BuildService:
         # setup before a build (navigating, Remove All, lining up the view) counts as busy too.
         self._reserved = threading.Lock()
         self.current: Progress | None = None
+        self.live_run: Path | None = None  # the run folder of the build running now (not "stopped")
         self._cancel = threading.Event()  # set by cancel(); the running build stops before its next piece
 
     @property
@@ -217,6 +235,9 @@ class BuildService:
         asked for: channel, member, ...) goes into that record and the log."""
         from .share import NotFinished, ShareError, save_layout, share_link
 
+        def unfinished(e: NotFinished) -> LayoutNotFinished:
+            return LayoutNotFinished(str(e) or "The layout isn't finished.")
+
         if not self._lock.acquire(blocking=False):
             raise RuntimeError("a build is running")
         self.last_leftovers: list[str] = []
@@ -246,6 +267,7 @@ class BuildService:
                                     "what's left down: there may be no room for it. Place it by hand, then press "
                                     "Save & share.") from None
                             self.last_leftovers += got
+                    self._mark_slot_saved()
                     if self.last_run_dir is not None:  # once: the first save after the build
                         keep_for_training(self.last_run_dir, self.training_root, self.name)
                         self.last_run_dir = None
@@ -253,13 +275,75 @@ class BuildService:
                     from .navigate import open_layout_editor
                     open_layout_editor(device, log=lambda m: None)
                 return share_link(device, self.SHARE_SLOT, log=lambda m: None)
+            except NotFinished as e:
+                raise unfinished(e) from e
             except ShareError as e:
                 raise BuildNotReady(str(e)) from e
+        except LayoutNotFinished:
+            raise  # a layout problem (no room for what's left): the account stays in use
         except Exception as e:
             self.flag_issue(e, "save and share" if save else "share", context, device)
             raise
         finally:
             self._lock.release()
+
+    # ---- slot 3: which build is in it ---------------------------------------
+    def _slot_file(self) -> Path:
+        return self.out_root / SLOT_FILE
+
+    def slot(self) -> dict | None:
+        """What slot 3 holds (see SLOT_FILE), or None if nothing was recorded yet (builds from
+        before it was kept: taken to hold the newest run, as before)."""
+        f = self._slot_file()
+        if not f.exists():
+            return None
+        try:
+            got = json.loads(f.read_text(encoding="utf-8"))
+            return got if isinstance(got, dict) else {"run": None, "why": "unreadable"}
+        except (OSError, ValueError):
+            return {"run": None, "why": "unreadable"}
+
+    def _set_slot(self, run: str | None, saved: bool = False, why: str = "") -> None:
+        try:
+            self.out_root.mkdir(parents=True, exist_ok=True)
+            self._slot_file().write_text(json.dumps({"run": run, "saved": saved, "why": why,
+                                                     "at": datetime.now().isoformat(timespec="seconds")}),
+                                         encoding="utf-8")
+        except OSError:
+            pass
+
+    def _mark_slot_saved(self) -> None:
+        got = self.slot()
+        if got is not None and got.get("run"):
+            self._set_slot(got["run"], saved=True)
+
+    def disturb_slot(self, why: str) -> None:
+        """Slot 3's unsaved pieces may be gone (Remove All pressed, or its edit mode cancelled):
+        no /resume or Save & share of the build that was there. A saved build stays."""
+        got = self.slot()
+        if got is not None and got.get("saved") and why != "cleared for a new build":
+            return  # cancelling edit mode keeps what was saved
+        self._set_slot(None, why=why)
+
+    def holds(self, run: str | None) -> bool:
+        """Does slot 3 still hold run folder ``run``'s build?"""
+        got = self.slot()
+        if got is None:  # nothing recorded yet: only the newest run can be there
+            return run is not None and run == self.newest_run()
+        return run is not None and got.get("run") == run
+
+    def newest_run(self) -> str | None:
+        if not self.out_root.exists():
+            return None
+        runs = [d.name for d in self.out_root.iterdir() if d.is_dir() and (d / "layout.json").exists()]
+        return max(runs, default=None)
+
+    def run_dir(self, run: str) -> Path | None:
+        """The folder of run ``run`` (a plain folder name), if it exists."""
+        if not run or not re.fullmatch(r"[\w.-]+", run) or run in (".", ".."):
+            return None
+        d = self.out_root / run
+        return d if (d / "layout.json").exists() else None
 
     # ---- issues: a failed share takes the emulator out of use ---------------
     @property
@@ -396,6 +480,7 @@ class BuildService:
                 device = self.device_factory()
             except DeviceError as e:
                 raise BuildNotReady(f"Can't reach the emulator: {e}") from e
+            self.disturb_slot("a replay was opened")  # leaving edit mode drops unsaved pieces
             try:
                 return capture_replay_link(device, link, log=lambda m: None)
             except ReplayError as e:
@@ -417,6 +502,7 @@ class BuildService:
                 device = self.device_factory()
             except DeviceError as e:
                 raise BuildNotReady(f"Can't reach the emulator: {e}") from e
+            self.disturb_slot("a layout link was opened")  # copied into slot 3, then cancelled
             try:
                 return capture_layout_link(device, link, log=lambda m: None)
             except LayoutLinkError as e:
@@ -437,6 +523,7 @@ class BuildService:
         if self.navigate:
             from .navigate import open_spare_layout
             from .share import ShareError
+            self.disturb_slot("cleared for a new build")  # Remove All: whatever was there is gone
             try:
                 open_spare_layout(device, self.SHARE_SLOT, clear=True, log=lambda m: None)
             except ShareError as e:
@@ -569,6 +656,8 @@ class BuildService:
         if not runs:
             return None
         d = runs[-1]
+        if self.live_run is not None and d == self.live_run:  # still running: not stopped
+            return None
         if (d / "resumed.txt").exists() or not (d / "start.png").exists() or not (d / "build.log").exists():
             return None
         finished = (d / "report.json").exists()
@@ -580,11 +669,15 @@ class BuildService:
             if not any(s["status"] in ("failed", "not_found") and s.get("note") != "no labelled icon" for s in steps):
                 return None
         log_text = (d / "build.log").read_text(encoding="utf-8")
-        return Resume(d, Layout.load(d / "layout.json"), read_build_log(log_text), log_text, finished)
+        return Resume(d, Layout.load(d / "layout.json"), read_build_log(log_text), log_text, finished,
+                      gone="" if self.holds(d.name) else SLOT_GONE)
 
     def preflight_resume(self, resume: Resume):
         """Like ``preflight``, for a half-built layout: the grid comes from the stopped run's
-        first screenshot (an empty lawn) moved to wherever the camera is now."""
+        first screenshot (an empty lawn) moved to wherever the camera is now. BuildNotReady
+        (SLOT_GONE) if slot 3 doesn't hold that build any more, e.g. something ran while it waited."""
+        if not self.holds(resume.run_dir.name):
+            raise BuildNotReady(SLOT_GONE)
         try:
             device = self.device_factory()
         except DeviceError as e:
@@ -666,6 +759,8 @@ class BuildService:
         out.mkdir(parents=True)
         layout.save(out / "layout.json")
         self.last_run_dir = out
+        self.live_run = out
+        self._set_slot(out.name)  # slot 3 holds this build now (unsaved)
         progress = self.current = Progress()
         progress.total = len(layout.buildings) - (len(resume.done) if resume else 0)  # until the steps say
         log_file = (out / "build.log").open("w", encoding="utf-8")
@@ -717,6 +812,7 @@ class BuildService:
         finally:
             log_file.close()
             progress.finished = True
+            self.live_run = None
         (out / "report.json").write_text(report.to_json())
         final = clean_shot(device, on_line or (lambda _: None))  # the build log is closed by now
         overlay = draw_plan(final, builder.grid, layout)
@@ -729,6 +825,7 @@ class BuildService:
                         "the next build will place it.")
         (out / "summary.txt").write_text(summary, encoding="utf-8")
         (out / "filled.json").write_text(json.dumps([f.__dict__ for f in filled], indent=1))
+        (out / "outcome.json").write_text(json.dumps({"minutes": minutes}))  # for Save & share after a restart
         return BuildOutcome(report, summary, out, _png(final), _png(overlay), minutes, left, filled,
                             builder.unrecognised_count)
 

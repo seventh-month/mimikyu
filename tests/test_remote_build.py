@@ -14,6 +14,8 @@ from basebot.tray import IconLibrary, find_tray
 from test_autobuild import LABELS, FakeEditor, make_library  # noqa: F401  (fixtures below)
 from test_autobuild import blank_editor, edit_mode, grid  # noqa: F401
 
+ONE = Layout(buildings=[Building("cannon", 3, 3)])  # something to build (an empty layout is refused)
+
 
 def test_builds_and_summarises(tmp_path, edit_mode, grid, blank_editor):
     blank, tray = blank_editor
@@ -212,10 +214,10 @@ def test_a_second_request_during_setup_is_turned_away(tmp_path):
     bot.may_build = lambda user: BaseBot.may_build(bot, user)
 
     async def scenario():
-        first = asyncio.create_task(start_build(bot, who(), Layout(), "a"))
+        first = asyncio.create_task(start_build(bot, who(), ONE, "a"))
         await asyncio.to_thread(entered.wait, 5)
         assert bot.builder.busy
-        assert await start_build(bot, who(), Layout(), "b") is False
+        assert await start_build(bot, who(), ONE, "b") is False
         assert await share_layout(bot, who(), save=True) is False
         gate.set()
         assert await first is False
@@ -334,12 +336,13 @@ def test_builds_go_to_a_free_account(tmp_path):
     bot = BaseBot(None, None, BuildPool([main, alt]), frozenset({42}))
     assert {"accounts", "share", "resume"} <= {c.name for c in bot.tree.get_commands()}
     assert main.reserve()  # main is busy with something else
-    assert asyncio.run(start_build(bot, who(), Layout(), "x")) is False
+    assert asyncio.run(start_build(bot, who(), ONE, "x")) is False
     assert started == ["alt"] and sent[-1] == "Can't start yet: stopped for the test"  # no account named
     assert not alt.busy  # released after the failed setup
     assert "**main**: busy" in accounts_text(bot) and "**alt**: free" in accounts_text(bot)
     assert alt.reserve()
-    assert asyncio.run(start_build(bot, who(), Layout(), "y")) is False
+    bot.queue = None  # no queue: a busy bot turns the build away
+    assert asyncio.run(start_build(bot, who(), ONE, "y")) is False
     assert sent[-1].startswith("The bot is busy with other builds")
     assert "account" not in busy_message(bot, main)
     text = " ".join(f.name + f.value for f in help_embed(bot, SimpleNamespace(id=42)).fields)
@@ -619,12 +622,12 @@ def test_new_builds_go_to_an_account_that_is_ready(tmp_path):
              "three": ("no_game", "the game isn't open")}
     accounts = [Service(out_root=tmp_path / n, name=n, probe=lambda n=n: state[n]) for n in ("one", "two", "three")]
     bot = BaseBot(None, None, BuildPool(accounts), frozenset({42}))
-    assert asyncio.run(start_build(bot, who(), Layout(), "x")) is False
+    assert asyncio.run(start_build(bot, who(), ONE, "x")) is False
     assert started == ["two"]  # skipped "one": its emulator is off
     assert not any(s.busy for s in accounts)
 
     state["two"] = ("offline", "MuMu instance 1 isn't running")
-    assert asyncio.run(start_build(bot, who(), Layout(), "y")) is False
+    assert asyncio.run(start_build(bot, who(), ONE, "y")) is False
     assert started == ["two"]  # nothing ready: no setup tried
     assert sent[-1] == "The bot can't start a build right now. Try again in a few minutes."  # a member
     from basebot.bot import not_ready_message
