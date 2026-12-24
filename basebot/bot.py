@@ -2275,8 +2275,8 @@ class SaveShareView(discord.ui.View):
 
 # A Save & share button whose build isn't in slot 3 any more: saving now would save another base.
 NOT_IN_SLOT_HINT = "Start a new build to get a link."
-NOT_IN_SLOT = ("This build isn't in the game any more (the bot has been used for something else since), so saving "
-               "now would save a different base. " + NOT_IN_SLOT_HINT)
+NOT_IN_SLOT = ("This build isn't in the game any more (the game closed, or the bot has been used for something else "
+               "since), so saving now would save a different base. " + NOT_IN_SLOT_HINT)
 
 
 async def share_layout(bot: BaseBot, interaction: discord.Interaction, save: bool,

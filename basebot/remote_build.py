@@ -56,10 +56,10 @@ class LayoutNotFinished(BuildNotReady):
 # the game since, "why": what last disturbed it}. A /resume or Save & share only acts on the
 # build slot 3 still holds.
 SLOT_FILE = "slot3.json"
-# Said when slot 3 no longer holds a build (another build cleared it, or a replay or layout link
-# cancelled its unsaved pieces). No setup words: members see it as it is.
-SLOT_GONE = ("The pieces from that build aren't in the game any more (the bot has been used for something "
-             "else since), so it can't carry on from there. Start a new build instead.")
+# Said when slot 3 no longer holds a build (another build cleared it, a replay or layout link
+# cancelled its unsaved pieces, or the game closed). No setup words: members see it as it is.
+SLOT_GONE = ("The pieces from that build aren't in the game any more (the game closed, or the bot has been used "
+             "for something else since), so it can't carry on from there. Start a new build instead.")
 
 
 @dataclass
@@ -474,6 +474,8 @@ class BuildService:
         from .device import GAME_PACKAGE
         from .navigate import NavigationError, reload_if_disconnected
 
+        if state == "no_game":  # unsaved pieces went when it closed, whether or not it opens again now
+            self.disturb_slot("the game was closed")
         try:
             device = self.device_factory()
             if state == "no_game":
