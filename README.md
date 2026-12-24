@@ -107,6 +107,12 @@ where the emulator runs (set up as in "Auto-building a layout" below). Then:
 * `/stats [days]` (admins): builds, average time, % on target, most-missed types. A watchdog looks
   at idle accounts every 5 min: it opens the game if it's closed, presses Reload game if it
   disconnected, and DMs the bot admins when an account goes offline (and when it's back).
+* `/dashboard` (admins): usage and sharing as a page to open in a browser (`basebot/dashboard.py`): scans,
+  builds and shared bases over 7, 30 or 90 days or all time, active members, commands used and the latest
+  shared bases with their links. It comes as a private file, as it has members' names in it.
+  `python -m basebot.cli dashboard --open` makes the same page without Discord. Builds and shared bases go
+  back as far as the bot's files do; scans, commands and share cards are counted from the first start with
+  this version (`data/usage.jsonl`).
 * **When something goes wrong**: the console log is also kept in `data/logs/bot.log`, and every warning
   and error in `data/logs/errors.jsonl`, with the traceback, who it happened to, where, and the
   build's folder (`basebot/issuelog.py`; each rolls over at 5 MB, 4 older ones kept). Members send

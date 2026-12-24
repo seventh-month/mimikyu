@@ -38,6 +38,8 @@ class Stats:
     newest: float | None = None
     by_account: Counter = field(default_factory=Counter)
     timed: list[tuple[float | None, float, int]] = field(default_factory=list)  # (when, minutes, pieces) a build
+    runs: list[dict] = field(default_factory=list)  # every build: at, account, on_target, pieces (dashboard.py)
+    stopped: list[float] = field(default_factory=list)  # when each of the ``cancelled`` ones began
 
     @property
     def average_minutes(self) -> float | None:
@@ -104,6 +106,8 @@ def collect(roots, days: int | None = None, now: float | None = None) -> Stats:
             if not report.exists():
                 if (run / "layout.json").exists():
                     st.cancelled += 1
+                    if when is not None:
+                        st.stopped.append(when)
                 continue
             try:
                 steps = json.loads(report.read_text(encoding="utf-8")).get("steps", [])
@@ -117,6 +121,8 @@ def collect(roots, days: int | None = None, now: float | None = None) -> Stats:
             st.on_target += good
             st.pieces += len(steps)
             st.perfect += good == len(steps)
+            if when is not None:
+                st.runs.append({"at": when, "account": account, "on_target": good, "pieces": len(steps)})
             for s in steps:
                 if s.get("status") in ("failed", "not_found"):
                     st.failed[s.get("type", "?")] += 1
