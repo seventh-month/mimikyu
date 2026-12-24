@@ -209,7 +209,10 @@ class Device:
             if not attached and (mumu := mumu_serials()):
                 serial = self.serial = mumu[0]
         if serial and ":" in serial:  # network serial, e.g. BlueStacks' 127.0.0.1:5555
-            subprocess.run([self.adb, "connect", serial], capture_output=True, timeout=15)
+            try:
+                subprocess.run([self.adb, "connect", serial], capture_output=True, timeout=15)
+            except subprocess.TimeoutExpired as e:
+                raise DeviceError(f"adb couldn't connect to {serial} within 15 s: the emulator may be frozen") from e
         # MuMu's own library for screenshots and touches (basebot/mumu_ipc.py), much faster than
         # adb; off with MUMU_IPC=off, and dropped for good the first time it goes wrong.
         from . import mumu_ipc
@@ -226,7 +229,13 @@ class Device:
 
     def _run(self, *args: str, check: bool = True, timeout: float = 30) -> subprocess.CompletedProcess:
         cmd = [self.adb] + (["-s", self.serial] if self.serial else []) + list(args)
-        res = subprocess.run(cmd, capture_output=True, timeout=timeout)
+        try:
+            res = subprocess.run(cmd, capture_output=True, timeout=timeout)
+        except subprocess.TimeoutExpired as e:
+            raise DeviceError(f"the emulator didn't answer `adb {' '.join(args[:3])}` within {timeout:g} s "
+                              f"({self.serial or 'default device'}): it may be frozen") from e
+        except OSError as e:
+            raise DeviceError(f"adb couldn't be started ({self.adb}): {e}") from e
         if check and res.returncode != 0:
             raise DeviceError(f"{' '.join(args)} failed: {res.stderr.decode(errors='replace').strip()}")
         return res
