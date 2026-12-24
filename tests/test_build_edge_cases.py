@@ -241,6 +241,88 @@ def test_a_restart_gives_back_the_tokens_of_builds_that_never_started(tmp_path):
     assert said.last.startswith("That build isn't running any more") and not svc2.cancelling
 
 
+def restarted(tmp_path):
+    """The bot after a restart: all it knows is what's on disk."""
+    from basebot.bot import BaseBot, restore_tickets
+
+    bot = BaseBot(None, None, BuildPool([service(tmp_path)]), admin_ids=frozenset({ADMIN}),
+                  tokens=Tokens(tmp_path / "tokens.json"))
+    bot.build_state = BuildLedger(tmp_path / "build_state.json")
+    restore_tickets(bot)
+    return bot
+
+
+def test_a_paid_scan_that_wasnt_built_survives_a_restart(tmp_path):
+    from basebot.bot import has_build_left, pay_for_scan
+
+    bot, tokens = paying_bot(tmp_path, service(tmp_path))
+    said = Said()
+    first, charged = asyncio.run(pay_for_scan(bot, ask(ALICE, said)))
+    assert charged and tokens.balance(ALICE) == 0
+
+    bot = restarted(tmp_path)
+    assert has_build_left(bot, ALICE)  # so her channel isn't closed
+    again, charged = asyncio.run(pay_for_scan(bot, ask(ALICE, said)))
+    assert not charged and again.carried and again.user == ALICE  # the token moved to the new scan
+    assert list(bot.build_state.tickets) == [again.id] and again.id != first.id  # and only there
+
+    bot = restarted(tmp_path)  # restarts don't multiply it, or use it up
+    assert list(bot.build_state.tickets) == [again.id] and bot.open_tickets[ALICE].id == again.id
+    assert bot.tokens.balance(ALICE) == 0
+
+
+def test_a_restart_never_gives_a_used_or_refunded_token_back_again(tmp_path, monkeypatch):
+    import basebot.bot as botmod
+
+    bot, tokens = paying_bot(tmp_path, service(tmp_path))
+    said = Said()
+
+    async def scan():
+        return (await botmod.pay_for_scan(bot, ask(ALICE, said)))[0]
+
+    ticket = asyncio.run(scan())  # a scan that read nothing: refunded
+    botmod.refund_scan(bot, ticket)
+    assert tokens.balance(ALICE) == 1 and not restarted(tmp_path).open_tickets
+
+    ticket = asyncio.run(scan())  # its build doesn't start: refunded
+    assert not asyncio.run(botmod.start_build(bot, ask(ALICE, said), base(), "t", ticket=ticket))
+    assert tokens.balance(ALICE) == 1 and not restarted(tmp_path).open_tickets
+
+    async def starts(*a, **kw):
+        return True
+    monkeypatch.setattr(botmod, "_start_build", starts)
+    ticket = asyncio.run(scan())  # built: used
+    assert asyncio.run(botmod.start_build(bot, ask(ALICE, said), base(), "t", ticket=ticket))
+    assert tokens.balance(ALICE) == 0 and not restarted(tmp_path).open_tickets
+
+
+def test_a_restart_while_a_scans_build_is_queued_gives_one_token_back(tmp_path):
+    from basebot.bot import pay_for_scan, recover_builds, start_build
+
+    svc = service(tmp_path)
+    bot, tokens = paying_bot(tmp_path, svc)
+    said = Said()
+
+    async def before_the_restart():
+        ticket, _ = await pay_for_scan(bot, ask(ALICE, said))
+        assert svc.reserve()
+        waiting = asyncio.create_task(start_build(bot, ask(ALICE, said), base(), "t", ticket=ticket))
+        await asyncio.sleep(0.05)
+        assert len(bot.queue) == 1
+        disk = {f: (tmp_path / f).read_text() for f in ("build_state.json", "tokens.json")}
+        waiting.cancel()
+        await asyncio.gather(waiting, return_exceptions=True)
+        return disk
+
+    for name, text in asyncio.run(before_the_restart()).items():  # as it was when the bot stopped
+        (tmp_path / name).write_text(text)
+    bot = restarted(tmp_path)
+    bot.get_channel = lambda cid: Channel(said)
+    assert not bot.open_tickets  # the build has the token now...
+    asyncio.run(recover_builds(bot))
+    assert bot.tokens.balance(ALICE) == 1  # ...and gives it back, once
+
+
 def test_build_buttons_have_stable_ids(tmp_path):
     from basebot.bot import BaseBot, CancelView, QueueView, SaveShareButton, SaveShareView
 

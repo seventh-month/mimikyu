@@ -116,6 +116,7 @@ class Payment:
         t = self.ticket
         if t is not None and t.user == self.user:
             t.user, t.built = None, False
+            build_ledger(bot).note_tickets(t)
             if getattr(bot, "open_tickets", {}).get(self.user) is t:
                 del bot.open_tickets[self.user]
         return True
@@ -306,6 +307,7 @@ class BaseBot(discord.Client):
         )
 
     async def setup_hook(self) -> None:
+        restore_tickets(self)
         if self.builder is not None and self._pump_task is None:
             self._pump_task = asyncio.create_task(self._pump_forever())
         if getattr(self, "activity_port", None) and getattr(self, "client_secret", "") and self.editor_server is None:
@@ -932,12 +934,14 @@ async def pay_for_scan(bot: BaseBot, interaction: discord.Interaction,
     if old is not None and old.user == user.id and not old.built:  # its token was never used on a build
         old.user = None  # the token moves on: that scan's Build it needs a new one now
         new = open_tickets[user.id] = Ticket(user.id, carried=True)
+        build_ledger(bot).note_tickets(old, new)
         return new, False
     if not bot.tokens.spend(user.id, "scan"):
         await say_out_of_tokens(bot, interaction)
         return None
     remind_if_low(bot, user.id)
     new = open_tickets[user.id] = Ticket(user.id)
+    build_ledger(bot).note_tickets(new)  # its token is spent: a restart before it's built mustn't lose it
     return new, True
 
 
@@ -981,6 +985,7 @@ def refund_scan(bot: BaseBot, ticket: Ticket) -> None:
     if getattr(bot, "open_tickets", {}).get(ticket.user) is ticket:
         del bot.open_tickets[ticket.user]
     ticket.user = None  # refunded: its rescans and build aren't paid for any more
+    build_ledger(bot).note_tickets(ticket)
 
 
 class CapturedImage:
@@ -1549,7 +1554,8 @@ async def start_build(bot: BaseBot, interaction: discord.Interaction, layout: La
             charged = True
         payment = Payment(user.id, ticket if covered else None, charged)
         # Kept on disk until the build starts: a restart before then gives the token back.
-        payment.key = build_ledger(bot).paid(user.id, title, _channel_id(interaction), ticket=covered)
+        payment.key = build_ledger(bot).paid(user.id, title, _channel_id(interaction),
+                                             ticket=ticket.id if covered else "")
     ok = False
     reserved = ticket is not None and resume is None
     was_built = ticket.built if ticket is not None else False
@@ -1578,6 +1584,7 @@ async def start_build(bot: BaseBot, interaction: discord.Interaction, layout: La
         ticket.built = True
         if ticket.user is None and charged:
             ticket.user = user.id
+        build_ledger(bot).note_tickets(ticket)
     if ok and charged:
         try:
             await interaction.followup.send(
@@ -2654,6 +2661,13 @@ async def report_share_failure(bot: BaseBot, svc: BuildService) -> None:
             await user.send(text, files=files)
         except (discord.HTTPException, AttributeError, OSError):
             log.warning("couldn't send the failed-share DM to %s", uid)
+
+
+def restore_tickets(bot: BaseBot) -> None:
+    """After a restart: paid scans that were never built still count, so their token covers the
+    member's next /scan (or Build it on that scan), however long ago it was."""
+    for id_, uid in build_ledger(bot).tickets.items():  # oldest first: the newest is the one that carries over
+        bot.open_tickets[uid] = Ticket(uid, id=id_)
 
 
 async def recover_builds(bot: BaseBot) -> None:
