@@ -8,6 +8,7 @@ The corners are the edge of the 44x44 *buildable* grid, not the outer map edge
 
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 
 import numpy as np
@@ -44,10 +45,12 @@ class CornerModel:
         except ImportError as e:  # pragma: no cover - optional dependency
             raise RuntimeError("pip install ultralytics to use the corner model") from e
         self.model = YOLO(str(model_path))
+        self._lock = threading.Lock()  # around predict: the bot scans in threads (asyncio.to_thread)
         self.conf = conf
 
     def predict(self, image: np.ndarray) -> VillageGrid:
-        result = self.model.predict(image, conf=self.conf, verbose=False)[0]
+        with self._lock:  # one model, scans in several threads: Ultralytics predict isn't thread-safe
+            result = self.model.predict(image, conf=self.conf, verbose=False)[0]
         if result.keypoints is None or len(result.boxes) == 0:
             raise GridNotFound("corner model found no village")
         best = int(np.argmax(result.boxes.conf.cpu().numpy()))

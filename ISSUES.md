@@ -32,18 +32,26 @@ saying what changed. Each area is worked on in its own session and branch.
 
 ## B. Scan errors and scan buttons (`bot.py` `_send_scan`, ScanView, replay scan, `/addbase`, global error handler)
 
-- [ ] **3. A frozen emulator loses the replay token and leaves "thinking…" forever** (checked).
+- [x] **3. A frozen emulator loses the replay token and leaves "thinking…" forever** (checked).
   `subprocess.TimeoutExpired` from `Device._run` (device.py ~229) isn't caught; the replay path only
   refunds on `BuildNotReady`/`RuntimeError` (bot.py ~992). Same in `/addbase` (bot.py ~3139).
-- [ ] **4. Other exceptions during a scan leave no proper reply** (checked). `_send_scan`
+  Fixed: both catch any exception; the replay gives the token back with a reply (members see "a problem
+  on the bot's side", admins the error), `/addbase` reports it on that link and stops; account freed.
+- [x] **4. Other exceptions during a scan leave no proper reply** (checked). `_send_scan`
   (bot.py ~1122) only catches `GridNotFound` and `ValueError`; there's no `tree.on_error`. Triggers:
   cv2 errors, MemoryError, `Attachment.read()` HTTPException on Rescan (expired CDN URL), YOLO
   errors from concurrent `asyncio.to_thread` scans sharing one model (detect.py ~74, no lock).
   Paid: "Your token was given back." with no reason. Free/whitelisted: "thinking…" forever and the
   free scan isn't given back (`after_trial` skipped). Add a global error handler too.
-- [ ] **28. Scan buttons time out after 6 h** (ScanView, bot.py ~546) and are never disabled:
+  Fixed: `send_scan` catches anything, logs it and always replies (with Rescan), refunding a paid scan
+  and giving a free one back; `tree.on_error` (and ScanView/RescanModal `on_error`) reply privately to
+  anything else; an expired upload asks them to upload again; YOLO predict (buildings and corners) is
+  behind a lock.
+- [x] **28. Scan buttons time out after 6 h** (ScanView, bot.py ~546) and are never disabled:
   Discord just says "This interaction failed". Add `on_timeout` that disables them (and see 2 for
   restarts).
+  Fixed: ScanView keeps its message and greys its buttons out on timeout (edited with the bot's token;
+  the link button stays). Restarts are still issue 2.
 
 ## C. Build payment, queue, resume and share (`bot.py` `start_build` and build handlers, `remote_build.py` build/share, `build_queue.py`)
 
@@ -120,6 +128,7 @@ saying what changed. Each area is worked on in its own session and branch.
   `MAX_PIECES`; `/build code` doesn't, and a small code can inflate to millions of pieces that
   `checks.problems` walks on the event loop. `checks.over_limits` only runs for editor builds
   (bot.py ~485), so `/build` and Build it can build pieces the account doesn't have.
-- [ ] **E-extra. `/addbase` (admin).** 20 links can exceed the 15-min interaction (final
+- [x] **E-extra. `/addbase` (admin).** 20 links can exceed the 15-min interaction (final
   `followup.send`, bot.py ~3166, unhandled); `DecompressionBombError` isn't caught in `_as_png`
   (bot.py ~3017).
+  Fixed: a final reply that fails goes to the admin by DM; a decompression bomb gets "far too big".
