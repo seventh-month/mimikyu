@@ -40,7 +40,7 @@ from pathlib import Path
 
 from . import looks, stats, voice
 from .coc import CocError, ranked_season_end
-from .shop import Pack, ShopStore, StripeAPI, now_ts
+from .shop import EXPIRY_SLACK, Pack, ShopStore, StripeAPI, now_ts, pack_from
 
 log = logging.getLogger("basebot.shop")
 POLL_SECONDS = 60  # everything: completed checkouts, expired ones, refunds, chargebacks
@@ -218,6 +218,7 @@ class Shop:
         self.waiting: dict[str, discord.Interaction] = (
             {}
         )  # checkout -> the buyer's private pay message
+        self.unknown: set[str] = set()  # paid checkouts for an unknown price the admins were told about
         self.front_state = None  # what the shop message last showed
         self.image = ""  # SHOP_IMAGE: the shop message's picture (a link or a file); "" for none
         self.proof: stats.Stats | None = None  # every build so far, for the shop message's numbers
@@ -295,9 +296,21 @@ class Shop:
         """Just the open checkouts: a payment comes through within seconds, no button needed."""
         async with self.lock:
             for sid in list(self.store.pending):
-                s = await asyncio.to_thread(self.api.checkout, sid)
-                if s.get("status") == "complete" and s.get("payment_status") == "paid":
-                    await self._fulfill(s)
+                await self._check_pending(sid)
+
+    async def _check_pending(self, sid: str) -> None:
+        """One open checkout: fulfilled if it's paid, forgotten once it can't be paid any more
+        (expired, or Stripe doesn't know it). A problem with it never holds up the others."""
+        try:
+            s = await asyncio.to_thread(self.api.checkout, sid)
+            if s.get("status") == "complete" and s.get("payment_status") == "paid":
+                await self._fulfill(s)
+            elif s.get("status") in ("expired", "missing"):
+                if s["status"] == "missing":  # if it was paid after all, completed_checkouts finds it
+                    log.warning("shop: Stripe doesn't know checkout %s (was STRIPE_KEY changed?); forgetting it", sid)
+                await self._delete_channel(self.store.drop_pending(sid))
+        except Exception:  # noqa: BLE001 - tried again on the next check
+            log.exception("shop: checking checkout %s failed", sid)
 
     @property
     def sells_pass(self) -> bool:
@@ -390,7 +403,7 @@ class Shop:
 
     def reserving(self) -> set[int]:
         """Members without a spot whose open checkout holds one for them."""
-        return {int(p["user"]) for p in self.store.pending.values()} - self.holders()
+        return {int(p["user"]) for p in self.store.open_checkouts()} - self.holders()
 
     def spots_taken(self) -> int:
         return len(self.holders()) + len(self.reserving())
@@ -568,15 +581,8 @@ class Shop:
         async with self.lock:
             now = now_ts()
             for sid, p in list(self.store.pending.items()):
-                if now > int(p["expires"]) + 120:
-                    s = await asyncio.to_thread(self.api.checkout, sid)
-                    if (
-                        s.get("status") == "complete"
-                        and s.get("payment_status") == "paid"
-                    ):
-                        await self._fulfill(s)
-                    else:
-                        await self._delete_channel(self.store.drop_pending(sid))
+                if now > int(p["expires"]) + EXPIRY_SLACK:
+                    await self._check_pending(sid)
             for s in await asyncio.to_thread(
                 self.api.completed_checkouts, now - 3 * 24 * 3600
             ):
@@ -584,22 +590,48 @@ class Shop:
                     s["id"] not in self.store.purchases
                     and s.get("payment_status") == "paid"
                 ):
-                    await self._fulfill(s)
+                    try:
+                        await self._fulfill(s)
+                    except Exception:  # noqa: BLE001 - tried again on the next poll
+                        log.exception("shop: fulfilling checkout %s failed", s["id"])
+            failed = None  # when the first event that failed happened: asked for again next time
             for e in await asyncio.to_thread(self.api.events, self.store.events_since):
-                if not self.store.seen(e["id"]):
+                if self.store.seen(e["id"]):
+                    continue
+                created = int(e["created"])
+                try:
                     await self._on_event(e)
-                    self.store.mark_seen(e["id"], int(e["created"]))
+                except Exception:  # noqa: BLE001 - the other refunds and chargebacks still count
+                    log.exception("shop: handling Stripe event %s failed", e["id"])
+                    failed = created if failed is None else min(failed, created)
+                    continue
+                self.store.mark_seen(e["id"], created if failed is None else min(failed, created))
 
     async def check(self, session_id: str) -> str:
-        """For "I've paid": "done", "unpaid" or "expired"."""
+        """For "I've paid": "done", "unpaid", "expired", or "unknown" (paid, but the bot can't
+        tell what for: the admins have been told)."""
         async with self.lock:
             if session_id in self.store.purchases:
                 return "done"
             s = await asyncio.to_thread(self.api.checkout, session_id)
             if s.get("status") == "complete" and s.get("payment_status") == "paid":
                 await self._fulfill(s)
-                return "done"
-            return "expired" if s.get("status") == "expired" else "unpaid"
+                return "done" if session_id in self.store.purchases else "unknown"
+            return "expired" if s.get("status") in ("expired", "missing") else "unpaid"
+
+    async def _unknown_price(self, s: dict, uid: int, price: str) -> None:
+        """Paid, but for a price that isn't in STRIPE_PRICES any more, on a checkout that doesn't
+        say what it sold: the admins sort it out (or put the price back: it's then given by itself)."""
+        self.store.drop_pending(s["id"])  # it holds no spot and isn't checked every few seconds
+        if s["id"] in self.unknown:  # the poll keeps finding it for three days: said once
+            return
+        self.unknown.add(s["id"])
+        log.error("shop: checkout %s bought price %s, which isn't in STRIPE_PRICES; nothing given", s["id"], price)
+        from .bot import tell_admins  # here, as bot.py imports this module
+
+        await tell_admins(self.bot, f"\N{WARNING SIGN} <@{uid}> paid for a pack that isn't in STRIPE_PRICES any more "
+                                    f"(`{price}`, checkout `{s['id']}`), so they got nothing. Give them their tokens "
+                                    "with `/tokens give`, or refund it in Stripe.")
 
     async def _fulfill(self, s: dict) -> None:
         """Give what a paid checkout bought (once), and open the buyer's channel."""
@@ -609,13 +641,10 @@ class Shop:
         except (KeyError, ValueError):
             log.error("shop: checkout %s has no Discord user", s.get("id"))
             return
-        pack = self.packs.get(meta.get("price", ""))
+        # a price taken off sale since: the checkout says what it sold
+        pack = self.packs.get(meta.get("price", "")) or pack_from(meta)
         if pack is None:
-            log.error(
-                "shop: checkout %s bought price %s, which isn't in STRIPE_PRICES; nothing given",
-                s.get("id"),
-                meta.get("price"),
-            )
+            await self._unknown_price(s, uid, meta.get("price", ""))
             return
         until = None
         if pack.season:
@@ -1033,6 +1062,7 @@ class Shop:
                 "discord_user": str(user.id),
                 "discord_name": user.name[:100],
                 "price": pack.price,
+                **pack.sold,
             }
             if ch is not None:
                 meta["channel"] = str(ch.id)
@@ -1099,6 +1129,12 @@ class PayView(discord.ui.View):
                 ephemeral=True,
             )
             self.stop()
+        elif state == "unknown":
+            await interaction.followup.send(
+                "Your payment went through, but that pack isn't on sale any more, so I couldn't add it by "
+                "myself. An admin has been told and will sort it out.",
+                ephemeral=True,
+            )
         elif state == "expired":
             await interaction.followup.send(
                 f"That checkout expired without a payment. Pick a pack again in <#{self.shop.buy_channel_id}>.",

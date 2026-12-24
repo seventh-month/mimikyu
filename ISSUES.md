@@ -7,13 +7,18 @@ saying what changed. Each area is worked on in its own session and branch.
 
 ## A. Shop, spots and channels (`buy.py`, `tokens.py`, `members.py`)
 
-- [ ] **5. One bad pending Stripe checkout stops all payment polling** (checked). `poll_pending` and
+- [x] **5. One bad pending Stripe checkout stops all payment polling** (checked). `poll_pending` and
   `poll` (buy.py ~296, ~570) have no per-checkout error handling, so one checkout Stripe can't find
   (e.g. after switching STRIPE_KEY from test to live) aborts every cycle: payments, refunds and
   chargebacks stop being processed, and the stale checkout holds a spot forever.
-- [ ] **6. Price removed from STRIPE_PRICES while a checkout for it is open.** `_fulfill`
+  Fixed: each checkout and each refund/chargeback event is handled on its own, so one that fails is
+  logged and tried again without stopping the rest; a checkout Stripe does not know is forgotten,
+  and one past its end no longer holds a spot.
+- [x] **6. Price removed from STRIPE_PRICES while a checkout for it is open.** `_fulfill`
   (buy.py ~612) logs and returns: the buyer is told "you're all set" but gets nothing, and the
   pending entry is never cleared (holds a spot, keeps fast polling on).
+  Fixed: checkouts now carry what they sold, so it is given even if the price has gone; an older one
+  that does not say tells the buyer and DMs the admins, and is no longer pending.
 - [ ] **7. A partial refund takes back every unused token of the pack** (buy.py ~860 `take_back`),
   and marks the purchase settled so a later refund or dispute on it is ignored.
 - [ ] **8. Referral tokens aren't taken back** when the referred member's purchase is refunded or

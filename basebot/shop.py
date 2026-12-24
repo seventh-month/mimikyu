@@ -28,6 +28,7 @@ from pathlib import Path
 
 DEFAULT_PATH = Path("data/shop.json")
 SEEN_EVENTS = 500  # newest Stripe event ids kept, so an event isn't handled twice
+EXPIRY_SLACK = 120  # seconds after a checkout's end that a payment made just in time may still show up
 NOTIFY = ("role", "dm")  # how the waitlist hears a spot opened: a role ping, or a DM each
 
 
@@ -51,6 +52,11 @@ class Pack:
         return "unlimited scans and builds until the season ends" if self.season else \
             f"{self.tokens} token{'s' if self.tokens != 1 else ''}"
 
+    @property
+    def sold(self) -> dict[str, str]:
+        """What it gives, for a checkout's metadata (read back by ``pack_from``)."""
+        return {"pack": self.name[:100], "season" if self.season else "tokens": "1" if self.season else str(self.tokens)}
+
 
 def parse_prices(text: str) -> dict[str, Pack]:
     """``price_a=10, price_b=season`` -> {price id: Pack}."""
@@ -68,6 +74,15 @@ def parse_prices(text: str) -> dict[str, Pack]:
         else:
             raise SystemExit(f"STRIPE_PRICES: {price} must be a number of tokens or 'season', not {what!r}")
     return out
+
+
+def pack_from(meta: dict) -> Pack | None:
+    """What a checkout sold, from the metadata the bot put on it (``Pack.sold``): for a price
+    taken out of STRIPE_PRICES since. None if it doesn't say (a checkout from an older version)."""
+    if meta.get("season") == "1" or meta.get("season_end"):
+        return Pack(meta.get("price", ""), season=True, name=meta.get("pack", ""))
+    tokens = str(meta.get("tokens", ""))
+    return Pack(meta.get("price", ""), tokens=int(tokens), name=meta.get("pack", "")) if tokens.isdigit() else None
 
 
 def now_ts() -> int:
@@ -149,6 +164,11 @@ class ShopStore:
     def add_pending(self, session: str, user_id: int, price: str, channel: int | None, expires: int) -> None:
         self.pending[session] = {"user": user_id, "price": price, "channel": channel, "expires": expires}
         self.save()
+
+    def open_checkouts(self, now: int | None = None) -> list[dict]:
+        """The checkouts that can still be paid (with a little slack): those hold a spot."""
+        now = now_ts() if now is None else now
+        return [p for p in self.pending.values() if now <= int(p["expires"]) + EXPIRY_SLACK]
 
     def drop_pending(self, session: str) -> int | None:
         """Forget an open checkout; returns its channel if nothing else needs it any more (it
@@ -270,7 +290,14 @@ class StripeAPI:
         return self.stripe.checkout.Session.create(api_key=self.key, **params).to_dict()
 
     def checkout(self, session_id: str) -> dict:
-        return self.stripe.checkout.Session.retrieve(session_id, api_key=self.key).to_dict()
+        """The checkout; ``status`` "missing" if Stripe has none by that id (e.g. it was made
+        with the test key and STRIPE_KEY is the live one now)."""
+        try:
+            return self.stripe.checkout.Session.retrieve(session_id, api_key=self.key).to_dict()
+        except self.stripe.InvalidRequestError as e:
+            if e.code != "resource_missing":
+                raise
+            return {"id": session_id, "status": "missing", "payment_status": "unpaid"}
 
     def completed_checkouts(self, since: int) -> list[dict]:
         found = self.stripe.checkout.Session.list(api_key=self.key, status="complete",
