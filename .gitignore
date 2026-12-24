@@ -48,6 +48,7 @@ data/scans.db
 data/shop.json
 data/members.json
 data/saved_layouts.db
+data/usage.jsonl
 
 # --- Android share-catcher build output ---------------------------------------
 android/sharecatcher/build/

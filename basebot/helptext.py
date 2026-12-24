@@ -339,6 +339,7 @@ def _admin_commands(v: Viewer) -> str:
             lines.append("\N{BULLET} `/season end date` / `/season auto`: when the season (and its passes) ends")
     lines += ["", "**The bot**",
               "\N{BULLET} `/stats [days]`: how builds have gone (times, accuracy, what's missed)",
+              "\N{BULLET} `/dashboard`: scans, builds, shared bases and members over time, as a page to open",
               "\N{BULLET} `/issues [days]`: members' reports and the errors the bot logged; `done` closes a report",
               "\N{BULLET} `/servers`: the servers it's in · `/announce`: send an update to all of them",
               "\N{BULLET} Admin commands are hidden from the `/` menu of members without Administrator; "
