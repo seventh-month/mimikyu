@@ -1105,8 +1105,18 @@ async def replay_scan(bot: BaseBot, interaction: discord.Interaction, link: str,
     if paid is None:
         return False
     ticket, charged = paid
-    await interaction.response.defer(thinking=True)
-    got = await replay_account(bot, interaction, allowed, admin)
+    try:
+        await interaction.response.defer(thinking=True)
+        got = await replay_account(bot, interaction, allowed, admin)
+    except BaseException as e:  # no account was taken yet: the token goes back, whatever it was
+        if charged:
+            refund_scan(bot, ticket)
+        if not isinstance(e, Exception):
+            raise
+        log.exception("finding an account for a replay failed")
+        await _tell(ChannelReplies(interaction), False, error_text(bot, interaction.user, e)
+                    + ("\n\nYour token was given back." if charged else ""))
+        return False
     if got is None:  # it said why (or they left the queue)
         if charged:
             refund_scan(bot, ticket)
@@ -1143,7 +1153,7 @@ async def replay_scan(bot: BaseBot, interaction: discord.Interaction, link: str,
     try:
         await interaction.followup.send(f"{said}, paused at its start:",
                                         file=discord.File(io.BytesIO(png.tobytes()), filename=name))
-    except discord.HTTPException as e:  # only the picture: the scan below still replies (and refunds if it must)
+    except Exception as e:  # noqa: BLE001 - only the picture: the scan below still replies (and refunds if it must)
         log.warning("couldn't post the replay's screenshot: %s", e)
     await send_scan(bot, interaction, [CapturedImage(png.tobytes(), name)], title or default, None, *paid)
     return True
@@ -1778,7 +1788,7 @@ async def pump_queue(bot) -> int:
                 continue
             if accounts.multi:
                 try:
-                    state = (await asyncio.to_thread(svc.probe))[0]
+                    state = (await in_thread(svc.probe, limit=PROBE_LIMIT))[0]
                 except Exception:  # noqa: BLE001 - can't tell: leave it for the next check
                     continue
                 if state != "online":
@@ -1949,14 +1959,77 @@ async def run_build(bot: BaseBot, status: discord.Message, layout: Layout, title
                     user: discord.abc.User, resume: Resume | None = None, svc: BuildService | None = None,
                     cancel: "CancelView | None" = None) -> None:
     svc = svc or pool(bot).services[0]
+    stuck = None
     try:
         await _run_build(bot, svc, status, layout, title, prepared, user, resume, cancel)
+    except BuildStalled as e:  # its card says so already
+        stuck = e.task
     finally:
         build_ledger(bot).ran(svc.key)
-        free_account(bot, svc)  # the reservation start_build took
+        free_when_done(bot, svc, stuck)  # the reservation start_build took
         if cancel is not None:
             cancel.stop()
         await wind_down(bot, user.id)
+
+
+STALL_AFTER = 15 * 60  # seconds a build may go without logging anything (a piece takes seconds)
+STALL_LOOK = 15  # seconds between looks
+STALL_GRACE = 60  # seconds a stalled build gets to stop by itself before it's given up on
+
+
+class BuildStalled(Exception):
+    """A build stopped getting anywhere. ``task``: its thread, which may never end."""
+
+    def __init__(self, task: asyncio.Future):
+        super().__init__("the build stopped responding")
+        self.task = task
+
+
+async def in_thread(work, *args, limit: float) -> object:
+    """``work(*args)`` in a thread, for ``limit`` seconds at most: then Overdue, with the thread
+    (which can't be stopped) still going."""
+    task = asyncio.ensure_future(asyncio.to_thread(work, *args))
+    done, _ = await asyncio.wait({task}, timeout=limit)
+    if not done:
+        raise Overdue(task)
+    return task.result()
+
+
+class Overdue(Exception):
+    def __init__(self, task: asyncio.Future):
+        super().__init__("it stopped answering")
+        self.task = task
+
+
+async def build_or_stall(svc: BuildService, *args) -> object:
+    """``svc.build(*args)`` in a thread. BuildStalled if it goes quiet for STALL_AFTER: it's told
+    to stop, which a build that's only going round in circles does."""
+    task = asyncio.ensure_future(asyncio.to_thread(svc.build, *args))
+    while True:
+        done, _ = await asyncio.wait({task}, timeout=STALL_LOOK)
+        if done:
+            return task.result()
+        if svc.quiet_for > STALL_AFTER:
+            svc.cancel()
+            await asyncio.wait({task}, timeout=STALL_GRACE)
+            if task.done() and not isinstance(task.exception(), BuildCancelled):
+                return task.result()  # it finished (or failed) after all
+            raise BuildStalled(task)
+
+
+def free_when_done(bot, svc: BuildService, task: asyncio.Future | None = None) -> None:
+    """``free_account``, but not while a thread that hung (``task``) may still be using the
+    emulator: the account stays taken until it ends (or the bot restarts)."""
+    if task is None:
+        free_account(bot, svc)
+        return
+
+    def ended(t: asyncio.Future) -> None:
+        if not t.cancelled():
+            t.exception()  # looked at, so asyncio doesn't log it as forgotten
+        free_account(bot, svc)
+
+    task.add_done_callback(ended)
 
 
 async def _run_build(bot: BaseBot, svc: BuildService, status: discord.Message, layout: Layout, title: str,
@@ -1995,7 +2068,21 @@ async def _run_build(bot: BaseBot, svc: BuildService, status: discord.Message, l
 
     ticker = asyncio.create_task(keep_posting())
     try:
-        outcome = await asyncio.to_thread(svc.build, layout, None, prepared, resume)
+        outcome = await build_or_stall(svc, layout, None, prepared, resume)
+    except BuildStalled as e:
+        hung = not e.task.done()
+        log.error("the build on %s stopped responding%s", svc.key, " and can't be stopped" if hung else "")
+        back = _give_back_if_nothing_placed(bot, svc, payment)
+        if svc.current is not None:
+            svc.current.finished = True  # shown as busy from now on, not as building
+        await _end_card(status, user, embed=looks.stopped_embed(name, (
+            f"The build stopped responding, so it was ended. The bot's owner has been told.\n\n`{again}` carries on "
+            f"from where it got to, once the bot is free again.{back}"), cancelled=False))
+        await tell_admins(bot, f"\N{WARNING SIGN} The build on {svc.key} did nothing for {STALL_AFTER // 60} minutes, so "
+                               "it was ended. " + ("Its emulator is still not answering, so the account isn't used "
+                                                   "until it does: restart that emulator, then the bot if the account "
+                                                   "stays busy." if hung else "Check its emulator."))
+        raise
     except BuildCancelled:
         p = svc.current
         got = f" after {p.done} of {p.total} pieces" if p is not None and p.total else ""
@@ -2376,6 +2463,10 @@ WATCH_EVERY = 300  # seconds between the watchdog's looks at idle accounts
 WATCH_WORDS = {"offline": "is offline", "no_game": "has the game closed", "blocked": "is stuck on a popup"}
 
 
+PROBE_LIMIT = 90  # seconds a look at an account may take (each adb command in it has its own, shorter limit)
+HEAL_LIMIT = 300  # and opening or reloading its game
+
+
 async def watchdog(bot: BaseBot) -> None:
     """Every few minutes: look at each idle account's emulator. A closed game is opened again
     and a "disconnected" dialog answered with Reload game; an account that goes offline (or
@@ -2424,16 +2515,14 @@ async def watch_once(bot: BaseBot, last: dict) -> list[tuple[str, str]]:
     told = []
     checks = await check_accounts(bot)
     for svc, (state, why) in checks.items():
-        if state in ("no_game", "online", "blocked") and svc.reserve():
-            try:
-                fixed = await asyncio.to_thread(svc.heal, state)
-            finally:
-                svc.release()
-            if fixed:
-                log.info("watchdog: %s %s", svc.name or "the emulator",
-                         {"no_game": "opened the game", "blocked": "is past the popup"}.get(state, "reloaded the game"))
-            if fixed or getattr(svc, "blocked", ""):
-                state, why = await asyncio.to_thread(svc.probe)
+        try:  # one account going wrong mustn't stop the look at the others
+            state, why = await _heal(bot, svc, state, why)
+        except Overdue as e:
+            log.warning("watchdog: %s: %s", svc.name or "the emulator", e)
+            state, why = "offline", str(e)
+        except Exception:  # noqa: BLE001
+            log.exception("watchdog: looking after %s failed", svc.name or "the emulator")
+            state, why = "offline", "couldn't check it"
         before = last.get(svc)
         last[svc] = state
         if state in WATCH_WORDS and before != state:
@@ -2444,6 +2533,26 @@ async def watch_once(bot: BaseBot, last: dict) -> list[tuple[str, str]]:
         elif before in WATCH_WORDS and state == "online":
             await tell_admins(bot, f"\N{WHITE HEAVY CHECK MARK} {svc.name or 'The emulator'} is back online.")
     return told
+
+
+async def _heal(bot: BaseBot, svc: BuildService, state: str, why: str) -> tuple[str, str]:
+    """The watchdog's fix-up on one account; its (state, reason) afterwards."""
+    if state not in ("no_game", "online", "blocked") or not svc.reserve():
+        return state, why
+    stuck = None
+    try:
+        fixed = await in_thread(svc.heal, state, limit=HEAL_LIMIT)
+    except Overdue as e:
+        stuck = e.task
+        raise
+    finally:
+        free_when_done(bot, svc, stuck)
+    if fixed:
+        log.info("watchdog: %s %s", svc.name or "the emulator",
+                 {"no_game": "opened the game", "blocked": "is past the popup"}.get(state, "reloaded the game"))
+    if fixed or getattr(svc, "blocked", ""):
+        state, why = await in_thread(svc.probe, limit=PROBE_LIMIT)
+    return state, why
 
 
 async def tell_admins(bot: BaseBot, text: str) -> None:
@@ -2630,8 +2739,9 @@ async def check_accounts(bot: BaseBot, services: list[BuildService] | None = Non
     ``services``, default all), all at once. Accounts in use are skipped: they're plainly up,
     and the look would only get in the way."""
     idle = [s for s in (services if services is not None else pool(bot).services) if not s.busy]
-    results = await asyncio.gather(*(asyncio.to_thread(s.probe) for s in idle), return_exceptions=True)
-    return {s: (r if isinstance(r, tuple) else ("offline", "couldn't check it"))
+    results = await asyncio.gather(*(in_thread(s.probe, limit=PROBE_LIMIT) for s in idle), return_exceptions=True)
+    return {s: (r if isinstance(r, tuple) else
+                ("offline", "it stopped answering" if isinstance(r, Overdue) else "couldn't check it"))
             for s, r in zip(idle, results)}
 
 

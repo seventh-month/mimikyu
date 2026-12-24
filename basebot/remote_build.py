@@ -192,6 +192,7 @@ class BuildService:
         self.current: Progress | None = None
         self.live_run: Path | None = None  # the run folder of the build running now (not "stopped")
         self._cancel = threading.Event()  # set by cancel(); the running build stops before its next piece
+        self._sign = time.monotonic()  # when the running build last showed it's getting somewhere
 
     @property
     def busy(self) -> bool:
@@ -214,6 +215,11 @@ class BuildService:
             return False
         self._cancel.set()
         return True
+
+    @property
+    def quiet_for(self) -> float:
+        """Seconds since the running build last logged anything (or got back into the game)."""
+        return time.monotonic() - self._sign
 
     @property
     def cancelling(self) -> bool:
@@ -762,6 +768,7 @@ class BuildService:
         RuntimeError if a build is already running."""
         if not self._lock.acquire(blocking=False):
             raise RuntimeError("a build is already running")
+        self._sign = time.monotonic()
         try:
             device, lib, grid, frame = prepared or (self.preflight_resume(resume) if resume else self.preflight())
             for attempt in range(1 + (self.RELOAD_RETRIES if self.navigate else 0)):
@@ -780,6 +787,7 @@ class BuildService:
                     layout = resume.layout
                     if on_line:
                         on_line(f"--- the game disconnected; reloaded it, carrying on after {len(resume.done)} ---")
+                    self._sign = time.monotonic()
                     device, lib, grid, frame = self.preflight_resume(resume)
         finally:
             self._lock.release()
@@ -826,6 +834,7 @@ class BuildService:
             save_grid(out / "grid.json", grid)
 
         def log(line: str) -> None:
+            self._sign = time.monotonic()
             log_file.write(line + "\n")
             log_file.flush()
             progress.track(line)

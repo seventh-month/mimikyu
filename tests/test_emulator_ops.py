@@ -119,7 +119,8 @@ def test_a_popup_takes_the_account_out_until_its_gone(tmp_path, monkeypatch, tol
         game.xml = ""
         await botmod.watch_once(bot, last)
         assert last[svc] == "online" and "back online" in told[-1]
-        assert await botmod.pump_queue(bot) == 1
+        await asyncio.sleep(0.05)
+        assert entry.future.done() and entry.future.result() is svc  # handed over as soon as it's fixed
 
     asyncio.run(go())
 
@@ -265,3 +266,235 @@ def test_disk_settings(monkeypatch):
     monkeypatch.setenv("MIN_FREE_GB", "0")
     cfg = config.load_config()
     assert (cfg.keep_debug_days, cfg.min_free_gb) == (3, 0)
+
+
+# ---- hangs (ISSUES.md D-extra) ---------------------------------------------------
+
+def test_one_bad_account_doesnt_stop_the_watchdog(tmp_path, monkeypatch, told):
+    import subprocess
+    import threading
+
+    monkeypatch.setattr(botmod, "HEAL_LIMIT", 0.2)
+    let_go = threading.Event()
+    up = lambda: ("online", "")  # noqa: E731
+    broken, hung, last_one = (service(tmp_path, n, probe=up) for n in ("broken", "hung", "last"))
+
+    def boom(state):
+        raise subprocess.TimeoutExpired("adb", 30)
+
+    seen = []
+    broken.heal = boom
+    hung.heal = lambda state: not let_go.wait(10)
+    last_one.heal = lambda state: bool(seen.append(state))
+    bot, last = bot_with(broken, hung, last_one), {}
+
+    async def go():
+        try:
+            await botmod.watch_once(bot, last)
+            assert seen == ["online"] and last[last_one] == "online"
+            assert last[broken] == last[hung] == "offline"
+            assert len(told) == 2 and "it stopped answering" in told[1]
+            assert not broken.busy and hung.busy  # not handed out while something hangs on it
+        finally:
+            let_go.set()
+        for _ in range(200):
+            if not hung.busy:
+                break
+            await asyncio.sleep(0.01)
+        assert not hung.busy  # and back once it lets go
+
+    asyncio.run(go())
+
+
+def test_an_account_that_hangs_when_looked_at_counts_as_offline(tmp_path, monkeypatch):
+    import threading
+
+    monkeypatch.setattr(botmod, "PROBE_LIMIT", 0.2)
+    let_go = threading.Event()
+    hung = service(tmp_path, "hung", probe=lambda: let_go.wait(10) and ("online", ""))
+    fine = service(tmp_path, "fine", probe=lambda: ("online", ""))
+
+    async def go():
+        try:
+            return await botmod.check_accounts(bot_with(hung, fine))
+        finally:
+            let_go.set()
+
+    assert asyncio.run(go()) == {hung: ("offline", "it stopped answering"), fine: ("online", "")}
+
+
+class Card:
+    channel = None
+
+    def __init__(self):
+        self.embeds = []
+
+    async def edit(self, embed=None, **kw):
+        self.embeds.append(embed)
+
+
+@pytest.fixture
+def quick_stall(monkeypatch):
+    monkeypatch.setattr(botmod, "STALL_AFTER", 0.3)
+    monkeypatch.setattr(botmod, "STALL_LOOK", 0.05)
+    monkeypatch.setattr(botmod, "STALL_GRACE", 0.3)
+
+
+def test_a_hung_build_is_ended_and_its_account_kept_back(tmp_path, quick_stall, told):
+    import threading
+
+    let_go = threading.Event()
+    svc = service(tmp_path)
+    svc.build = lambda *a: let_go.wait(10)
+    bot, card = bot_with(svc), Card()
+    assert svc.reserve()
+
+    async def go():
+        try:
+            await botmod.run_build(bot, card, None, "Mine", None, SimpleNamespace(id=42, mention="<@42>"), None, svc)
+            assert "stopped responding" in card.embeds[-1].description and "/resume" in card.embeds[-1].description
+            assert len(told) == 1 and "still not answering" in told[0]
+            assert svc.busy and svc.cancelling  # its thread still has the emulator
+        finally:
+            let_go.set()
+        for _ in range(200):
+            if not svc.busy:
+                break
+            await asyncio.sleep(0.01)
+        assert not svc.busy
+
+    asyncio.run(go())
+
+
+def test_a_build_that_keeps_logging_isnt_stalled(tmp_path, quick_stall):
+    import time
+
+    svc = service(tmp_path)
+
+    def slow_but_fine(*a):
+        for _ in range(8):
+            time.sleep(0.1)
+            svc._sign = time.monotonic()  # as each logged line does
+        return "built"
+
+    svc.build = slow_but_fine
+    assert asyncio.run(botmod.build_or_stall(svc)) == "built" and not svc.cancelling
+
+
+def test_a_stalled_build_that_can_stop_frees_its_account(tmp_path, quick_stall, told):
+    from basebot.autobuild import BuildCancelled
+
+    svc = service(tmp_path)
+
+    def circles(*a):
+        assert svc._cancel.wait(10)
+        raise BuildCancelled()
+
+    svc.build = circles
+    bot, card = bot_with(svc), Card()
+    assert svc.reserve()
+
+    async def go():
+        await botmod.run_build(bot, card, None, "Mine", None, SimpleNamespace(id=42, mention="<@42>"), None, svc)
+        await asyncio.sleep(0.05)
+
+    asyncio.run(go())
+    assert "stopped responding" in card.embeds[-1].description and not svc.busy and len(told) == 1
+
+
+def test_mumus_library_not_answering_is_an_error_not_a_hang(monkeypatch):
+    import threading
+
+    from basebot import mumu_ipc
+
+    let_go = threading.Event()
+
+    class Lib:
+        hang = False
+        gone = []
+
+        def nemu_connect(self, root, index):
+            return 7
+
+        def nemu_get_display_id(self, handle, package, app):
+            return 0
+
+        def nemu_disconnect(self, handle):
+            self.gone.append(handle)
+
+        def nemu_input_event_touch_down(self, handle, display, x, y):
+            if self.hang:
+                let_go.wait(10)
+            return 0
+
+        def nemu_input_event_touch_up(self, handle, display):
+            return 0
+
+    lib = Lib()
+    monkeypatch.setattr(mumu_ipc.MuMuIPC, "_load", classmethod(lambda cls, dll: lib))
+    monkeypatch.setattr(mumu_ipc, "CALL_WAIT", 0.2)
+    try:
+        ipc = mumu_ipc.MuMuIPC(0, "root", "dll", touch_map="same")
+        ipc.width, ipc.height = 1600, 1200
+        ipc.down(5, 5)
+        assert ipc.pressed
+        ipc.up()
+        ipc.close()
+        assert lib.gone == [7] and not ipc.handle
+
+        ipc = mumu_ipc.MuMuIPC(0, "root", "dll", touch_map="same")
+        ipc.width, ipc.height = 1600, 1200
+        lib.hang = True
+        with pytest.raises(mumu_ipc.IPCError, match="didn't answer"):
+            ipc.down(5, 5)
+        with pytest.raises(mumu_ipc.IPCError, match="stopped answering"):
+            ipc.up()  # at once: it isn't waited for again
+        ipc.close()
+        assert not ipc.handle and lib.gone == [7]
+    finally:
+        let_go.set()
+
+
+# ---- a replay scan's token (ISSUES.md D-extra 2) ---------------------------------
+
+@pytest.mark.parametrize("where", ["defer", "choosing", "queueing", "cancelled"])
+def test_a_replay_that_fails_before_its_opened_gives_the_token_back(tmp_path, monkeypatch, where):
+    from basebot.tokens import Tokens
+
+    said = []
+
+    async def send(text=None, **kw):
+        said.append(text)
+
+    async def defer(**kw):
+        if where == "defer":
+            raise RuntimeError("Discord went away")
+
+    async def fails(*a, **kw):
+        raise asyncio.CancelledError if where == "cancelled" else RuntimeError("boom")
+
+    svc = service(tmp_path)
+    bot = bot_with(svc)
+    bot.tokens = Tokens(tmp_path / "tokens.json")
+    bot.tokens.give(7, 1)
+    if where in ("choosing", "cancelled"):
+        monkeypatch.setattr(botmod, "replay_account", fails)
+    elif where == "queueing":
+        assert svc.reserve()  # busy: it joins the queue
+        monkeypatch.setattr(botmod, "wait_in_queue", fails)
+    user = SimpleNamespace(id=7, mention="<@7>", roles=[])
+    who = SimpleNamespace(user=user, channel=SimpleNamespace(send=send),
+                          response=SimpleNamespace(send_message=send, defer=defer),
+                          followup=SimpleNamespace(send=send))
+    link = "https://link.clashofclans.com/en?action=OpenReplay&id=1-2"
+
+    async def go():
+        if where == "cancelled":
+            with pytest.raises(asyncio.CancelledError):
+                await botmod.replay_scan(bot, who, link)
+        else:
+            assert await botmod.replay_scan(bot, who, link) is False
+            assert "Your token was given back" in said[-1] and "boom" not in said[-1]
+        assert bot.tokens.balance(7) == 1
+
+    asyncio.run(go())

@@ -166,9 +166,17 @@ Tests for this section: `tests/test_build_edge_cases.py`.
   overwrite live data; a conflict marker in any data file stops the bot starting (SystemExit).
   Untrack it (keep the file) and add it to .gitignore.
   Fixed: untracked on main (file kept on disk) and added to .gitignore.
-- [ ] **D-extra. Hangs and the watchdog.** No overall build deadline; MuMu IPC calls have no
+- [x] **D-extra. Hangs and the watchdog.** No overall build deadline; MuMu IPC calls have no
   timeout; Cancel is only checked between pieces; the watchdog skips busy accounts. `heal`
   (remote_build.py ~366) doesn't catch `TimeoutExpired`, aborting the round for other accounts.
+  Fixed: a build that logs nothing for 15 minutes is ended (the member and admins are told; an
+  account whose thread still hangs isn't used until it lets go). MuMu library calls give up after 10
+  s and adb takes over. Each account's check has a time limit and its own error handling, so one
+  can't stop the round.
+- [x] **D-extra 2. A replay scan's token is lost if finding an account fails.** In `replay_scan`
+  (bot.py) the token was taken before the reply was deferred and an account chosen or queued for;
+  an error there only gave it back when the capture had started.
+  Fixed: any error (or the bot stopping) before the capture gives the token back and says so.
 
 ## E. Input parsing (`layoutcode.py`, `replay.py`, `frames.py`, `layout.py`, `checks.py`, `/build` and `/scan` argument handling)
 
