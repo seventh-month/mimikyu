@@ -1,0 +1,124 @@
+# Edge cases to fix
+
+Found by reading the code on 2026-12-24. **(checked)** means the code was read line by line and the
+problem confirmed; the rest are likely but should be reproduced (or confirmed with a test) first.
+Tick an issue off (`- [x]`) when it's fixed, with a test where one is practical, and add a line
+saying what changed. Each area is worked on in its own session and branch.
+
+## A. Shop, spots and channels (`buy.py`, `tokens.py`, `members.py`)
+
+- [ ] **5. One bad pending Stripe checkout stops all payment polling** (checked). `poll_pending` and
+  `poll` (buy.py ~296, ~570) have no per-checkout error handling, so one checkout Stripe can't find
+  (e.g. after switching STRIPE_KEY from test to live) aborts every cycle: payments, refunds and
+  chargebacks stop being processed, and the stale checkout holds a spot forever.
+- [ ] **6. Price removed from STRIPE_PRICES while a checkout for it is open.** `_fulfill`
+  (buy.py ~612) logs and returns: the buyer is told "you're all set" but gets nothing, and the
+  pending entry is never cleared (holds a spot, keeps fast polling on).
+- [ ] **7. A partial refund takes back every unused token of the pack** (buy.py ~860 `take_back`),
+  and marks the purchase settled so a later refund or dispute on it is ignored.
+- [ ] **8. Referral tokens aren't taken back** when the referred member's purchase is refunded or
+  charged back (buy.py ~662, ~860). Farmable with alts.
+- [ ] **9. `/tokens give` doesn't make a channel.** A member given tokens by an admin (new, or
+  whose channel was deleted) has no channel; in the shop server `/scan` sends them to #buy, and
+  `/waitlist join` says "top up in your channel", which doesn't exist.
+- [ ] **10. "Top up below to keep it" fails when spots are full.** At 0 tokens the member no longer
+  holds a spot, so if someone takes it, Top up says "All N spots are taken".
+- [ ] **11. Members who leave the server keep their spot and channel forever.** No
+  `on_member_remove`; tokens never expire.
+- [ ] **12. Channels that never close / small spot leaks.** After `/tokens remove` the countdown is
+  dropped and the channel stays; a season pass that runs out without a build never closes the
+  channel; an abandoned checkout holds a spot ~33 min; `close_due` can delete a channel while a
+  top-up checkout from it is open.
+
+## B. Scans and token safety (`bot.py` scan, ScanView, Build it, replay scan)
+
+- [ ] **1. Pressing Build it twice gives a free build or a free token** (checked). `ticket.built`
+  is only set after `_start_build` returns (bot.py ~1331-1351), which can be minutes when queued.
+  Queued: the second press gets "you already have a build waiting" and `give_back` refunds the
+  scan's token. Two free accounts: two builds for one token.
+- [ ] **3. A frozen emulator loses the replay token and leaves "thinking…" forever** (checked).
+  `subprocess.TimeoutExpired` from `Device._run` (device.py ~229) isn't caught; the replay path only
+  refunds on `BuildNotReady`/`RuntimeError` (bot.py ~992). Same in `/addbase` (bot.py ~3139).
+- [ ] **4. Other exceptions during a scan leave no proper reply** (checked). `_send_scan`
+  (bot.py ~1122) only catches `GridNotFound` and `ValueError`; there's no `tree.on_error`. Triggers:
+  cv2 errors, MemoryError, `Attachment.read()` HTTPException on Rescan (expired CDN URL), YOLO
+  errors from concurrent `asyncio.to_thread` scans sharing one model (detect.py ~74, no lock).
+  Paid: "Your token was given back." with no reason. Free/whitelisted: "thinking…" forever and the
+  free scan isn't given back (`after_trial` skipped). Add a global error handler too.
+- [ ] **28. Scan buttons time out after 6 h** (ScanView, bot.py ~546) and are never disabled:
+  Discord just says "This interaction failed". Add `on_timeout` that disables them (and see 2 for
+  restarts).
+
+## C. Build queue, resume and share (`bot.py` build handlers, `remote_build.py`, `build_queue.py`)
+
+- [ ] **2. A restart loses the queue, jobs and started_by with no refund.** Tokens are taken before
+  joining the queue (bot.py ~1334); `BuildQueue`, `jobs`, `started_by`, `open_tickets` are
+  memory-only (bot.py ~172-175). No build/scan view is re-registered (no `add_view` outside buy.py),
+  so Cancel, Leave queue, Save & share fail after a restart and progress cards stay on "building".
+  At least refund queued paid builds (persist the queue or the charges).
+- [ ] **13. `/resume` with nothing to resume may start an empty build that wipes slot 3.**
+  bot.py ~3333 calls `start_build(Layout(), pay=False)` when `mine()` is empty (paying member after
+  a restart, or who never built). No empty-layout check was found, so preflight would press
+  Remove All and auto-share a junk base. Reproduce, then refuse empty layouts / reply directly.
+- [ ] **14. `/resume` while a build is still running** queues a replay of it: `last_stopped()`
+  (remote_build.py ~560) doesn't know the run is live, so it runs again afterwards and shares twice.
+- [ ] **15. `/resume` after slot 3 was disturbed places pieces wrongly.** A failed preflight (Remove
+  All pressed) or a replay/layout-link capture (`_leave_edit_mode`, navigate.py ~142-153, ~215)
+  puts placed pieces back in the tray without a new run folder; the resume assumes they're on the map.
+- [ ] **16. An old Save & share button (up to 6 h, bot.py ~1794) saves whatever is in slot 3 now**,
+  and `remember_link` (bot.py ~1861) links the old layout to the new base's link.
+- [ ] **17. Every share failure takes the account out of use** (checked), including `NotFinished`
+  "no room for leftovers" (remote_build.py ~239-260), a layout problem. The message says press
+  Save & share, which then refuses (bot.py ~1833). Queued members for that account wait forever
+  with their token spent (`reserve()` fails in `pump_queue`, bot.py ~1535) until `/fixed`.
+- [ ] **19. Progress message or channel deleted mid-build: the result is never posted.** The final
+  `status.edit` / `status.channel.send` calls (bot.py ~1726-1774) have no error handling; NotFound
+  aborts before the result (and any Save & share button) is sent.
+- [ ] **22. Any whitelisted member can cancel, resume or share another member's build.** For
+  non-paying members `mine()` returns every account they can use (bot.py ~1282), contradicting
+  "Only whoever started it can cancel".
+
+## D. Emulator, watchdog and operations (`device.py`, `remote_build.py` watchdog, `pace.py`, `mumu_ipc.py`)
+
+- [ ] **18. Game popups aren't noticed by the watchdog.** `probe` only checks the game process
+  (device.py ~112). Maintenance break, "update required", "logged in elsewhere" count as online:
+  no admin DM, and every queued build fails in preflight with "problem on the bot's side" and loses
+  its place. Also check `reload_if_disconnected` pressing any "reload" button.
+- [ ] **20. Two accounts filling at once share one set of pace settings** (pace.py ~81-90):
+  pauses can stick on the slow set or run fast; between `PACE.clear()` and `PACE.update()` another
+  thread can hit `KeyError` (e.g. autobuild.py ~187). Make pace per account (or lock it).
+- [ ] **21. Nothing cleans up disk space** (checked: `out/builds` is 20 GB). Full disk: `build.log`
+  writes fail mid-build, `cv2.imwrite` fails silently. Add retention for `out/builds` debug folders
+  and a free-space check before a build.
+- [ ] **29. `data/members.json` is tracked in git** (checked). A pull on the bot's machine can
+  overwrite live data; a conflict marker in any data file stops the bot starting (SystemExit).
+  Untrack it (keep the file) and add it to .gitignore.
+- [ ] **D-extra. Hangs and the watchdog.** No overall build deadline; MuMu IPC calls have no
+  timeout; Cancel is only checked between pieces; the watchdog skips busy accounts. `heal`
+  (remote_build.py ~366) doesn't catch `TimeoutExpired`, aborting the round for other accounts.
+
+## E. Input parsing (`layoutcode.py`, `replay.py`, `frames.py`, `layout.py`, `checks.py`, `/build` and `/scan` argument handling)
+
+- [ ] **23. Codes and links pasted slightly wrong are rejected.** Editor codes in backticks or
+  quotes (mobile "Copy Text" keeps the backticks) get "they start with BB1." (layoutcode.py ~40-66).
+  Replay links without `https://` or with a trailing comma (replay.py ~67, ~70). A layout link in
+  `replay_link` gets battle-log steps instead of "layout links can't be scanned" (bot.py ~963).
+  `replay_link` plus `image2` silently ignores the images; `image2` without `image` shows generic help.
+- [ ] **24. Unhelpful file messages.** HEIC/PDF renamed to .jpg: the error includes the server temp
+  path (frames.py ~22, ~40). No extension: "Unsupported file type ``" (bot.py ~354) without the
+  accepted types. `/build` with a PNG attached: a raw utf-8 decode error.
+- [ ] **25. Screen recordings are only read in their first 4 s** (frames.py ~31). A recording that
+  starts in the battle log gets "couldn't find the grid" with screenshot advice. NaN fps from VFR
+  phone recordings may crash `int(nan)`.
+- [ ] **26. Malformed layout.json for `/build`.** Top-level list/null: `AttributeError`
+  (layout.py ~57-70) → "The application did not respond". Non-string `type`: unhashable TypeError in
+  `checks.problems` (checks.py ~26). Non-string title breaks `escape_markdown` (bot.py ~1449).
+  Titles over ~245 chars overflow the 256-char embed title (looks.py ~149). No size check before
+  reading the attachment.
+- [ ] **27. `/build code` has no piece limit and no TH19 limit check.** The Activity caps at
+  `MAX_PIECES`; `/build code` doesn't, and a small code can inflate to millions of pieces that
+  `checks.problems` walks on the event loop. `checks.over_limits` only runs for editor builds
+  (bot.py ~485), so `/build` and Build it can build pieces the account doesn't have.
+- [ ] **E-extra. `/addbase` (admin).** 20 links can exceed the 15-min interaction (final
+  `followup.send`, bot.py ~3166, unhandled); `DecompressionBombError` isn't caught in `_as_png`
+  (bot.py ~3017).

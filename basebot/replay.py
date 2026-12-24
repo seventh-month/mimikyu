@@ -10,6 +10,7 @@ the village.
 
 Never taps Revenge, the share icon or Find a Match: only the buttons named above.
 """
+
 from __future__ import annotations
 
 import re
@@ -19,8 +20,16 @@ from urllib.parse import parse_qs, urlparse
 import cv2
 import numpy as np
 
-from .navigate import NavigationError, _current_state, _find, _wait_for, back_to_village, screen_state
+from .navigate import (
+    NavigationError,
+    _current_state,
+    _find,
+    _wait_for,
+    back_to_village,
+    screen_state,
+)
 from .share import UI_DIR
+
 
 class ReplayError(NavigationError):
     pass
@@ -31,7 +40,9 @@ def leave_replay(device, log=print) -> None:
     frame = device.screenshot()
     if (pos := _find(frame, "return_home_button.png")) is not None:
         device.tap(*pos)
-    elif screen_state(frame) == "unknown":  # e.g. the game's popup for a link it can't open
+    elif (
+        screen_state(frame) == "unknown"
+    ):  # e.g. the game's popup for a link it can't open
         device.key("BACK")
     end = time.time() + 20
     while time.time() < end:
@@ -106,8 +117,10 @@ def open_replay_link(device, link: str, log=print, play: float = 0) -> None:
     ``play`` seconds once it's in view, and pause it."""
     clean = replay_link(link)
     if clean is None:
-        raise ReplayError("That isn't a replay link. In the game: battle log, the share icon next to Replay, "
-                          "Share link.")
+        raise ReplayError(
+            "That isn't a replay link. In the game: battle log, the share icon next to Replay, "
+            "Share link."
+        )
     state, _ = _current_state(device, log)
     if state != "village":
         _home(device, log)
@@ -115,8 +128,10 @@ def open_replay_link(device, link: str, log=print, play: float = 0) -> None:
     device.shell(f"am start -a android.intent.action.VIEW -d '{clean}' {GAME_PACKAGE}")
     pause = _wait_for(device, "replay_pause_button.png", timeout=30)
     if pause is None:
-        raise ReplayError("The game didn't open that replay. Replays expire a while after the battle: is the "
-                          "link recent, and copied whole?")
+        raise ReplayError(
+            "The game didn't open that replay. Replays expire a while after the battle: is the "
+            "link recent, and copied whole?"
+        )
     _settled(device)
     if play > 0:
         log(f"letting the replay play {play:g}s for the decorations to clear")
@@ -130,10 +145,12 @@ def open_replay_link(device, link: str, log=print, play: float = 0) -> None:
 # Seconds the replay plays before it's paused for the screenshot. Decorations on some bases confuse
 # the scan until they've cleared, which happens only while the replay plays; the scan can't tell
 # which bases have them, so every replay plays this long.
-DECORATION_WAIT = 5.0
+DECORATION_WAIT = 6.0
 
 
-def capture_replay_link(device, link: str, log=print, wait: float = DECORATION_WAIT) -> np.ndarray:
+def capture_replay_link(
+    device, link: str, log=print, wait: float = DECORATION_WAIT
+) -> np.ndarray:
     """A screenshot of the base in the replay ``link``, paused ``wait`` seconds into it.
     Leaves the game on the village, whatever happens."""
     try:
@@ -145,4 +162,3 @@ def capture_replay_link(device, link: str, log=print, wait: float = DECORATION_W
             leave_replay(device, log)
         except ReplayError:
             log("couldn't get back to the village after the replay")
-

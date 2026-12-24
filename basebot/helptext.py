@@ -161,7 +161,10 @@ def _accounts(v: Viewer) -> str:
         "The game accounts the bot builds on (one emulator each), and whether each one is free, building, "
         "offline or has the game closed.\n\n"
         "A new build goes to the first free account you may use. Saving, sharing and `/resume` happen on "
-        "the account that built it; `/share` and `/resume` take an `account` to pick another."
+        "the account that built it; `/share` and `/resume` take an `account` to pick another.\n\n"
+        "If a share fails, that account is taken out of use (nothing more is built, shared or opened on it) and "
+        "the bot's owner gets a DM with the channel, the emulator and what went wrong; it's logged in "
+        "`data/emulator_issues/`. Fix it, then `/fixed account` puts it back."
     )
 
 
@@ -316,7 +319,9 @@ def _admin_commands(v: Viewer) -> str:
         lines += ["", "**The game accounts**",
                   "\N{BULLET} `/accounts`: what each game account is doing"
                   + ("; `/share` and `/resume` take an `account`" if v.multi else ""),
-                  "\N{BULLET} `/status` also shows each account to admins"]
+                  "\N{BULLET} `/status` also shows each account to admins",
+                  "\N{BULLET} `/fixed account`: put an account back in use after a failed share took it out "
+                  "(you get a DM with the channel, the emulator and what went wrong)"]
     if v.shop:
         lines += ["", "**Shop**", "\N{BULLET} `/refund member`: refund the unused part of their latest purchase",
                   "\N{BULLET} `/spots limit number`: most members with tokens at once (0: no limit); "

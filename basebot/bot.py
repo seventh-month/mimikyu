@@ -607,8 +607,8 @@ class RescanModal(discord.ui.Modal, title="Rescan the base"):
         self.bot, self.image, self.owner, self.ticket = bot, self.images[0], owner, ticket
         self.upload = discord.ui.FileUpload(required=False, max_values=MAX_SHOTS)
         self.add_item(discord.ui.Label(
-            text=f"New screenshots or recording (optional, up to {MAX_SHOTS})",
-            description="First: zoomed out, whole base. Then close-ups. Empty: the same again",
+            text=f"New screenshots (optional, up to {MAX_SHOTS})",  # Discord: at most 45 characters
+            description="Or a recording. First: zoomed out, whole base. Then close-ups. Empty: the same again",
             component=self.upload,
         ))
         self.name = discord.ui.TextInput(label="Title", required=False, max_length=80, default=title or None)
@@ -1041,6 +1041,10 @@ async def replay_account(bot: BaseBot, interaction: discord.Interaction, targets
     waiting (a replay takes a minute or two, so it goes between builds). None after saying why
     not (every account offline, or they left the queue). ``interaction`` is deferred."""
     queue = getattr(bot, "queue", None)
+    targets = [s for s in targets if s.issue is None]  # out of use after a failed share
+    if not targets:
+        await interaction.followup.send(out_of_use_message(bot, admin), ephemeral=True)
+        return None
     # Free, and no earlier replay is waiting for it (builds waiting don't hold a replay back).
     open_ = [s for s in targets if not s.busy and not (queue is not None and queue.wanted(s, "replay"))]
     checks = None
@@ -1375,6 +1379,12 @@ async def _start_build(bot: BaseBot, interaction: discord.Interaction, layout: L
     if queue is not None and not (layout.buildings or resume):
         queue = None  # nothing to build (e.g. /resume with nothing stopped): just say why not
     targets = [service] if service is not None else allowed
+    # A failed share took these out of use until a bot admin clears them (/fixed).
+    targets = [s for s in targets if s.issue is None]
+    if not targets:
+        await interaction.response.send_message(
+            out_of_use_message(bot, bot.is_admin(interaction.user), service), ephemeral=True)
+        return False
     # Accounts this request may take now: free, and nobody in the queue is waiting for them.
     open_ = [s for s in targets if not s.busy and not (queue is not None and queue.wanted(s))]
     deferred = queued = False
@@ -1605,7 +1615,9 @@ def free_in(bot, checks: dict | None = None, now: float | None = None) -> dict:
     for s in pool(bot).services:
         p, job = s.current, jobs.get(s)
         guess = max(60.0, job_seconds(job[0]) - (now - job[1])) if job else None
-        if p is not None and not p.finished:
+        if s.issue is not None and not s.busy:  # out of use until a bot admin clears it
+            out[s] = None
+        elif p is not None and not p.finished:
             eta = looks.eta_seconds(p, now)
             if eta is None:
                 eta = guess if guess is not None else (
@@ -1736,12 +1748,17 @@ async def _run_build(bot: BaseBot, svc: BuildService, status: discord.Message, l
             await status.edit(**DONE, embed=looks.sharing_embed(name, outcome.minutes))
         except discord.HTTPException:
             pass
+        before = svc.issue
+        context = share_context("auto share after a build", getattr(status, "channel", None), user, status, title)
         try:
-            link = await asyncio.to_thread(svc.share, True)
+            link = await asyncio.to_thread(svc.share, True, context)
         except Exception as e:  # noqa: BLE001 - the result still goes out, with the button to try again
             if not isinstance(e, (BuildNotReady, RuntimeError)):
                 log.exception("auto share failed")
             share_error = friendly_error(str(e) or type(e).__name__, admin)
+            if svc.issue is not None and svc.issue is not before:
+                share_error += SHARE_FAILED_NOTE
+                await report_share_failure(bot, svc)
         leftovers = list(getattr(svc, "last_leftovers", None) or [])
         if link:
             await remember_link(bot, layout, link, title, user.id, outcome.final_png, build_numbers(outcome))
@@ -1813,14 +1830,30 @@ async def share_layout(bot: BaseBot, interaction: discord.Interaction, save: boo
         await interaction.response.send_message(not_yours(service), ephemeral=True)
         return False
     svc = service or BuildPool(allowed).last_built()
+    if svc.issue is not None:
+        await interaction.response.send_message(
+            "That build's account is out of use until the bot's owner sorts out a problem with it. Your layout is "
+            "kept: try again later." + (f" (Account {svc.key}: `/fixed` puts it back.)"
+                                        if bot.is_admin(interaction.user) else ""), ephemeral=True)
+        return False
     if not svc.reserve():
         await interaction.response.send_message(f"{busy_message(bot, svc)} Try again when it's done.", ephemeral=True)
         return False
+    before = svc.issue
+    context = share_context("Save & share button" if save else "/share", getattr(interaction, "channel", None),
+                            interaction.user, getattr(interaction, "message", None), title)
     try:
         await interaction.response.defer(thinking=True)
-        link = await asyncio.to_thread(svc.share, save)
-    except (BuildNotReady, RuntimeError) as e:
-        await interaction.followup.send(f"Can't {'save and ' if save else ''}share yet: {e}")
+        link = await asyncio.to_thread(svc.share, save, context)
+    except Exception as e:
+        flagged = svc.issue is not None and svc.issue is not before
+        if not isinstance(e, (BuildNotReady, RuntimeError)):
+            log.exception("share failed")
+        await interaction.followup.send(f"Can't {'save and ' if save else ''}share yet: "
+                                        f"{friendly_error(str(e) or type(e).__name__, _admin(bot, interaction.user))}"
+                                        + (SHARE_FAILED_NOTE if flagged else ""))
+        if flagged:
+            await report_share_failure(bot, svc)
         return False
     finally:
         free_account(bot, svc)
@@ -1916,6 +1949,8 @@ def accounts_text(bot: BaseBot, checks: dict | None = None) -> str:
             state = "busy (setting up, saving or sharing)"
         elif state in ("offline", "no_game"):
             state = f"{'offline' if state == 'offline' else 'game closed'} ({p})"
+        elif state == "issue":
+            state = f"out of use after a failed share ({p}): `/fixed` once it's sorted"
         lines.append(f"\N{BULLET} **{discord.utils.escape_markdown(name)}**: {state}")
     return "\n".join(lines)
 
@@ -1929,7 +1964,9 @@ def not_ready_message(allowed: list[BuildService], checks: dict, admin: bool = T
     for s in allowed:
         name = f"**{discord.utils.escape_markdown(s.name or 'main')}**"
         state, reason = checks.get(s, ("busy", ""))
-        if s.busy or state == "busy":
+        if s.issue is not None and not s.busy:
+            why.append(f"{name} is out of use after a failed share (`/fixed` puts it back)")
+        elif s.busy or state == "busy":
             why.append(f"{name} is busy")
         elif state == "no_game":
             why.append(f"{name} has the game closed")
@@ -1998,6 +2035,117 @@ async def tell_admins(bot: BaseBot, text: str) -> None:
             log.warning("couldn't send the status DM to %s", uid)
 
 
+# ---- a failed share: the emulator is taken out of use and the owner told -----------
+
+SHARE_FAILED_NOTE = ("\n\nThe bot's owner has been told and will sort it out. Your layout is kept: press "
+                     "Save & share again later.")
+
+
+def share_context(how: str, channel=None, user: discord.abc.User | None = None, message=None,
+                  title: str = "") -> dict:
+    """Where a share was asked for, for the record a failed share leaves (BuildService.flag_issue)."""
+    ctx: dict = {"how": how}
+    if title:
+        ctx["layout"] = title
+    if getattr(channel, "id", None) is not None:
+        ctx["channel_id"] = channel.id
+        ctx["channel"] = f"#{channel.name}" if getattr(channel, "name", None) else "a DM"
+        guild = getattr(channel, "guild", None)
+        if getattr(guild, "id", None) is not None:
+            ctx["server"], ctx["server_id"] = getattr(guild, "name", ""), guild.id
+            ctx["channel_url"] = f"https://discord.com/channels/{guild.id}/{channel.id}"
+    if getattr(user, "id", None) is not None:
+        ctx["member"], ctx["member_id"] = str(user), user.id
+    if message is not None and getattr(message, "jump_url", None):
+        ctx["message_url"] = message.jump_url
+    return ctx
+
+
+def issue_summary(issue: dict, limit: int = 120) -> str:
+    """One line on what went wrong (for /accounts, /status)."""
+    err = " ".join(str(issue.get("error") or "unknown error").split())
+    when = str(issue.get("time", "")).replace("T", " ")[:16]
+    text = f"{err[:limit - 1]}\N{HORIZONTAL ELLIPSIS}" if len(err) > limit else err
+    return f"{text} ({when})" if when else text
+
+
+def issue_dm(svc: BuildService) -> str:
+    """The DM a failed share sends: what failed, on which emulator, in which channel, and where it's logged."""
+    i = svc.issue or {}
+    lines = [f"\N{WARNING SIGN} **Share failed on account {discord.utils.escape_markdown(svc.key)}** "
+             f"(emulator `{i.get('emulator', svc.serial or '?')}`). It's out of use until you fix it and run "
+             f"`/fixed account:{svc.key}`."]
+    if "channel_id" in i:
+        where = f"<#{i['channel_id']}> ({i.get('channel', '')}" + (f" in {i['server']}" if i.get("server") else "") + ")"
+        lines.append(f"**Channel:** {where}" + (f"\n{i['channel_url']}" if i.get("channel_url") else ""))
+    if "member_id" in i:
+        lines.append(f"**Member:** <@{i['member_id']}> ({discord.utils.escape_markdown(str(i.get('member', '')))})")
+    if i.get("layout"):
+        lines.append(f"**Layout:** {discord.utils.escape_markdown(str(i['layout']))}")
+    lines.append(f"**When:** {str(i.get('time', '')).replace('T', ' ')} · {i.get('how', '')} ({i.get('what', 'share')})")
+    if i.get("message_url"):
+        lines.append(f"**Message:** {i['message_url']}")
+    err = str(i.get("error") or "unknown error")
+    kind = f"{i['error_type']}: " if i.get("error_type") else ""
+    lines.append(f"**What went wrong:** ```{(kind + err)[:700]}```")
+    if svc.issues_dir is not None:
+        lines.append(f"Logged in `{svc.issues_dir / 'log.jsonl'}` (with the traceback)"
+                     + (" · screenshot attached" if i.get("screenshot") else ""))
+    return "\n".join(lines)[:1990]
+
+
+async def report_share_failure(bot: BaseBot, svc: BuildService) -> None:
+    """DM the owner (STATUS_DM_DEFAULT, always) and STATUS_DM_IDS about the share that just
+    failed on ``svc``, with the emulator's screenshot if one was taken."""
+    if svc.issue is None:
+        return
+    text = issue_dm(svc)
+    shot = svc.issue.get("screenshot")
+    for uid in sorted(set(STATUS_DM_DEFAULT) | set(getattr(bot, "status_dm_ids", None) or ())):
+        try:
+            user = bot.get_user(uid) or await bot.fetch_user(uid)
+            files = [discord.File(shot)] if shot and Path(shot).exists() else []
+            await user.send(text, files=files)
+        except (discord.HTTPException, AttributeError, OSError):
+            log.warning("couldn't send the failed-share DM to %s", uid)
+
+
+def fixed_text(bot: BaseBot, user: discord.abc.User, account: str = "") -> str:
+    """/fixed: put ``account`` (default: the only one out of use) back in use, and say so."""
+    if not bot.is_admin(user):
+        return "Only bot admins can put an account back in use."
+    if bot.builder is None:
+        return "Building isn't switched on for this bot."
+    flagged = pool(bot).flagged
+    if not flagged:
+        return "No account is out of use."
+    if account:
+        svc = next((s for s in pool(bot).services if s.key == account or s.name == account), None)
+        if svc is None:
+            return f"No account called {account!r}. Out of use: {', '.join(s.key for s in flagged)}."
+    elif len(flagged) == 1:
+        svc = flagged[0]
+    else:
+        return f"Several are out of use: {', '.join(s.key for s in flagged)}. Pick one with `account`."
+    was = svc.clear_issue(by=f"{user} ({user.id})")
+    if was is None:
+        return f"**{discord.utils.escape_markdown(svc.key)}** wasn't out of use."
+    log.info("%s put %s back in use (flagged %s: %s)", user, svc.key, was.get("time"), was.get("error"))
+    kick(bot)  # anyone queued for it can start now
+    return (f"\N{WHITE HEAVY CHECK MARK} **{discord.utils.escape_markdown(svc.key)}** is back in use. "
+            f"(It went wrong at {str(was.get('time', '?')).replace('T', ' ')}: {issue_summary(was, 200)})")
+
+
+def out_of_use_message(bot: BaseBot, admin: bool, service: BuildService | None = None) -> str:
+    """Every account this request could use is out of use after a failed share."""
+    if not admin:
+        return "The bot can't do that right now: it's being fixed. Try again later."
+    names = ", ".join(f"**{discord.utils.escape_markdown(s.key)}**"
+                      for s in ([service] if service is not None else pool(bot).flagged))
+    return (f"Out of use after a failed share: {names}. Fix it, then `/fixed` puts it back "
+            "(`/accounts` shows what went wrong).")
+
+
 async def check_accounts(bot: BaseBot, services: list[BuildService] | None = None) -> dict:
     """{service: (state, reason)} from a quick look at each idle account's emulator (of
     ``services``, default all), all at once. Accounts in use are skipped: they're plainly up,
@@ -2019,6 +2167,8 @@ def account_rows(bot: BaseBot, checks: dict | None = None) -> list[tuple[str, st
             rows.append((name, "building", p))
         elif s.busy:
             rows.append((name, "busy", None))
+        elif s.issue is not None:
+            rows.append((name, "issue", issue_summary(s.issue)))
         elif checks and s in checks and checks[s][0] != "online":
             rows.append((name, checks[s][0], checks[s][1]))
         else:
@@ -2066,7 +2216,7 @@ def help_embed(bot: BaseBot, user: discord.abc.User) -> discord.Embed:
             "`/tokens give` · `take` · `set` · `remove` · `list` · `balance member`: members' tokens\n"
             "`/whitelist add` · `remove` · `list`: who may build for free\n"
             "`/generate` · `/bases` · `/addbase` · `/removebase`\n"
-            + ("`/accounts` · " if pool(bot).multi else "") + "`/servers` · `/announce`"
+            + ("`/accounts` · " if pool(bot).multi else "") + "`/fixed` · `/servers` · `/announce`"
             + (" · `/refund`" if getattr(bot, "shop", None) is not None else "")
             + "\n`/help admin` explains each one."
         ))
@@ -2262,6 +2412,20 @@ def _register_commands(bot: BaseBot) -> None:
         await interaction.response.defer(ephemeral=True, thinking=True)  # the checks take a few seconds
         checks = await check_accounts(bot)
         await interaction.followup.send(embed=looks.accounts_embed(account_rows(bot, checks)), ephemeral=True)
+
+    async def flagged_names(interaction: discord.Interaction, current: str) -> list[app_commands.Choice[str]]:
+        if not bot.is_admin(interaction.user) or bot.builder is None:
+            return []
+        return [app_commands.Choice(name=f"{s.key}: {issue_summary(s.issue, 60)}"[:100], value=s.key)
+                for s in pool(bot).flagged if current.lower() in s.key.lower()][:25]
+
+    @app_commands.default_permissions(administrator=True)  # hidden from members
+    @bot.tree.command(name="fixed", description="Put an account back in use after a failed share took it out "
+                                                "(bot admins only)")
+    @app_commands.describe(account="The account to put back (default: the only one out of use)")
+    @app_commands.autocomplete(account=flagged_names)
+    async def fixed(interaction: discord.Interaction, account: str = ""):
+        await interaction.response.send_message(fixed_text(bot, interaction.user, account.strip()), ephemeral=True)
 
     @bot.tree.command(name="status", description="The build queue, and how long a new build would wait")
     async def status(interaction: discord.Interaction):

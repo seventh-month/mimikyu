@@ -35,6 +35,10 @@ RUN_STEP = re.compile(r"^\[run \d+/\d+\] wall -> \(\d+, \d+\): (placed|corrected
 # the same view and finding the grid when the lawn is covered.
 REF_FRAME = Path("data/autobuild_grid.png")
 REF_GRID = Path("data/autobuild_grid.json")
+# A failed share takes the account's emulator out of use until a bot admin clears it (/fixed):
+# one <account>.json per flagged account, log.jsonl with every failure (and every clear), and a
+# screenshot of the emulator at the moment it failed.
+ISSUES_DIR = Path("data/emulator_issues")
 
 
 class BuildNotReady(Exception):
@@ -133,8 +137,14 @@ class BuildService:
     def __init__(self, icons_dir: str | Path = "data/tray_icons", out_root: str | Path = "out/builds",
                  ref_frame: str | Path = REF_FRAME, ref_grid: str | Path = REF_GRID,
                  serial: str | None = None, adb: str | None = None, device_factory=None, fill: bool = True,
-                 navigate: bool = False, name: str = "", wall_check_every: int = 4, probe=None):
+                 navigate: bool = False, name: str = "", wall_check_every: int = 4, probe=None,
+                 issues_dir: str | Path | None = None):
         self.name = name  # the game account (emulator instance) this service builds on
+        self.serial = serial  # its emulator's adb serial (None: the only one attached)
+        # Where a failed share's flag and log go (None: kept in memory only, as in tests).
+        self.issues_dir = Path(issues_dir) if issues_dir is not None else None
+        # Set by a failed share: the emulator isn't used again until clear_issue (a bot admin's /fixed).
+        self.issue: dict | None = self._load_issue()
         # Check one wall in this many where it landed (1: every wall); see AutoBuilder.
         self.wall_check_every = wall_check_every
         self.icons_dir = Path(icons_dir)
@@ -164,8 +174,10 @@ class BuildService:
         return self._lock.locked() or self._reserved.locked()
 
     def reserve(self) -> bool:
-        """Claim the emulator for one request (False if something else has it). Pair with
-        ``release`` when that request has finished, however it finished."""
+        """Claim the emulator for one request (False if something else has it, or it's flagged
+        with an issue). Pair with ``release`` when that request has finished, however it finished."""
+        if self.issue is not None:
+            return False
         if not self._reserved.acquire(blocking=False):
             return False
         self._cancel.clear()
@@ -193,17 +205,22 @@ class BuildService:
     # Saving an unfinished layout: put the leftmost card in the tray down, try again, this often.
     LEFTOVER_ROUNDS = 6
 
-    def share(self, save: bool = False) -> str:
+    def share(self, save: bool = False, context: dict | None = None) -> str:
         """The share link of the spare layout slot. With ``navigate`` the bot gets to the Layout
         Editor itself (from the village, reloading if disconnected); with ``save`` the game must
         be in Village Edit Mode on that slot (as a build leaves it), and it saves first. If the
         game won't save because something is still in the tray, the leftmost card there goes
-        down in free space and it tries again (``last_leftovers``: the names of what went down)."""
+        down in free space and it tries again (``last_leftovers``: the names of what went down).
+
+        If it fails for any reason, the account is flagged (``issue``, see flag_issue) so its
+        emulator isn't used again until a bot admin clears it; ``context`` (where the share was
+        asked for: channel, member, ...) goes into that record and the log."""
         from .share import NotFinished, ShareError, save_layout, share_link
 
         if not self._lock.acquire(blocking=False):
             raise RuntimeError("a build is running")
         self.last_leftovers: list[str] = []
+        device = None
         try:
             try:
                 device = self.device_factory()
@@ -238,8 +255,97 @@ class BuildService:
                 return share_link(device, self.SHARE_SLOT, log=lambda m: None)
             except ShareError as e:
                 raise BuildNotReady(str(e)) from e
+        except Exception as e:
+            self.flag_issue(e, "save and share" if save else "share", context, device)
+            raise
         finally:
             self._lock.release()
+
+    # ---- issues: a failed share takes the emulator out of use ---------------
+    @property
+    def key(self) -> str:
+        """The account's name for files and messages ("main" when there's only one, unnamed)."""
+        return self.name or "main"
+
+    def _issue_file(self) -> Path | None:
+        if self.issues_dir is None:
+            return None
+        return self.issues_dir / f"{self._file_key}.json"
+
+    @property
+    def _file_key(self) -> str:
+        return re.sub(r"[^\w.-]", "_", self.key)
+
+    def _load_issue(self) -> dict | None:
+        f = self._issue_file()
+        if f is None or not f.exists():
+            return None
+        try:
+            return json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {"account": self.key, "error": f"unreadable issue file {f}"}  # still out of use
+
+    def _log_issue(self, entry: dict) -> None:
+        if self.issues_dir is None:
+            return
+        with open(self.issues_dir / "log.jsonl", "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(entry, default=str) + "\n")
+
+    def flag_issue(self, error: BaseException | str, what: str = "share", context: dict | None = None,
+                   device=None) -> dict:
+        """Take this account's emulator out of use (``reserve`` refuses it) until clear_issue,
+        and keep a record of what went wrong: the error and its traceback, the account and its
+        emulator, ``context`` (where it was asked for) and a screenshot of the emulator now, if
+        ``device`` can still take one. Written to issues_dir (it survives a restart). Returns
+        the record (also ``self.issue``)."""
+        import traceback
+
+        now = datetime.now()
+        entry = {
+            "event": "flagged",
+            "time": now.isoformat(timespec="seconds"),
+            "account": self.key,
+            "emulator": self.serial or "the only emulator attached",
+            "what": what,
+            "error": (str(error) or type(error).__name__) if isinstance(error, BaseException) else str(error),
+            "error_type": type(error).__name__ if isinstance(error, BaseException) else "",
+            **(context or {}),
+        }
+        if isinstance(error, BaseException):
+            entry["traceback"] = "".join(traceback.format_exception(type(error), error, error.__traceback__))
+        if self.issues_dir is not None:
+            try:
+                self.issues_dir.mkdir(parents=True, exist_ok=True)
+                if device is not None:
+                    try:
+                        frame = device.screenshot()
+                        shot = self.issues_dir / f"{now:%Y%m%d-%H%M%S}-{self._file_key}.png"
+                        if cv2.imwrite(str(shot), frame):
+                            entry["screenshot"] = str(shot)
+                    except Exception:  # noqa: BLE001 - the emulator may be gone: the record matters more
+                        pass
+                self._issue_file().write_text(json.dumps(entry, indent=1, default=str), encoding="utf-8")
+                self._log_issue(entry)
+            except OSError:
+                pass  # still out of use (in memory) even if the disk write failed
+        self.issue = entry
+        return entry
+
+    def clear_issue(self, by: str = "") -> dict | None:
+        """Put the emulator back in use (a bot admin fixed it). Returns the issue it had, or None."""
+        was = self.issue
+        if was is None:
+            return None
+        self.issue = None
+        f = self._issue_file()
+        if f is not None:
+            try:
+                f.unlink(missing_ok=True)
+                self._log_issue({"event": "cleared", "time": datetime.now().isoformat(timespec="seconds"),
+                                 "account": self.key, "by": by, "flagged_at": was.get("time")})
+            except OSError:
+                pass
+        return was
 
     def heal(self, state: str) -> bool:
         """The watchdog's fix-up on an idle account (reserve it first): open the game if it's
@@ -641,9 +747,11 @@ class BuildPool:
     @classmethod
     def from_accounts(cls, accounts, adb: str | None = None, navigate: bool = True,
                       out_root: str | Path = "out/builds", data_root: str | Path = "data/accounts",
-                      **kwargs) -> "BuildPool":
-        """``accounts``: (name, serial) pairs. One account keeps the old single-account folders."""
+                      issues_dir: str | Path | None = ISSUES_DIR, **kwargs) -> "BuildPool":
+        """``accounts``: (name, serial) pairs. One account keeps the old single-account folders.
+        ``issues_dir``: where failed shares flag an account (see BuildService.flag_issue)."""
         accounts = list(accounts)
+        kwargs["issues_dir"] = issues_dir
         if len(accounts) <= 1:
             name, serial = accounts[0] if accounts else ("", None)
             return cls([BuildService(serial=serial, adb=adb, navigate=navigate, name=name, out_root=out_root,
@@ -689,6 +797,11 @@ class BuildPool:
 
     def get(self, name: str) -> BuildService | None:
         return next((s for s in self.services if s.name == name), None)
+
+    @property
+    def flagged(self) -> list[BuildService]:
+        """The accounts out of use after a failed share, until a bot admin clears them."""
+        return [s for s in self.services if s.issue is not None]
 
     def reserve_free(self) -> BuildService | None:
         """Claim the first free account (``release`` it when done), or None if all are busy."""

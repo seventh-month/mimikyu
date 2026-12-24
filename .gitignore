@@ -62,3 +62,6 @@ desktop.ini
 
 # --- Editor SDK bundling (web/sdk: npm install && npm run build -> web/discord-sdk.js) ---
 web/sdk/node_modules/
+
+# Failed-share records: flags, log and screenshots (basebot/remote_build.py ISSUES_DIR)
+data/emulator_issues/

@@ -90,7 +90,7 @@ def test_save_and_share_keeps_the_link(tmp_path):
     from basebot.remote_build import BuildService
 
     class Service(BuildService):
-        def share(self, save=False):
+        def share(self, save=False, context=None):
             return "https://link.clashofclans.com/en?action=OpenLayout&id=y"
 
     class Response:

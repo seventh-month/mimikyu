@@ -687,3 +687,25 @@ def test_saving_an_unfinished_layout_puts_the_leftovers_down_and_tries_again(tmp
     with pytest.raises(BuildNotReady):
         svc.share(save=True)
     assert len(svc.last_leftovers) == svc.LEFTOVER_ROUNDS
+
+
+def test_modals_fit_discord_limits():
+    """Discord refuses a whole modal (400, error 50035) if any title or label is over 45
+    characters, or a description or placeholder over 100."""
+    from basebot.bot import AnnounceModal, BaseBot, RescanModal
+
+    limits = {"title": 45, "label": 45, "description": 100, "placeholder": 100}
+
+    def check(node, where="modal"):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                if key in limits and isinstance(value, str):
+                    assert 1 <= len(value) <= limits[key], f"{where}.{key} is {len(value)} long: {value!r}"
+                check(value, f"{where}.{key}")
+        elif isinstance(node, list):
+            for i, item in enumerate(node):
+                check(item, f"{where}[{i}]")
+
+    bot = BaseBot(None, None)
+    check(RescanModal(bot, SimpleNamespace(filename="a.png", size=10), "x" * 80).to_dict(), "RescanModal")
+    check(AnnounceModal(bot).to_dict(), "AnnounceModal")

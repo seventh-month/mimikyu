@@ -339,7 +339,7 @@ def test_a_finished_build_is_saved_and_shared_without_a_button(tmp_path, monkeyp
     outcome = BuildOutcome(BuildReport([StepResult("cannon", 10, 10, "placed")]), "summary", tmp_path, b"", b"", 11.0)
     monkeypatch.setattr(main, "build", lambda *a, **kw: outcome)
 
-    def share(save=False):
+    def share(save=False, context=None):
         shares.append(save)
         main.last_leftovers = ["Bomb"]
         return link
