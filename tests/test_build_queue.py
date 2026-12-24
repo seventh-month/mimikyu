@@ -121,9 +121,18 @@ def test_a_build_waits_in_the_queue_and_starts_when_the_account_frees(tmp_path):
 
 
 def test_new_requests_dont_jump_the_queue(tmp_path):
+    import threading
+
     from basebot.bot import BaseBot, start_build
 
-    svc = BuildService(out_root=tmp_path, name="main")
+    gate = threading.Event()
+
+    class Service(BuildService):
+        def preflight(self):  # holds the account until the test is done looking (never touches adb)
+            gate.wait(5)
+            raise BuildNotReady("stopped for the test")
+
+    svc = Service(out_root=tmp_path, name="main")
     bot = BaseBot(None, None, BuildPool([svc]), frozenset({1, 2, 3}))
     sent, channel = [], Channel()
 
@@ -135,6 +144,7 @@ def test_new_requests_dont_jump_the_queue(tmp_path):
         second = asyncio.create_task(start_build(bot, ask(3, sent, channel), base(), "b"))
         await asyncio.sleep(0.05)
         assert bot.queue.find(3) is not None  # behind the first, even though the account looked free
+        gate.set()
         for t in (first, second):
             t.cancel()
         await asyncio.gather(first, second, return_exceptions=True)

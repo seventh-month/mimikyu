@@ -47,36 +47,66 @@ saying what changed. Each area is worked on in its own session and branch.
 
 ## C. Build payment, queue, resume and share (`bot.py` `start_build` and build handlers, `remote_build.py` build/share, `build_queue.py`)
 
-- [ ] **1. Pressing Build it twice gives a free build or a free token** (checked). `ticket.built`
+Tests for this section: `tests/test_build_edge_cases.py`.
+
+- [x] **1. Pressing Build it twice gives a free build or a free token** (checked). `ticket.built`
   is only set after `_start_build` returns (bot.py ~1331-1351), which can be minutes when queued.
   Queued: the second press gets "you already have a build waiting" and `give_back` refunds the
   scan's token. Two free accounts: two builds for one token.
-- [ ] **2. A restart loses the queue, jobs and started_by with no refund.** Tokens are taken before
+  Fixed: the scan's ticket is reserved (`built`) before `_start_build` and released if the build
+  doesn't start; a second press while it starts or waits is refused before any token is taken, and
+  so is any new build while the member already has one in the queue.
+- [x] **2. A restart loses the queue, jobs and started_by with no refund.** Tokens are taken before
   joining the queue (bot.py ~1334); `BuildQueue`, `jobs`, `started_by`, `open_tickets` are
   memory-only (bot.py ~172-175). No build/scan view is re-registered (no `add_view` outside buy.py),
   so Cancel, Leave queue, Save & share fail after a restart and progress cards stay on "building".
   At least refund queued paid builds (persist the queue or the charges).
-- [ ] **13. `/resume` with nothing to resume may start an empty build that wipes slot 3.**
+  Fixed: `data/build_state.json` (`BuildLedger`) keeps paid builds that haven't started, running
+  builds' progress cards and `started_by`. On startup (`recover_builds`) those tokens are given back
+  with a ping in the channel, the cards say the restart stopped the build (`/resume` carries on),
+  and `started_by` comes back. Cancel (`add_view` per account), Save & share and Leave queue
+  (`DynamicItem`s named by run folder / queue place) keep answering after a restart. Not done:
+  `open_tickets` (an unbuilt paid scan's carry-over) and scan buttons (area B, issue 28).
+- [x] **13. `/resume` with nothing to resume may start an empty build that wipes slot 3.**
   bot.py ~3333 calls `start_build(Layout(), pay=False)` when `mine()` is empty (paying member after
   a restart, or who never built). No empty-layout check was found, so preflight would press
   Remove All and auto-share a junk base. Reproduce, then refuse empty layouts / reply directly.
-- [ ] **14. `/resume` while a build is still running** queues a replay of it: `last_stopped()`
+  Fixed (reproduced first: setup ran on an empty layout): `/resume` replies directly ("You don't
+  have a build to carry on with", busy, out of use) and `start_build` refuses empty layouts.
+- [x] **14. `/resume` while a build is still running** queues a replay of it: `last_stopped()`
   (remote_build.py ~560) doesn't know the run is live, so it runs again afterwards and shares twice.
-- [ ] **15. `/resume` after slot 3 was disturbed places pieces wrongly.** A failed preflight (Remove
+  Fixed: `BuildService.live_run` marks the running build (not "stopped"), and `/resume` on a busy
+  account says to try again once it's done instead of queueing.
+- [x] **15. `/resume` after slot 3 was disturbed places pieces wrongly.** A failed preflight (Remove
   All pressed) or a replay/layout-link capture (`_leave_edit_mode`, navigate.py ~142-153, ~215)
   puts placed pieces back in the tray without a new run folder; the resume assumes they're on the map.
-- [ ] **16. An old Save & share button (up to 6 h, bot.py ~1794) saves whatever is in slot 3 now**,
+  Fixed: each account records what slot 3 holds (`<out_root>/slot3.json`): a build sets it, a
+  preflight's Remove All and a replay or layout-link capture clear it (a saved build survives a
+  capture). `/resume` refuses with a plain message, and so does `preflight_resume` (a resume that
+  waited in the queue). Follow-up for area D: `heal` reopening a closed game also loses an unsaved
+  build; it could call `disturb_slot` too.
+- [x] **16. An old Save & share button (up to 6 h, bot.py ~1794) saves whatever is in slot 3 now**,
   and `remember_link` (bot.py ~1861) links the old layout to the new base's link.
-- [ ] **17. Every share failure takes the account out of use** (checked), including `NotFinished`
+  Fixed: the button names its build's run folder and only saves while slot 3 still holds that
+  build (checked once the account is reserved); otherwise it says the build isn't in the game any
+  more. Its layout, title and picture come from the run folder.
+- [x] **17. Every share failure takes the account out of use** (checked), including `NotFinished`
   "no room for leftovers" (remote_build.py ~239-260), a layout problem. The message says press
   Save & share, which then refuses (bot.py ~1833). Queued members for that account wait forever
   with their token spent (`reserve()` fails in `pump_queue`, bot.py ~1535) until `/fixed`.
-- [ ] **19. Progress message or channel deleted mid-build: the result is never posted.** The final
+  Fixed: `NotFinished` becomes `LayoutNotFinished` and doesn't flag the account; the member gets a
+  plain message and the owner a DM. `pump_queue` drops queued requests whose every account is out
+  of use, pinging them in the channel with their token given back.
+- [x] **19. Progress message or channel deleted mid-build: the result is never posted.** The final
   `status.edit` / `status.channel.send` calls (bot.py ~1726-1774) have no error handling; NotFound
   aborts before the result (and any Save & share button) is sent.
-- [ ] **22. Any whitelisted member can cancel, resume or share another member's build.** For
+  Fixed: a failed card edit is posted in the channel instead, and if the channel is gone the
+  result (with its buttons) or how the build ended goes to the member by DM.
+- [x] **22. Any whitelisted member can cancel, resume or share another member's build.** For
   non-paying members `mine()` returns every account they can use (bot.py ~1282), contradicting
   "Only whoever started it can cancel".
+  Fixed: `mine()` gives everyone only the accounts whose newest build they started; bot admins
+  (WHITELIST_ADMINS) and the owner (BUILD_USER_IDS) can still act on any build.
 
 ## D. Emulator, watchdog and operations (`device.py`, `remote_build.py` watchdog, `pace.py`, `mumu_ipc.py`)
 

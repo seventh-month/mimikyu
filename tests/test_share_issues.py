@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from basebot.layout import Layout
+from basebot.layout import Building, Layout
 from basebot.remote_build import BuildNotReady, BuildPool, BuildService
 
 OWNER = 1369326130623942706
@@ -136,7 +136,8 @@ def test_save_and_share_failing_dms_the_owner_and_takes_the_account_out(tmp_path
     monkeypatch.setattr(svc, "share", lambda *a, **kw: pytest.fail("used a flagged emulator"))
     assert asyncio.run(share_layout(bot, interaction(42, sent), save=True, service=svc)) is False
     assert "out of use" in sent[-1]
-    assert asyncio.run(start_build(bot, interaction(42, sent), Layout(), "x", service=svc)) is False
+    one = Layout(buildings=[Building("cannon", 3, 3)])
+    assert asyncio.run(start_build(bot, interaction(42, sent), one, "x", service=svc)) is False
     assert "being fixed" in sent[-1]
 
     # Only a bot admin clears it.

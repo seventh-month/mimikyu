@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from basebot.layout import Layout
+from basebot.layout import Building, Layout
 from basebot.remote_build import BuildNotReady, BuildPool, BuildService
 from basebot.whitelist import Grant, Whitelist
 
@@ -117,11 +117,13 @@ def test_builds_only_go_to_allowed_accounts(tmp_path):
     main, alt = Service(out_root=tmp_path / "a", name="main"), Service(out_root=tmp_path / "b", name="alt")
     bot = BaseBot(None, None, BuildPool([main, alt]), whitelist=wl)
 
-    asyncio.run(start_build(bot, interaction(member(ALICE)), Layout(), "x"))
+    one = Layout(buildings=[Building("cannon", 3, 3)])  # an empty layout is refused before any account
+    asyncio.run(start_build(bot, interaction(member(ALICE)), one, "x"))
     assert tried == ["alt"]  # main was free too, but isn't hers
     assert alt.reserve()
     i = interaction(member(ALICE))
-    assert asyncio.run(start_build(bot, i, Layout(), "x")) is False
+    bot.queue = None  # no queue: a busy bot turns the build away
+    assert asyncio.run(start_build(bot, i, one, "x")) is False
     assert "busy" in i.response.sent[-1] and "account" not in i.response.sent[-1]  # no account names
     alt.release()
 
@@ -130,7 +132,7 @@ def test_builds_only_go_to_allowed_accounts(tmp_path):
     assert i.response.sent == ["That isn't one of your builds."]
     i = interaction(member(ALICE))
     assert asyncio.run(share_layout(bot, i, save=True, service=main)) is False
-    assert i.response.sent == ["That isn't one of your builds."]
+    assert i.response.sent[-1].startswith("You can only save and share your own builds")  # none started
     i = interaction(member(BOB))
     assert asyncio.run(start_build(bot, i, Layout(), "x")) is False
     assert i.response.sent == ["You don't have access to building."]
