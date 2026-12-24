@@ -1738,7 +1738,8 @@ async def _start_build(bot: BaseBot, interaction: discord.Interaction, layout: L
         log.warning("a build couldn't start on %s: %s", svc.key, e,
                     extra=asked_by(interaction, "starting a build", title))
         await _tell(interaction, queued,
-                    f"Can't start yet{where}: {friendly_error(e, _admin(bot, interaction.user))}")
+                    f"Can't start yet{where}: {friendly_error(e, _admin(bot, interaction.user))}"
+                    + await refund_lost(bot, svc, interaction.user, e))
         return False
     except Exception as e:  # noqa: BLE001 - say so, rather than leave Discord "thinking" for ever
         free_account(bot, svc)
@@ -1775,6 +1776,8 @@ async def _start_build(bot: BaseBot, interaction: discord.Interaction, layout: L
     if not resume:
         bot.started_by[svc] = interaction.user.id  # who may cancel, resume, save and share it
         build_ledger(bot).starter(svc.key, interaction.user.id)
+        payment = BUILD_PAYMENT.get()
+        build_ledger(bot).payer(svc.key, payment.user if payment is not None else None, _channel_id(interaction))
     build_ledger(bot).run(svc.key, interaction.user.id, getattr(getattr(status, "channel", None), "id", None),
                           getattr(status, "id", None), title)  # a restart ends this card (recover_builds)
     asyncio.create_task(run_build(bot, status, layout, title, prepared, interaction.user, resume, svc, cancel))
@@ -2140,7 +2143,8 @@ async def _run_build(bot: BaseBot, svc: BuildService, status: discord.Message, l
             svc.current.finished = True  # shown as busy from now on, not as building
         await _end_card(status, user, embed=looks.stopped_embed(name, (
             f"The build stopped responding, so it was ended. The bot's owner has been told.\n\n`{again}` carries on "
-            f"from where it got to, once the bot is free again.{back}"), cancelled=False))
+            f"from where it got to, once the bot is free again.{back}"), cancelled=False),
+            ping=_stopped_ping(name, back, payment))
         await tell_admins(bot, f"\N{WARNING SIGN} The build on {svc.key} did nothing for {STALL_AFTER // 60} minutes, so "
                                "it was ended. " + ("Its emulator is still not answering, so the account isn't used "
                                                    "until it does: restart that emulator, then the bot if the account "
@@ -2158,14 +2162,16 @@ async def _run_build(bot: BaseBot, svc: BuildService, status: discord.Message, l
         log.warning("a build didn't start: %s", e, exc_info=e, extra=build_details(svc, status, user, title))
         back = _give_back_if_nothing_placed(bot, svc, payment)
         await _end_card(status, user, embed=looks.stopped_embed(
-            name, f"Didn't start: {friendly_error(e, admin)}{back}", cancelled=False))
+            name, f"Didn't start: {friendly_error(e, admin)}{back}", cancelled=False),
+            ping=_stopped_ping(name, back, payment))
         return
     except Exception as e:  # noqa: BLE001 - report anything to the channel
         log.exception("build failed", extra=build_details(svc, status, user, title))
         back = _give_back_if_nothing_placed(bot, svc, payment)
         text = (f"{e}\n\nSort that out in the game, then use `{again}` to carry on from where it got to."
                 if admin else f"{friendly_error(e, False)}\n\n`{again}` carries on from where it got to.")
-        await _end_card(status, user, embed=looks.stopped_embed(name, text + back, cancelled=False))
+        await _end_card(status, user, embed=looks.stopped_embed(name, text + back, cancelled=False),
+                        ping=_stopped_ping(name, back, payment))
         return
     finally:
         ticker.cancel()
@@ -2195,6 +2201,7 @@ async def _run_build(bot: BaseBot, svc: BuildService, status: discord.Message, l
                 await report_share_failure(bot, svc)
         leftovers = list(getattr(svc, "last_leftovers", None) or [])
         if link:
+            build_ledger(bot).take_payer(svc.key)  # saved: they have what they paid for
             await remember_link(bot, layout, link, title, user.id, outcome.final_png, build_numbers(outcome))
     try:
         await status.edit(**DONE, embed=discord.Embed(
@@ -2234,12 +2241,46 @@ async def _post(status, user: discord.abc.User, make) -> bool:
         return False
 
 
-async def _end_card(status, user: discord.abc.User, embed: discord.Embed) -> None:
-    """Show how a build ended on its progress card, or (the card was deleted) post it instead."""
+async def _end_card(status, user: discord.abc.User, embed: discord.Embed, ping: str = "") -> None:
+    """Show how a build ended on its progress card, or (the card was deleted) post it instead.
+    ``ping``: also said in the channel with a ping, as Discord tells nobody about an edited card."""
     try:
         await status.edit(**DONE, embed=embed)
     except discord.HTTPException:
+        await _post(status, user, lambda: {"embed": embed})  # that pings them too
+        return
+    if not ping:
+        return
+    try:
+        await status.channel.send(f"{user.mention} {ping}")
+    except (discord.HTTPException, AttributeError):
         await _post(status, user, lambda: {"embed": embed})
+
+
+def _stopped_ping(name: str, back: str, payment: Payment | None) -> str:
+    """The ping when a problem stopped a build. ``back``: _give_back_if_nothing_placed's note."""
+    if back:
+        return f"Your build of **{name}** stopped because of a problem before anything was placed. {GAVE_BACK}"
+    return (f"Your build of **{name}** stopped because of a problem. `/resume` carries on from where it got to"
+            + (" for free. If the game lost the pieces, `/resume` finds out and gives your token back."
+               if payment is not None else "."))
+
+
+async def refund_lost(bot: BaseBot, svc: BuildService, user: discord.abc.User, error: BaseException) -> str:
+    """``error`` says the game closed and lost the build in slot 3 (SlotGone): give whoever paid for
+    it their token back, once. Returns " <note>" for ``user``, who asked; if someone else paid, they're
+    told in the channel they built in."""
+    if not isinstance(error, SlotGone):
+        return ""
+    paid = build_ledger(bot).take_payer(svc.key)
+    if paid is None or not bot.tokens.known(paid["user"]):
+        return ""
+    bot.tokens.refund(paid["user"], "build lost when the game closed")
+    if paid["user"] == user.id:
+        return f" {GAVE_BACK}"
+    await _post_in(bot, paid.get("channel"), f"<@{paid['user']}> The game closed and lost the pieces of your build, so "
+                                             f"it can't carry on. {GAVE_BACK}")
+    return " The token it cost was given back to the member who paid."
 
 
 def _give_back_if_nothing_placed(bot: BaseBot, svc: BuildService, payment: Payment | None) -> str:
@@ -2247,7 +2288,10 @@ def _give_back_if_nothing_placed(bot: BaseBot, svc: BuildService, payment: Payme
     p = svc.current
     if payment is None or (p is not None and p.done):
         return ""
-    return f"\n\n\N{ADMISSION TICKETS} {GAVE_BACK}" if payment.give_back(bot, "build failed") else ""
+    if not payment.give_back(bot, "build failed"):
+        return ""
+    build_ledger(bot).take_payer(svc.key)
+    return f"\n\n\N{ADMISSION TICKETS} {GAVE_BACK}"
 
 
 class SaveShareButton(discord.ui.DynamicItem[discord.ui.Button],
@@ -2386,7 +2430,8 @@ async def share_layout(bot: BaseBot, interaction: discord.Interaction, save: boo
         flagged = svc.issue is not None and svc.issue is not before
         log_failed_save(svc, e, context)
         if isinstance(e, SlotUnsure):  # the game was closed since: nothing was saved, the account stays in use
-            await interaction.followup.send(NOT_IN_SLOT if isinstance(e, SlotGone) else str(e))
+            await interaction.followup.send((NOT_IN_SLOT if isinstance(e, SlotGone) else str(e))
+                                            + await refund_lost(bot, svc, interaction.user, e))
             return False
         if isinstance(e, LayoutNotFinished):  # a layout problem: the account stays in use
             admin = _admin(bot, interaction.user)
@@ -2402,6 +2447,7 @@ async def share_layout(bot: BaseBot, interaction: discord.Interaction, save: boo
     finally:
         free_account(bot, svc)
     if save:
+        build_ledger(bot).take_payer(svc.key)  # saved: they have what they paid for
         await remember_link(bot, layout, link, title, interaction.user.id, screenshot, numbers)
     where = f"Account {svc.name} · layout slot {svc.SHARE_SLOT}" if accounts.multi and svc.name and \
         bot.is_admin(interaction.user) else ""
@@ -2816,6 +2862,10 @@ async def recover_builds(bot: BaseBot) -> None:
             await channel.get_partial_message(r["message"]).edit(embed=embed, view=None, attachments=[])
         except (discord.HTTPException, AttributeError):
             log.warning("couldn't end the progress card of %s's build after the restart", account)
+        if r.get("user"):  # Discord tells nobody about an edited card
+            await _post_in(bot, r["channel"], f"<@{r['user']}> The bot restarted during your build of **"
+                                              f"{discord.utils.escape_markdown(str(r.get('title') or ''))}**. "
+                                              "`/resume` carries on from where it got to.")
 
 
 async def _post_in(bot: BaseBot, channel_id: int | None, text: str) -> None:

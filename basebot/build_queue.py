@@ -191,6 +191,8 @@ class BuildLedger:
       build stopped (``/resume`` carries on) instead of leaving it on "building".
     * ``tickets``: paid scans that haven't been built yet (ticket id -> who paid). Their token isn't
       in the balance any more, so forgetting them would lose it.
+    * ``payers``: account -> who paid a token for the build in its slot 3 (and where they asked for
+      it), until it's saved: given back if the game loses that build in a crash.
     * ``started_by``: account -> who started its newest build (who may cancel, resume and share it).
     """
 
@@ -200,6 +202,7 @@ class BuildLedger:
         self.running: dict[str, dict] = {}
         self.started_by: dict[str, int] = {}
         self.tickets: dict[str, int] = {}
+        self.payers: dict[str, dict] = {}
         if self.path and self.path.exists():
             try:
                 raw = json.loads(self.path.read_text(encoding="utf-8"))
@@ -207,6 +210,7 @@ class BuildLedger:
                 self.running = {str(k): dict(v) for k, v in raw.get("running", {}).items()}
                 self.started_by = {str(k): int(v) for k, v in raw.get("started_by", {}).items()}
                 self.tickets = {str(k): int(v) for k, v in raw.get("tickets", {}).items()}
+                self.payers = {str(k): dict(v) for k, v in raw.get("payers", {}).items()}
             except (ValueError, TypeError, AttributeError, OSError):
                 pass  # an unreadable file only loses what it remembered; never stop the bot over it
 
@@ -265,6 +269,21 @@ class BuildLedger:
             self.started_by[account] = user
             self._save()
 
+    def payer(self, account: str, user: int | None, channel: int | None = None) -> None:
+        """A new build started on ``account``: who paid for it (None: nobody had to)."""
+        if user is None:
+            self.take_payer(account)
+        else:
+            self.payers[account] = {"user": user, "channel": channel}
+            self._save()
+
+    def take_payer(self, account: str) -> dict | None:
+        """Who paid for ``account``'s build, and forget it: its token is given back now, or was used."""
+        got = self.payers.pop(account, None)
+        if got is not None:
+            self._save()
+        return got
+
     def _save(self) -> None:
         if self.path is None:
             return
@@ -272,7 +291,8 @@ class BuildLedger:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             tmp = self.path.with_suffix(".tmp")
             tmp.write_text(json.dumps({"pending": self.pending, "running": self.running,
-                                       "started_by": self.started_by, "tickets": self.tickets}, indent=1),
+                                       "started_by": self.started_by, "tickets": self.tickets,
+                                       "payers": self.payers}, indent=1),
                            encoding="utf-8")
             os.replace(tmp, self.path)
         except OSError:

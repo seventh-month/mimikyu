@@ -131,6 +131,11 @@ Tests for this section: `tests/test_build_edge_cases.py`.
   tiles with something on them with those before the game closed (`slotcheck.py`: the run's last
   picture, `stopped.png` or `final.png`, and its log). The same: it carries on. Different: it's refused
   and slot 3 counts as cleared. Can't tell: it's refused, nothing changes, and it can be tried again.
+  A build that stops because the game closed notes it at once, so it's checked even if someone opens
+  the game before the watchdog looks. Rules (2026-12-24): the member is pinged when a problem
+  stops their build, and if the check finds the pieces gone, whoever paid gets the token back, once
+  (`BuildLedger.payers`, `refund_lost`), unless the build was saved. A stopped build that another
+  build or a replay clears first isn't refunded.
   Neither takes the account out of use, and a saved build isn't checked. The tolerances were chosen on
   the simulated editor and still need a try on the real game. Reload game after a disconnect doesn't clear it: a build that
   disconnects part way already carries on after a reload, relying on the pieces still being there.

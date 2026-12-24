@@ -2,6 +2,7 @@
 
 import asyncio
 import shutil
+from types import SimpleNamespace
 
 import cv2
 import numpy as np
@@ -11,6 +12,7 @@ from basebot import share
 from basebot.layout import Building, Layout
 from basebot.remote_build import SLOT_GONE, BuildPool, BuildService, SlotGone, SlotUnsure
 from basebot.slotcheck import still_there
+from basebot.tray import IconLibrary
 from test_autobuild import LABELS, blank_editor, edit_mode, grid, make_library  # noqa: F401  (fixtures)
 from test_remote_build import HangingEditor
 
@@ -144,6 +146,118 @@ def test_save_and_share_looks_first(closed, monkeypatch):
     svc._set_slot(run)
     svc.doubt_slot("the game was closed")
     assert press()[0] and saved == [4] and svc.slot()["saved"]
+
+
+class Chat:
+    """The channel a build is asked for in: every post, and every edit of its card."""
+    id = 555
+
+    def __init__(self):
+        self.posts, self.edits = [], []
+
+    async def send(self, content=None, **kw):
+        self.posts.append(content)
+
+        async def edit(**kw):
+            self.edits.append(kw["embed"].description)
+        return SimpleNamespace(edit=edit, channel=self, id=7)
+
+
+def crash(tmp_path, stopped, monkeypatch, after):
+    """Alice's paid build, on a game that closes after ``after`` pieces: (bot, account, game, chat)."""
+    import basebot.bot as botmod
+    from test_build_edge_cases import ALICE, Said, ask, paying_bot
+
+    root, reopened = stopped
+    shutil.copytree(root / "icons", tmp_path / "icons")
+    game = reopened()
+    game.placed.clear()
+    game.hang_after, game.hung = after, not after
+    game.shell = lambda *a: ""  # no "disconnected" dialog, and no process: the game is gone
+    svc = BuildService(icons_dir=tmp_path / "icons", out_root=tmp_path / "builds", name="main", fill=False,
+                       device_factory=lambda: game)
+    monkeypatch.setattr(svc, "preflight", lambda: (game, IconLibrary(tmp_path / "icons"), game.grid, game.base))
+    bot, tokens = paying_bot(tmp_path, svc)
+    chat, i = Chat(), ask(ALICE, Said())
+    i.channel = chat
+    bot.get_channel = lambda cid: chat if cid == chat.id else None
+
+    async def go():
+        assert await botmod.start_build(bot, i, LAYOUT, "Mine")
+        await asyncio.wait(asyncio.all_tasks() - {asyncio.current_task()}, timeout=60)
+    asyncio.run(go())
+    assert tokens.balance(ALICE) == (0 if after else 1)
+    game.hung = False  # someone opens it again
+    return bot, svc, game, chat
+
+
+def test_a_crash_that_loses_the_build_pings_and_gives_the_token_back_once(tmp_path, stopped, monkeypatch):
+    from basebot.bot import NOT_IN_SLOT, resume_build, share_layout
+    from basebot.build_queue import BuildLedger
+    from test_build_edge_cases import ALICE, Said, ask
+
+    bot, svc, game, chat = crash(tmp_path, stopped, monkeypatch, after=2)
+    assert chat.posts[1:] == [f"<@{ALICE}> Your build of **Mine** stopped because of a problem. `/resume` carries on "
+                              "from where it got to for free. If the game lost the pieces, `/resume` finds out and "
+                              "gives your token back."]
+    assert svc.slot()["check"]  # noted at once, not only when the watchdog looks
+
+    game.placed.clear()  # it didn't keep them
+    bot.build_state = BuildLedger(tmp_path / "build_state.json")  # who paid survives a restart
+    said = Said()
+    assert not asyncio.run(resume_build(bot, ask(ALICE, said)))
+    assert said.last.endswith("Start a new build instead. Your token was given back.")
+    assert bot.tokens.balance(ALICE) == 1
+
+    said = Said()  # once, however they ask again
+    assert not asyncio.run(resume_build(bot, ask(ALICE, said))) and said.last == SLOT_GONE
+    svc._set_slot(svc.newest_run(), check=True)
+    asyncio.run(share_layout(bot, ask(ALICE, said), save=True, service=svc, run=svc.newest_run()))
+    assert said.last == NOT_IN_SLOT and bot.tokens.balance(ALICE) == 1
+
+
+def test_a_crash_that_keeps_the_build_costs_and_refunds_nothing(tmp_path, stopped, monkeypatch):
+    from test_build_edge_cases import ALICE
+
+    bot, svc, game, _ = crash(tmp_path, stopped, monkeypatch, after=2)
+    svc.check_slot(game)  # what /resume does first
+    assert not svc.slot()["check"] and bot.tokens.balance(ALICE) == 0
+    assert bot.build_state.payers["main"]["user"] == ALICE  # if a later crash loses it, she still gets it back
+
+
+def test_an_admin_finding_the_build_gone_refunds_the_member_who_paid(tmp_path, stopped, monkeypatch):
+    from basebot.bot import resume_build
+    from test_build_edge_cases import ADMIN, ALICE, Said, ask
+
+    bot, svc, game, chat = crash(tmp_path, stopped, monkeypatch, after=2)
+    game.placed.clear()
+    said = Said()
+    assert not asyncio.run(resume_build(bot, ask(ADMIN, said)))
+    assert "given back to the member who paid" in said.last
+    assert bot.tokens.balance(ALICE) == 1 and chat.posts[-1].startswith(f"<@{ALICE}> The game closed and lost")
+
+
+def test_a_crash_before_anything_was_placed_refunds_only_once(tmp_path, stopped, monkeypatch):
+    from basebot.bot import refund_lost
+    from test_build_edge_cases import ALICE, Said, ask
+
+    bot, svc, _, chat = crash(tmp_path, stopped, monkeypatch, after=0)
+    assert chat.posts[-1] == (f"<@{ALICE}> Your build of **Mine** stopped because of a problem before anything was "
+                              "placed. Your token was given back.")
+    assert asyncio.run(refund_lost(bot, svc, ask(ALICE, Said()).user, SlotGone(SLOT_GONE))) == ""
+    assert bot.tokens.balance(ALICE) == 1
+
+
+def test_a_saved_build_isnt_refunded(tmp_path, stopped, monkeypatch):
+    from basebot.bot import refund_lost, share_layout
+    from test_build_edge_cases import ALICE, Said, ask
+
+    bot, svc, _, _ = crash(tmp_path, stopped, monkeypatch, after=2)
+    monkeypatch.setattr(share, "save_layout", lambda device, log=print: None)
+    monkeypatch.setattr(share, "share_link", lambda device, slot=3, log=print: LINK)
+    who = ask(ALICE, Said())
+    assert asyncio.run(share_layout(bot, who, save=True, service=svc, run=svc.newest_run()))
+    assert asyncio.run(refund_lost(bot, svc, who.user, SlotGone(SLOT_GONE))) == "" and bot.tokens.balance(ALICE) == 0
 
 
 def test_a_little_noise_is_allowed_but_no_missing_piece():

@@ -225,12 +225,14 @@ def test_a_restart_gives_back_the_tokens_of_builds_that_never_started(tmp_path):
     asyncio.run(recover_builds(again))
     assert again.tokens.balance(ALICE) == 1  # her queued build never started: token back
     assert posts == [f"<@{ALICE}> The bot restarted before your build of **Alice's base** could start. "
-                     "Your token was given back. Start it again when you're ready."]
+                     "Your token was given back. Start it again when you're ready.",
+                     f"<@{BOB}> The bot restarted during your build of **Bob's base**. `/resume` carries on from where "
+                     "it got to."]
     assert "restarted during this build" in edits[0]["embed"].description and edits[0]["view"] is None
     assert again.started_by[svc2] == BOB  # Bob can still /resume and share his build
     assert not again.build_state.pending and not again.build_state.running
     asyncio.run(recover_builds(again))  # once only
-    assert again.tokens.balance(ALICE) == 1 and len(posts) == 1
+    assert again.tokens.balance(ALICE) == 1 and len(posts) == 2
 
     # The old buttons answer instead of failing.
     said = Said()

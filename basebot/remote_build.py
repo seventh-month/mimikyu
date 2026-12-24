@@ -841,6 +841,7 @@ class BuildService:
                     # The game disconnected part way ("Anyone there?"): reload, get back into the
                     # layout and carry on from where it got to. Anything else stops the build.
                     if not self.navigate or attempt == self.RELOAD_RETRIES or not self._reloaded(device):
+                        self._doubt_if_closed(device)
                         raise
                     resume = self.last_stopped()
                     if resume is None:
@@ -854,6 +855,16 @@ class BuildService:
             self._lock.release()
 
     RELOAD_RETRIES = 3
+
+    def _doubt_if_closed(self, device) -> None:
+        """The build stopped on an error: if that's because the game closed, note it now, as someone
+        may open it again before the watchdog looks."""
+        from .device import GAME_PACKAGE
+        try:
+            if not device.shell("pidof", GAME_PACKAGE).strip():
+                self.doubt_slot("the game closed during the build")
+        except Exception:  # noqa: BLE001 - can't tell; the error that stopped the build matters more
+            pass
 
     def _reloaded(self, device) -> bool:
         from .navigate import reload_if_disconnected
