@@ -246,3 +246,183 @@ def test_slash_refund_then_chargeback_takes_the_referral_tokens_back(tmp_path):
     event(api, DISPUTE, sid)
     run(shop.poll())
     assert bot.tokens.balance(ALICE) == 10 and shop.store.purchases[sid]["status"] == "disputed"
+
+
+# --- 9: tokens from an admin come with a channel ------------------------------------------
+
+def give(bot, uid, n=3, how="give"):
+    from basebot.bot import tokens_change
+
+    asker = SimpleNamespace(user=SimpleNamespace(id=ADMIN))
+    return run(tokens_change(bot, asker, how, SimpleNamespace(id=uid, roles=[], guild=None), n))
+
+
+def not_found():
+    import discord
+
+    return discord.NotFound(SimpleNamespace(status=404, reason="Not Found"), {"code": 10007, "message": "Unknown Member"})
+
+
+class Gone:
+    """Makes a guild's fetch_member say these members aren't in it."""
+
+    def __init__(self, guild, *uids):
+        self.uids, real = set(uids), guild.fetch_member
+
+        async def fetch_member(uid):
+            if uid in self.uids:
+                raise not_found()
+            return await real(uid)
+
+        guild.fetch_member = fetch_member
+
+
+def test_tokens_give_opens_a_channel(tmp_path):
+    bot, shop, api, guild = make_shop(tmp_path)
+    text = give(bot, ALICE)
+    ch = guild.channels[shop.store.channels[ALICE]]
+    assert f"Opened {ch.mention}" in text and ALICE in ch.perms
+    embed = ch.sent[-1][1]
+    assert "You have **3 tokens**" in embed.description and "purchase" not in embed.description
+    assert "Opened" not in give(bot, ALICE) and len(guild.channels) == 2  # has one now
+
+    del guild.channels[ch.id]  # deleted by hand: a new one
+    assert "Opened" in give(bot, ALICE, how="set")
+    assert shop.store.channels[ALICE] in guild.channels
+
+    Gone(guild, BOB)
+    assert "aren't in the shop's server" in give(bot, BOB) and BOB not in shop.store.channels
+
+
+def test_joining_the_waitlist_with_tokens_but_no_channel_opens_it(tmp_path):
+    bot, shop, api, guild = make_shop(tmp_path)
+    shop.store.spot_limit = 1
+    bot.tokens.give(ALICE, 2)  # given before channels came with them
+    on, text = run(shop.join_waitlist(guild.get_member(ALICE)))
+    assert not on and "in your channel" in text and shop.channel_of(ALICE) is not None
+
+
+# --- 10: topping up to keep the channel ---------------------------------------------------
+
+def test_the_closing_notice_doesnt_promise_a_spot(tmp_path):
+    bot, shop, api, guild = make_shop(tmp_path)
+    with_inboxes(bot)
+    buy(shop, api, guild, ALICE)
+    ch = guild.channels[shop.store.channels[ALICE]]
+    bot.tokens.set(ALICE, 0)
+    run(shop.wind_down(ALICE))
+    assert "Top up below to keep it." in ch.sent[-1][1].description
+    shop.store.spot_limit = 1
+    run(shop.wind_down(ALICE))
+    text = ch.sent[-1][1].description
+    assert "while a spot is free" in text and "/waitlist join" in text
+
+
+# --- 11: members who leave ----------------------------------------------------------------
+
+def leave(bot, guild, uid):
+    run(bot.on_member_remove(SimpleNamespace(id=uid, guild=guild)))
+
+
+def test_leaving_frees_the_spot_and_closes_the_channel_but_keeps_the_tokens(tmp_path):
+    bot, shop, api, guild = make_shop(tmp_path)
+    shop.store.spot_limit = 1
+    buy(shop, api, guild, ALICE)
+    ch = guild.channels[shop.store.channels[ALICE]]
+    run(bot.on_member_remove(SimpleNamespace(id=ALICE, guild=SimpleNamespace(id=1))))  # another server
+    assert shop.full
+    leave(bot, guild, ALICE)
+    assert shop.spots_free() == 1 and bot.tokens.balance(ALICE) == 10
+    now = now_ts()
+    assert run(shop.close_due(now)) == [] and not ch.deleted
+    assert run(shop.close_due(now + CLOSE_AFTER + 5)) == [ALICE] and ch.deleted
+
+    run(bot.on_member_join(SimpleNamespace(id=ALICE, guild=guild)))  # back: their tokens still count
+    assert shop.full and shop.channel_of(ALICE) is not None and not shop.store.left
+
+
+def test_a_leavers_channel_waits_for_the_build_in_it(tmp_path):
+    from basebot.bot import build_ledger
+
+    bot, shop, api, guild = make_shop(tmp_path)
+    buy(shop, api, guild, ALICE)
+    ch = guild.channels[shop.store.channels[ALICE]]
+    leave(bot, guild, ALICE)
+    late = now_ts() + 10 * CLOSE_AFTER
+    build_ledger(bot).run("main", ADMIN, ch.id, 1, "someone else's build, in her channel")
+    assert run(shop.close_due(late)) == [] and not ch.deleted
+    build_ledger(bot).ran("main")
+    key = build_ledger(bot).paid(ALICE, "her build, getting ready", ch.id)
+    assert run(shop.close_due(late)) == []
+    build_ledger(bot).settled(key)
+    assert run(shop.close_due(late)) == [ALICE]
+
+
+def test_the_hourly_check_finds_who_left_and_who_came_back(tmp_path):
+    bot, shop, api, guild = make_shop(tmp_path)
+    buy(shop, api, guild, ALICE)
+    buy(shop, api, guild, BOB)
+    gone = Gone(guild, ALICE)
+    shop.left_due = 0
+    run(shop.sweep())
+    assert set(shop.store.left) == {ALICE} and shop.holders() == {BOB}
+    gone.uids.clear()
+    run(shop.sweep())
+    assert ALICE in shop.store.left  # not looked at again yet
+    shop.left_due = 0
+    run(shop.sweep())
+    assert not shop.store.left and ALICE not in shop.store.closing
+
+    st = ShopStore(tmp_path / "s.json")
+    st.left[ALICE] = 5
+    st.save()
+    assert ShopStore(tmp_path / "s.json").left == {ALICE: 5}
+
+
+# --- 12: channels that never closed, and checkouts holding spots --------------------------
+
+def test_channels_close_after_tokens_remove_and_when_a_pass_runs_out(tmp_path):
+    bot, shop, api, guild = make_shop(tmp_path)
+    people = with_inboxes(bot)
+    shop.store.season_end = datetime.now(timezone.utc) + timedelta(days=5)
+    buy(shop, api, guild, ALICE)
+    buy(shop, api, guild, BOB, PASS, 2000)
+    run(shop.sweep())
+    assert not shop.store.closing  # both still have something
+    bot.tokens.passes[BOB] = datetime.now(timezone.utc) - timedelta(seconds=1)
+    give(bot, ALICE, 0, how="remove")
+    run(shop.sweep())
+    assert set(shop.store.closing) == {ALICE, BOB} and not people
+    said = {u: guild.channels[shop.store.channels[u]].sent[-1][1].description for u in (ALICE, BOB)}
+    assert "access to building" in said[ALICE] and "season pass has ended" in said[BOB]
+    assert sorted(run(shop.close_due(now_ts() + CLOSE_AFTER + 5))) == [ALICE, BOB]
+
+
+def test_the_sweep_leaves_whitelisted_members_and_builds_getting_ready_alone(tmp_path):
+    from basebot.bot import build_ledger
+
+    bot, shop, api, guild = make_shop(tmp_path)
+    buy(shop, api, guild, ALICE)
+    buy(shop, api, guild, ADMIN)
+    bot.tokens.set(ALICE, 0)
+    bot.tokens.set(ADMIN, 0)
+    key = build_ledger(bot).paid(ALICE, "her last token", 0)  # taken; the game's being got ready
+    run(shop.sweep())
+    assert not shop.store.closing
+    build_ledger(bot).settled(key)
+    shop.sweep_due = 0
+    run(shop.sweep())
+    assert set(shop.store.closing) == {ALICE}
+
+
+def test_a_channel_isnt_deleted_while_its_owner_is_at_the_checkout(tmp_path):
+    bot, shop, api, guild = make_shop(tmp_path)
+    with_inboxes(bot)
+    buy(shop, api, guild, ALICE)
+    bot.tokens.set(ALICE, 0)
+    run(shop.wind_down(ALICE, now=1000))
+    s = run(shop.checkout(buyer(ALICE, guild), shop.packs[TEN]))
+    assert run(shop.close_due()) == []
+    api.sessions[s["id"]]["status"] = "expired"  # never paid
+    run(shop.poll_pending())  # and its spot is free as soon as Stripe says so
+    assert not shop.store.pending and run(shop.close_due()) == [ALICE]

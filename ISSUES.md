@@ -29,17 +29,31 @@ saying what changed. Each area is worked on in its own session and branch.
   Fixed: the reward is noted on the purchase that earned it, and a full refund or chargeback of that
   purchase takes it back (as many as the referrer still has), once. Rewards given before this fix
   aren't noted, so those stay.
-- [ ] **9. `/tokens give` doesn't make a channel.** A member given tokens by an admin (new, or
+- [x] **9. `/tokens give` doesn't make a channel.** A member given tokens by an admin (new, or
   whose channel was deleted) has no channel; in the shop server `/scan` sends them to #buy, and
   `/waitlist join` says "top up in your channel", which doesn't exist.
-- [ ] **10. "Top up below to keep it" fails when spots are full.** At 0 tokens the member no longer
+  Fixed: `/tokens give` and `/tokens set` open the member's channel (with a welcome message) if they
+  have none or it was deleted; the admin is told if they aren't in the shop's server. `/waitlist
+  join` opens it too for someone who has tokens but no channel.
+- [x] **10. "Top up below to keep it" fails when spots are full.** At 0 tokens the member no longer
   holds a spot, so if someone takes it, Top up says "All N spots are taken".
-- [ ] **11. Members who leave the server keep their spot and channel forever.** No
+  Fixed: the wording only. Spots still go as soon as the last token is used (as the last-token
+  reminder says), so with a limit the notice says to top up while a spot is free, and otherwise to
+  join the waitlist.
+- [x] **11. Members who leave the server keep their spot and channel forever.** No
   `on_member_remove`; tokens never expire.
-- [ ] **12. Channels that never close / small spot leaks.** After `/tokens remove` the countdown is
+  Fixed: when a customer leaves, their spot is free at once and their channel closes after the usual
+  6 h countdown, never while a build in it is running, starting or queued. Tokens are kept, and with
+  some left they get a channel again if they come back. Checked hourly; `MEMBERS_INTENT=on` makes it
+  immediate.
+- [x] **12. Channels that never close / small spot leaks.** After `/tokens remove` the countdown is
   dropped and the channel stays; a season pass that runs out without a build never closes the
   channel; an abandoned checkout holds a spot ~33 min; `close_due` can delete a channel while a
   top-up checkout from it is open.
+  Fixed: a sweep every 10 min starts the countdown for any channel whose owner has nothing left
+  (`/tokens remove`, a refund, a pass that ran out); a channel isn't deleted while its owner has a
+  checkout open; an unpaid checkout frees its spot as soon as Stripe says it expired. It still holds
+  it until then (31 min; Stripe's minimum is 30), or two people could pay for one spot.
 
 ## B. Scan errors and scan buttons (`bot.py` `_send_scan`, ScanView, replay scan, `/addbase`, global error handler)
 

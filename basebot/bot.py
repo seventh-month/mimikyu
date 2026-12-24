@@ -187,8 +187,10 @@ class BaseBot(discord.Client):
                  admin_ids: frozenset[int] = frozenset(), whitelist: Whitelist | None = None,
                  allowed_channel_ids: frozenset[int] = frozenset(), updates: UpdateChannels | None = None,
                  library: LayoutLibrary | None = None, tokens: Tokens | None = None,
-                 members: Members | None = None):
-        super().__init__(intents=discord.Intents.default())
+                 members: Members | None = None, members_intent: bool = False):
+        intents = discord.Intents.default()
+        intents.members = members_intent  # MEMBERS_INTENT: hear at once when a customer leaves the server
+        super().__init__(intents=intents)
         # `is not None`, not `or`: an empty library has len 0, so `or` would swap the on-disk one for a
         # memory-only one and nothing saved would survive a restart.
         self.library = library if library is not None else LayoutLibrary(None)  # built and saved layouts
@@ -379,6 +381,7 @@ class BaseBot(discord.Client):
                 log.error("BUY_CHANNEL_ID: can't see channel %s; the shop is off", self.shop.buy_channel_id)
             else:
                 self.shop.start()  # checks Stripe every minute (once, however often Discord reconnects)
+                self.shop.left_due = 0.0  # someone may have left while the bot was away
         for c in sorted(self.allowed_channel_ids):
             ch = self.get_channel(c)
             if ch is None:
@@ -386,6 +389,16 @@ class BaseBot(discord.Client):
                             "that server or can't view it); it limits nothing", c)
             else:
                 log.info("server %s: commands only in #%s", ch.guild.name, ch.name)
+
+
+    async def on_member_remove(self, member: discord.Member) -> None:
+        """Only with MEMBERS_INTENT on; without it the shop finds out within the hour (``check_members``)."""
+        if self.shop is not None and member.guild.id == self.shop_guild_id():
+            await self.shop.member_left(member.id)
+
+    async def on_member_join(self, member: discord.Member) -> None:
+        if self.shop is not None and member.guild.id == self.shop_guild_id():
+            await self.shop.member_back(member.id)
 
 
 MAX_SHOTS = 4  # screenshots of one base read together
@@ -929,11 +942,21 @@ async def pay_for_scan(bot: BaseBot, interaction: discord.Interaction,
 
 def has_build_left(bot: BaseBot, user_id: int) -> bool:
     """Something of theirs isn't over yet: a paid scan whose build hasn't started, a build
-    running, or one waiting in the queue."""
+    running, or one starting or waiting in the queue."""
     t = getattr(bot, "open_tickets", {}).get(user_id)
     if t is not None and t.user == user_id and not t.built:
         return True
+    return building(bot, user_id)
+
+
+def building(bot: BaseBot, user_id: int, channel_id: int | None = None) -> bool:
+    """A build of theirs, or anyone's in channel ``channel_id``, is running, starting or waiting
+    in the queue."""
     if any(u == user_id and getattr(s, "busy", False) for s, u in getattr(bot, "started_by", {}).items()):
+        return True
+    ledger = build_ledger(bot)
+    if any(b.get("user") == user_id or (channel_id is not None and b.get("channel") == channel_id)
+           for b in (*ledger.running.values(), *ledger.pending.values())):
         return True
     queue = getattr(bot, "queue", None)
     return queue is not None and any(e.user == user_id and e.kind == "build" for e in queue)
@@ -3089,6 +3112,8 @@ async def tokens_change(bot: BaseBot, interaction: discord.Interaction, how: str
     if how == "remove":
         if not bot.tokens.remove(member.id, interaction.user.id):
             return f"{who} has no tokens to remove."
+        if getattr(bot, "shop", None) is not None:
+            bot.shop.sweep_due = 0.0  # their channel, if they have one, starts its countdown
         return f"\N{WASTEBASKET} Removed {who}: no tokens, and no more scanning or building through tokens."
     if amount < 0:
         return "The amount can't be negative."
@@ -3105,7 +3130,23 @@ async def tokens_change(bot: BaseBot, interaction: discord.Interaction, how: str
         note = "\n(They're on the whitelist or in .env, so they never spend tokens anyway.)"
     elif bot.builder is None:
         note = "\n(Building isn't switched on, so tokens only pay for scans.)"
+    if left and how != "take" and getattr(bot, "shop", None) is not None and not unlimited(bot, member):
+        note += await _open_their_channel(bot, member.id)
     return f"\N{ADMISSION TICKETS} {who} now has **{left}** token{'s' if left != 1 else ''}.{note}"
+
+
+async def _open_their_channel(bot: BaseBot, user_id: int) -> str:
+    """After an admin gave them tokens: their own channel in the shop's server, if they have none
+    (that's where they /scan and top up). Returns a note for the admin ("" if nothing changed)."""
+    if bot.shop.channel_of(user_id) is not None:
+        await bot.shop.ensure_channel(user_id)  # it stays: stops a countdown to closing it
+        return ""
+    try:
+        ch = await bot.shop.ensure_channel(user_id)
+    except Exception:  # noqa: BLE001 - they have their tokens either way
+        log.exception("couldn't open %s's channel", user_id)
+        return "\n(Their channel couldn't be opened: the bot's log says why.)"
+    return f"\nOpened {ch.mention} for them." if ch is not None else "\n(They aren't in the shop's server: no channel.)"
 
 
 def tokens_text(bot: BaseBot) -> str:
@@ -3658,8 +3699,9 @@ def _register_tokens(bot: BaseBot) -> None:
     @app_commands.describe(member="Who gets them", amount="How many (one = one scan + build)")
     async def give(interaction: discord.Interaction, member: discord.User,
                    amount: app_commands.Range[int, 1, 10000] = 1):
-        await interaction.response.send_message(await tokens_change(bot, interaction, "give", member, amount),
-                                                ephemeral=True)
+        await interaction.response.defer(ephemeral=True, thinking=True)  # it may open their channel first
+        await interaction.followup.send(await tokens_change(bot, interaction, "give", member, amount),
+                                        ephemeral=True)
 
     @group.command(name="take", description="Take tokens away from a member (bot admins only)")
     @app_commands.describe(member="From whom", amount="How many")
@@ -3672,8 +3714,9 @@ def _register_tokens(bot: BaseBot) -> None:
     @app_commands.describe(member="Whose", amount="Their new number of tokens")
     async def set_(interaction: discord.Interaction, member: discord.User,
                    amount: app_commands.Range[int, 0, 10000]):
-        await interaction.response.send_message(await tokens_change(bot, interaction, "set", member, amount),
-                                                ephemeral=True)
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        await interaction.followup.send(await tokens_change(bot, interaction, "set", member, amount),
+                                        ephemeral=True)
 
     @group.command(name="remove", description="Take all a member's tokens and their access through them "
                                               "(bot admins only)")
@@ -3941,7 +3984,7 @@ def main() -> None:
                  len(cfg.build_user_ids), len(cfg.build_role_ids), len(cfg.whitelist_admins), len(whitelist.grants))
     bot = BaseBot(scanner, cfg.dev_guild_id, builder, cfg.build_user_ids, cfg.build_role_ids,
                   cfg.whitelist_admins, whitelist, cfg.allowed_channel_ids, UpdateChannels(), LayoutLibrary(),
-                  tokens, Members())
+                  tokens, Members(), cfg.members_intent)
     bot.free_scans = cfg.free_scans_per_day
     bot.try_channel_id = cfg.try_channel_id
     bot.share_url = cfg.share_url

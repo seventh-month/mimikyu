@@ -147,6 +147,9 @@ class Guild:
     def get_member(self, uid):
         return Member(uid)
 
+    async def fetch_member(self, uid):
+        return self.get_member(uid)
+
     async def create_category(self, name, overwrites=None, reason=None):
         cat = SimpleNamespace(name=name, permissions_for=lambda me: discord.Permissions.all())
         self.categories.append(cat)

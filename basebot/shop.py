@@ -106,7 +106,8 @@ class ShopStore:
         self.notify = "role"  # one of NOTIFY
         self.waitlist: dict[int, dict] = {}  # member -> {"at": when they joined, "role": the bot gave them the role}
         self.announced_free = 0  # free spots the waitlist was last told about
-        self.closing: dict[int, int] = {}  # member out of tokens -> when their channel is deleted (unix time)
+        self.closing: dict[int, int] = {}  # member out of tokens (or gone) -> when their channel is deleted (unix time)
+        self.left: dict[int, int] = {}  # member who left the server -> when (their tokens are kept, their spot isn't)
         if self.path and self.path.exists():
             try:
                 raw = json.loads(self.path.read_text(encoding="utf-8"))
@@ -125,6 +126,7 @@ class ShopStore:
                 self.waitlist = {int(u): dict(w) for u, w in raw.get("waitlist", {}).items()}
                 self.announced_free = int(raw.get("announced_free", 0))
                 self.closing = {int(u): int(t) for u, t in raw.get("closing", {}).items()}
+                self.left = {int(u): int(t) for u, t in raw.get("left", {}).items()}
             except (ValueError, TypeError, AttributeError) as e:
                 raise SystemExit(f"{self.path} is broken ({e}); fix or delete it") from e
 
@@ -279,7 +281,8 @@ class ShopStore:
             "spot_limit": self.spot_limit, "notify": self.notify,
             "waitlist": {str(u): w for u, w in sorted(self.waitlist.items())},
             "announced_free": self.announced_free,
-            "closing": {str(u): t for u, t in sorted(self.closing.items())}}, indent=2), encoding="utf-8")
+            "closing": {str(u): t for u, t in sorted(self.closing.items())},
+            "left": {str(u): t for u, t in sorted(self.left.items())}}, indent=2), encoding="utf-8")
         os.replace(tmp, self.path)  # never leaves a half-written file behind
 
 
