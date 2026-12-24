@@ -82,7 +82,7 @@ def ask(user_id, sent, channel):
 
 
 def base(n=3):
-    return Layout(buildings=[Building("cannon", 3 + 3 * i, 3) for i in range(n)])
+    return Layout(buildings=[Building("gold_mine", 3 + 3 * i, 3) for i in range(n)])
 
 
 def test_a_build_waits_in_the_queue_and_starts_when_the_account_frees(tmp_path):

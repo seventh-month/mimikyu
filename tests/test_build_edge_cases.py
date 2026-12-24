@@ -19,7 +19,7 @@ ROLE = SimpleNamespace(id=500)  # BUILD_ROLE_IDS: members who build for free (li
 
 
 def base(n=3):
-    return Layout(buildings=[Building("cannon", 3 + 3 * i, 3) for i in range(n)])
+    return Layout(buildings=[Building("gold_mine", 3 + 3 * i, 3) for i in range(n)])
 
 
 class Said:

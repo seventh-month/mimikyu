@@ -14,7 +14,7 @@ from basebot.tray import IconLibrary, find_tray
 from test_autobuild import LABELS, FakeEditor, make_library  # noqa: F401  (fixtures below)
 from test_autobuild import blank_editor, edit_mode, grid  # noqa: F401
 
-ONE = Layout(buildings=[Building("cannon", 3, 3)])  # something to build (an empty layout is refused)
+ONE = Layout(buildings=[Building("gold_mine", 3, 3)])  # something to build (an empty layout is refused)
 
 
 def test_builds_and_summarises(tmp_path, edit_mode, grid, blank_editor):

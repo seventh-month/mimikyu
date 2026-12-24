@@ -12,10 +12,19 @@ from __future__ import annotations
 
 import re
 import time
+from urllib.parse import ParseResult, urlparse
 
 from .share import SLOT_CENTRES, ShareError, _find, _wait_for
 
 EDIT_LAYOUT_BUTTON = (0.298, 0.931)
+LINK_HOST = "link.clashofclans.com"
+
+
+def game_link(text: str) -> ParseResult | None:
+    """The first Clash of Clans link in ``text``, however it was pasted: without its https://, or
+    with quotes, backticks, brackets or punctuation around it. None if there's none."""
+    m = re.search(rf"(?<![\w./@-])(?:https?://)?({re.escape(LINK_HOST)}/\S+)", text, re.IGNORECASE)
+    return urlparse("https://" + m.group(1).rstrip(">)]}.,;:!?'\"`*")) if m else None
 
 
 class NavigationError(ShareError):

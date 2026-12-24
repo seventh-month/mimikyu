@@ -87,7 +87,7 @@ def test_who_pays(tmp_path):
 
 
 def base():
-    return Layout(buildings=[Building("cannon", 10, 10)])
+    return Layout(buildings=[Building("gold_mine", 10, 10)])
 
 
 class Scanner:

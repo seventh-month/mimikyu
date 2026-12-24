@@ -163,26 +163,41 @@ Tests for this section: `tests/test_build_edge_cases.py`.
 
 ## E. Input parsing (`layoutcode.py`, `replay.py`, `frames.py`, `layout.py`, `checks.py`, `/build` and `/scan` argument handling)
 
-- [ ] **23. Codes and links pasted slightly wrong are rejected.** Editor codes in backticks or
+- [x] **23. Codes and links pasted slightly wrong are rejected.** Editor codes in backticks or
   quotes (mobile "Copy Text" keeps the backticks) get "they start with BB1." (layoutcode.py ~40-66).
   Replay links without `https://` or with a trailing comma (replay.py ~67, ~70). A layout link in
   `replay_link` gets battle-log steps instead of "layout links can't be scanned" (bot.py ~963).
   `replay_link` plus `image2` silently ignores the images; `image2` without `image` shows generic help.
-- [ ] **24. Unhelpful file messages.** HEIC/PDF renamed to .jpg: the error includes the server temp
+  Fixed: codes are found inside backticks, quotes or a whole link; replay (and layout) links work
+  without https:// and with punctuation around them; a layout link in `replay_link` gets told what
+  it is and what to do with it, before any token; images with a `replay_link` are refused instead of
+  ignored, and `image2` alone is scanned.
+- [x] **24. Unhelpful file messages.** HEIC/PDF renamed to .jpg: the error includes the server temp
   path (frames.py ~22, ~40). No extension: "Unsupported file type ``" (bot.py ~354) without the
   accepted types. `/build` with a PNG attached: a raw utf-8 decode error.
-- [ ] **25. Screen recordings are only read in their first 4 s** (frames.py ~31). A recording that
+  Fixed: no path in any message, every one lists the accepted types, and `/build` says to `/scan` a
+  picture first.
+- [x] **25. Screen recordings are only read in their first 4 s** (frames.py ~31). A recording that
   starts in the battle log gets "couldn't find the grid" with screenshot advice. NaN fps from VFR
   phone recordings may crash `int(nan)`.
-- [ ] **26. Malformed layout.json for `/build`.** Top-level list/null: `AttributeError`
+  Fixed: when the village isn't in view the search goes on through the first 60 s, one frame per 4 s
+  (at most 15 reads); a frame rate that makes no sense (NaN, 0, 90000) counts as 30.
+- [x] **26. Malformed layout.json for `/build`.** Top-level list/null: `AttributeError`
   (layout.py ~57-70) → "The application did not respond". Non-string `type`: unhashable TypeError in
   `checks.problems` (checks.py ~26). Non-string title breaks `escape_markdown` (bot.py ~1449).
   Titles over ~245 chars overflow the 256-char embed title (looks.py ~149). No size check before
   reading the attachment.
-- [ ] **27. `/build code` has no piece limit and no TH19 limit check.** The Activity caps at
+  Fixed: `Layout.from_dict` checks the shape and types and says what's wrong; an odd title, level or
+  confidence counts as not given; names are cut to 80 characters and every embed title to 256; files
+  over 512 KB aren't read.
+- [x] **27. `/build code` has no piece limit and no TH19 limit check.** The Activity caps at
   `MAX_PIECES`; `/build code` doesn't, and a small code can inflate to millions of pieces that
   `checks.problems` walks on the event loop. `checks.over_limits` only runs for editor builds
   (bot.py ~485), so `/build` and Build it can build pieces the account doesn't have.
+  Fixed: a code may unpack to 64 KB and `MAX_PIECES` (1500, shared with the Activity and
+  layout.json); `over_limits` runs in `start_build` for every new build, before a token is taken
+  (`/resume` is exempt). So a lower Town Hall base with Cannons, Archer Towers or Scattershots is
+  now refused up front.
 - [x] **E-extra. `/addbase` (admin).** 20 links can exceed the 15-min interaction (final
   `followup.send`, bot.py ~3166, unhandled); `DecompressionBombError` isn't caught in `_as_png`
   (bot.py ~3017).

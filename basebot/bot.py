@@ -74,16 +74,16 @@ import discord
 from discord import app_commands
 
 from . import brag, checks, helptext, layoutcode, looks, stats, voice
-from .activity import ActivityServer, EditSession
+from .activity import MAX_BODY, ActivityServer, EditSession
 from .autobuild import BuildCancelled
 from .catalogue import get_type
 from .build_queue import BUSY_SECONDS, BuildLedger, BuildQueue, Waiting, job_seconds, plan
 from .config import BASES_GUILD_DEFAULT, STATUS_DM_DEFAULT, load_config
-from .frames import IMAGE_EXTS, VIDEO_EXTS
+from .frames import FILE_TYPES, IMAGE_EXTS, VIDEO_EXTS
 from .generate import Generated, generate_from_library
 from .grid import GridNotFound
 from .pipeline import Scanner, ScanResult
-from .layout import Layout
+from .layout import MAX_PIECES, Layout
 from .library import KEEP_SECONDS, LayoutLibrary, Saved
 from .members import TH_MAX, TH_MIN, Members
 from .remote_build import BuildNotReady, BuildPool, BuildService, LayoutNotFinished, Resume
@@ -415,7 +415,8 @@ async def scan_attachment(scanner: Scanner, attachments, title: str) -> ScanResu
     for a in attachments:
         suffix = Path(a.filename).suffix.lower()
         if suffix not in IMAGE_EXTS | VIDEO_EXTS:
-            raise ValueError(f"Unsupported file type `{suffix}`. Send a screenshot or a screen recording.")
+            what = f"I can't read `{suffix}` files" if suffix else f"`{a.filename}` doesn't say what type of file it is"
+            raise ValueError(f"{what}. Send {FILE_TYPES}.")
         if a.size > MAX_UPLOAD:
             raise ValueError(f"`{a.filename}` is too large (max 50 MB).")
     with tempfile.TemporaryDirectory() as tmp:
@@ -993,6 +994,28 @@ class CapturedImage:
         return self.data
 
 
+async def read_layout_file(attachment) -> Layout:
+    """The layout in an uploaded layout.json (/build). ValueError with what to tell the member."""
+    how = ("In `layout`, attach the file from the **layout.json** button under a scan (or from the editor), or "
+           "paste the editor's code in `code`.")
+    if Path(attachment.filename).suffix.lower() in IMAGE_EXTS | VIDEO_EXTS:
+        raise ValueError(f"`{attachment.filename}` is a picture or recording: `/scan` it first, then press "
+                         "**Build it**. `/build` takes a layout.json.")
+    if attachment.size > MAX_BODY:
+        raise ValueError(f"`{attachment.filename}` is too big to be a layout.json. {how}")
+    try:
+        data = json.loads(await attachment.read())
+    except (ValueError, RecursionError) as e:
+        raise ValueError(f"`{attachment.filename}` isn't a layout.json. {how}") from e
+    try:
+        layout = Layout.from_dict(data)
+    except ValueError as e:
+        raise ValueError(f"`{attachment.filename}` isn't a layout.json the bot can read: {e}. {how}") from e
+    if len(layout.buildings) > MAX_PIECES:
+        raise ValueError("That's more pieces than a village holds.")
+    return layout
+
+
 SCAN_HOW = ("`/scan` needs one of these:\n"
             "\N{BULLET} **A screenshot** in `image`: the whole base, zoomed all the way out.\n"
             "\N{BULLET} **A replay link** in `replay_link`: in the game, battle log, the share icon next to "
@@ -1003,7 +1026,8 @@ async def scan_command(bot: BaseBot, interaction: discord.Interaction, image, re
                        image2=None, image3=None, image4=None) -> None:
     """/scan: a screenshot (or recording) in ``image``, or a replay link in ``replay_link``, never both."""
     link = replay_link.strip()
-    if image is not None and link:
+    images = [a for a in (image, image2, image3, image4) if a is not None]
+    if images and link:
         await interaction.response.send_message(
             "Use one or the other: a **screenshot** in `image`, or a **replay link** in `replay_link`.",
             ephemeral=True)
@@ -1011,7 +1035,7 @@ async def scan_command(bot: BaseBot, interaction: discord.Interaction, image, re
     if link:
         await replay_scan(bot, interaction, link, title.strip()[:80])
         return
-    if image is None:
+    if not images:
         await interaction.response.send_message(SCAN_HOW, ephemeral=True)
         return
     trial = on_trial(bot, interaction.user)
@@ -1026,7 +1050,6 @@ async def scan_command(bot: BaseBot, interaction: discord.Interaction, image, re
     if paid is None:
         return
     await interaction.response.defer(thinking=True)
-    images = [a for a in (image, image2, image3, image4) if a is not None]
     ok = await send_scan(bot, interaction, images, title.strip()[:80], None, *paid)
     if trial:
         await after_trial(bot, interaction, ok)
@@ -1048,9 +1071,15 @@ async def replay_scan(bot: BaseBot, interaction: discord.Interaction, link: str,
     """/scan with a replay link: open the replay ``link`` (the game's Share link) in the game on
     a free account's emulator, screenshot the base paused at the replay's start, and reply as
     /scan does (blueprint, Build it, Rescan). It costs what a scan costs."""
-    from .replay import replay_link
+    from .replay import is_layout_link, replay_link
 
     admin = bot.is_admin(interaction.user)
+    if is_layout_link(link):
+        await interaction.response.send_message(
+            "That's a **layout link**, not a replay link. There's nothing to scan: tap it in Clash of Clans and it "
+            "copies the base into your layouts. To scan that base anyway, open it in the game, zoom all the way "
+            "out, and send a screenshot in `image`.", ephemeral=True)
+        return False
     if on_trial(bot, interaction.user):
         await interaction.response.send_message(
             "Replay links take a token (the bot opens them in the game). Free scans are for screenshots: "
@@ -1485,6 +1514,17 @@ async def start_build(bot: BaseBot, interaction: discord.Interaction, layout: La
                 + "\n".join(f"\N{BULLET} {p}" for p in fix)
                 + ("\nFix it with **Edit** on the scan (or in the editor), then `/build code:`."
                    if getattr(bot, "editor_url", "") else "\nFix the layout.json, then `/build` it."),
+                ephemeral=True)
+            return False
+        too_many = checks.over_limits(layout)
+        if too_many:  # pieces the bot's game accounts (Town Hall 19) don't have
+            await interaction.response.send_message(
+                "\N{WARNING SIGN} This layout has more than a base can have, so it can't be built as it is:\n"
+                + "\n".join(f"\N{BULLET} {p}" for p in too_many[:8])
+                + (f"\n\N{BULLET} …and {len(too_many) - 8} more" if len(too_many) > 8 else "")
+                + ("\nMisread? Take the extras out with **Edit** on the scan (or in the editor), or **Rescan**."
+                   if editor_on(bot) else "\nMisread? **Rescan**, or take the extras out of the layout.json and "
+                   "`/build` it."),
                 ephemeral=True)
             return False
     charged = False
@@ -2006,7 +2046,7 @@ async def _run_build(bot: BaseBot, svc: BuildService, status: discord.Message, l
             await remember_link(bot, layout, link, title, user.id, outcome.final_png, build_numbers(outcome))
     try:
         await status.edit(**DONE, embed=discord.Embed(
-            title=f"\N{WHITE HEAVY CHECK MARK} Built {name}", colour=looks.GOOD,
+            title=looks.fit(f"\N{WHITE HEAVY CHECK MARK} Built {name}"), colour=looks.GOOD,
             description=f"Done in {looks.minutes(outcome.minutes * 60)}. Results below \N{DOWNWARDS BLACK ARROW}"))
     except discord.HTTPException:  # the card was deleted: the result below still goes out
         pass
@@ -2771,10 +2811,9 @@ def _register_commands(bot: BaseBot) -> None:
             fallback = "Edited base"
         elif layout is not None:
             try:
-                parsed = Layout.from_dict(json.loads(await layout.read()))
-            except (ValueError, KeyError, TypeError) as e:
-                await interaction.response.send_message(f"That isn't a layout.json from /scan ({e}).",
-                                                        ephemeral=True)
+                parsed = await read_layout_file(layout)
+            except ValueError as e:
+                await interaction.response.send_message(str(e), ephemeral=True)
                 return
             fallback = Path(layout.filename).stem
         else:
@@ -2784,7 +2823,8 @@ def _register_commands(bot: BaseBot) -> None:
         if not parsed.buildings:
             await interaction.response.send_message("That layout has no buildings.", ephemeral=True)
             return
-        await start_build(bot, interaction, parsed, title.strip()[:80] or parsed.title or fallback)
+        name = " ".join(title.split()) or " ".join(parsed.title.split()) or fallback
+        await start_build(bot, interaction, parsed, name[:80])
 
 
     async def account_names(interaction: discord.Interaction, current: str) -> list[app_commands.Choice[str]]:
@@ -3267,7 +3307,7 @@ async def base_page(bot: BaseBot, saved: list[Saved], i: int) -> dict:
     s = saved[i]
     shot, real = await _picture(bot, s)
     name = "base.png" if real else "blueprint.png"
-    e = discord.Embed(title=f"\N{CLASSICAL BUILDING} {_base_name(s)}", colour=looks.SCAN,
+    e = discord.Embed(title=looks.fit(f"\N{CLASSICAL BUILDING} {_base_name(s)}"), colour=looks.SCAN,
                       description=f"[Open the layout in Clash of Clans]({s.link})\n`{s.link}`")
     th = town_hall_level(s.layout)
     if th:

@@ -15,15 +15,15 @@ from __future__ import annotations
 
 import re
 import time
-from urllib.parse import parse_qs, quote, unquote, urlparse
+from urllib.parse import parse_qs, quote, unquote
 
 import numpy as np
 
-from .navigate import NavigationError, _close_menu, _current_state, _leave_edit_mode, clean_shot, screen_state
+from .navigate import (LINK_HOST, NavigationError, _close_menu, _current_state, _leave_edit_mode, clean_shot,
+                       game_link, screen_state)
 from .share import SLOT_CENTRES, _find, _wait_for
 
 GAME_PACKAGE = "com.supercell.clashofclans"
-LINK_HOST = "link.clashofclans.com"
 LAYOUT_ID = re.compile(r"TH\d{1,2}:[A-Z]{2}:[A-Za-z0-9_-]{8,80}")
 LANG = re.compile(r"[a-z]{2}(?:-[A-Za-z]{2})?")
 HOME_TAB = (0.328, 0.179)  # "Home Village" tab of the copy picker
@@ -38,11 +38,8 @@ class LayoutLinkError(NavigationError):
 def layout_link(text: str) -> str | None:
     """The layout link in ``text`` (e.g. https://link.clashofclans.com/en?action=OpenLayout&id=TH16%3AWB%3A...),
     rebuilt from its checked parts so nothing else can reach the device's shell; None if it isn't one."""
-    m = re.search(r"https?://\S+", text.strip())
-    if m is None:
-        return None
-    url = urlparse(m.group(0).rstrip(">)],."))
-    if url.hostname != LINK_HOST:
+    url = game_link(text)
+    if url is None:
         return None
     query = parse_qs(url.query)
     if query.get("action", [""])[0] != "OpenLayout":
@@ -59,7 +56,7 @@ def layout_links(text: str) -> list[str]:
     """Every layout link in ``text`` (several pasted together, separated by spaces, commas or
     new lines), cleaned by ``layout_link``, each once, in order."""
     found: list[str] = []
-    for word in re.findall(r"https?://[^\s,;<>]+", text):
+    for word in re.findall(rf"(?:https?://)?{re.escape(LINK_HOST)}/[^\s,;<>]+", text, re.IGNORECASE):
         link = layout_link(word)
         if link and link not in found:
             found.append(link)

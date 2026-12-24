@@ -136,7 +136,7 @@ def test_save_and_share_failing_dms_the_owner_and_takes_the_account_out(tmp_path
     monkeypatch.setattr(svc, "share", lambda *a, **kw: pytest.fail("used a flagged emulator"))
     assert asyncio.run(share_layout(bot, interaction(42, sent), save=True, service=svc)) is False
     assert "out of use" in sent[-1]
-    one = Layout(buildings=[Building("cannon", 3, 3)])
+    one = Layout(buildings=[Building("gold_mine", 3, 3)])
     assert asyncio.run(start_build(bot, interaction(42, sent), one, "x", service=svc)) is False
     assert "being fixed" in sent[-1]
 

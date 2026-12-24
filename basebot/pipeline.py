@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+from contextlib import closing
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -15,7 +16,7 @@ from .fitgrid import PLACE_MIN_BUILDINGS, grid_from_boxes
 
 # A close-up's grid is fitted to its own confident detections: at least this many.
 CLOSEUP_MIN_POINTS = 12
-from .frames import load_frame
+from .frames import LOOK_S, is_video, load_frame, replay_frames
 from .grid import GridNotFound, VillageGrid, detect_grid
 from .catalogue import WALL_MAX
 from .layout import Layout
@@ -130,12 +131,36 @@ class Scanner:
         return cls(detectors, corner_model)
 
     def scan(self, path: str | Path, title: str = "") -> ScanResult:
-        frame = load_frame(path)
-        return self.scan_frame(frame, title)
+        if not is_video(path):
+            return self.scan_frame(load_frame(path), title)
+        with closing(replay_frames(path)) as frames:
+            for frame in frames:  # it may start before the replay does: look further in
+                try:
+                    return self.scan_frame(frame, title)
+                except GridNotFound:
+                    continue
+        raise GridNotFound(f"The whole base never came into view in the first {LOOK_S:.0f} seconds of the recording. "
+                           "Start recording once the replay is open, zoomed all the way out.")
 
     def scan_paths(self, paths: list[str | Path], title: str = "") -> ScanResult:
         """Several screenshots (or recordings) of one base, read together (see ``scan_frames``)."""
-        return self.scan_frames([load_frame(p) for p in paths], title)
+        return self.scan_frames([self._village_frame(p) for p in paths], title)
+
+    def _village_frame(self, path: str | Path) -> np.ndarray:
+        """A screenshot, or the first good frame of a recording with the village in view (its
+        very first good frame if there's none)."""
+        if not is_video(path):
+            return load_frame(path)
+        first = None
+        with closing(replay_frames(path)) as frames:
+            for frame in frames:
+                first = frame if first is None else first
+                try:
+                    self.read(frame)
+                    return frame
+                except GridNotFound:
+                    continue
+        return first
 
     @property
     def _yolo(self) -> YoloDetector | None:
