@@ -90,9 +90,10 @@ saying what changed. Each area is worked on in its own session and branch.
 - [ ] **21. Nothing cleans up disk space** (checked: `out/builds` is 20 GB). Full disk: `build.log`
   writes fail mid-build, `cv2.imwrite` fails silently. Add retention for `out/builds` debug folders
   and a free-space check before a build.
-- [ ] **29. `data/members.json` is tracked in git** (checked). A pull on the bot's machine can
+- [x] **29. `data/members.json` is tracked in git** (checked). A pull on the bot's machine can
   overwrite live data; a conflict marker in any data file stops the bot starting (SystemExit).
   Untrack it (keep the file) and add it to .gitignore.
+  Fixed: untracked on main (file kept on disk) and added to .gitignore.
 - [ ] **D-extra. Hangs and the watchdog.** No overall build deadline; MuMu IPC calls have no
   timeout; Cancel is only checked between pieces; the watchdog skips busy accounts. `heal`
   (remote_build.py ~366) doesn't catch `TimeoutExpired`, aborting the round for other accounts.
