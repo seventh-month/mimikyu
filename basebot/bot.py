@@ -141,6 +141,41 @@ class ChannelLimitedTree(app_commands.CommandTree):
             await interaction.response.send_message(bot.where_to_use(interaction), ephemeral=True)
         return False
 
+    async def on_error(self, interaction: discord.Interaction, error: app_commands.AppCommandError, /) -> None:
+        """Anything a command didn't handle: logged, and always a reply, so it's never left on
+        "thinking…" or "The application did not respond"."""
+        command = getattr(interaction.command, "name", None)
+        await reply_error(self.client, interaction, error, f"/{command}" if command else "a command")
+
+
+def _unwrap(error: BaseException) -> BaseException:
+    """The exception a command or button really raised (discord.py wraps it)."""
+    return getattr(error, "original", None) or error
+
+
+def error_text(bot, user, error: BaseException) -> str:
+    """An unexpected error as a member sees it (a plain "a problem on our side") or a bot admin
+    does (the error itself)."""
+    error = _unwrap(error)
+    if not _admin(bot, user):
+        return FRIENDLY
+    name, said = f"`{type(error).__name__}`", str(error).strip()[:1500]
+    return f"Something went wrong: {name}: {said}" if said else f"Something went wrong: {name}"
+
+
+async def reply_error(bot, interaction: discord.Interaction, error: BaseException, where: str = "") -> None:
+    """Log an error nothing else handled and tell whoever pressed or typed something, privately."""
+    error = _unwrap(error)
+    log.error("unhandled error in %s", where or "an interaction", exc_info=error)
+    text = error_text(bot, getattr(interaction, "user", None), error)
+    try:
+        if interaction.response.is_done():
+            await interaction.followup.send(text, ephemeral=True)
+        else:
+            await interaction.response.send_message(text, ephemeral=True)
+    except discord.HTTPException:  # the interaction ran out: nothing more to do
+        pass
+
 
 class BaseBot(discord.Client):
     def __init__(self, scanner: Scanner, dev_guild_id: int | None,
@@ -358,7 +393,12 @@ async def scan_attachment(scanner: Scanner, attachments, title: str) -> ScanResu
         paths = []
         for i, a in enumerate(attachments):
             path = Path(tmp) / f"upload{i}{Path(a.filename).suffix.lower()}"
-            path.write_bytes(await a.read())
+            try:
+                data = await a.read()
+            except discord.HTTPException as e:  # Discord's link to an old upload runs out (a Rescan later on)
+                raise ValueError(f"Couldn't fetch `{a.filename}` from Discord any more. **Rescan** and upload "
+                                 "the screenshot again.") from e
+            path.write_bytes(data)
             paths.append(path)
         # Image processing is CPU-bound; keep the bot responsive.
         if len(paths) == 1:
@@ -547,6 +587,7 @@ class ScanView(discord.ui.View):
         self.images = _as_list(images)  # the screenshot(s) scanned
         self.image = self.images[0]
         self.bot, self.title, self.layout, self.owner = bot, title, layout, owner
+        self.message = None  # the reply it's under, once sent: greyed out when the buttons stop working
         self.ticket = ticket or Ticket()  # the token this scan was paid with (covers one build)
         if layout is None or bot.builder is None:
             self.remove_item(self.build_it)
@@ -566,6 +607,23 @@ class ScanView(discord.ui.View):
         await interaction.response.send_message("Only whoever ran this scan (or an admin) can use these buttons.",
                                                 ephemeral=True)
         return False
+
+    async def on_timeout(self) -> None:
+        """After 6 hours the buttons stop working: grey them out (the link button still opens),
+        rather than leave them to fail with "This interaction failed"."""
+        for item in self.children:
+            if getattr(item, "url", None) is None:
+                item.disabled = True
+        msg = self.message
+        if msg is None:
+            return
+        try:  # with the bot's own token: the interaction's (which sent it) ran out long ago
+            await self.bot.get_partial_messageable(msg.channel.id).get_partial_message(msg.id).edit(view=self)
+        except (discord.HTTPException, AttributeError) as e:
+            log.info("couldn't grey out an old scan's buttons: %s", e)
+
+    async def on_error(self, interaction: discord.Interaction, error: Exception, item) -> None:
+        await reply_error(self.bot, interaction, error, f"the scan's {getattr(item, 'label', None)} button")
 
     @discord.ui.button(label="Build it", emoji="\N{HAMMER}", style=discord.ButtonStyle.primary)
     async def build_it(self, interaction: discord.Interaction, button: discord.ui.Button):
@@ -628,6 +686,9 @@ class RescanModal(discord.ui.Modal, title="Rescan the base"):
         ok = await send_scan(self.bot, interaction, images, (self.name.value or "").strip()[:80], self.owner, *paid)
         if trial:
             await after_trial(self.bot, interaction, ok)
+
+    async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:
+        await reply_error(self.bot, interaction, error, "a Rescan")
 
 
 class GenerateView(discord.ui.View):
@@ -989,22 +1050,33 @@ async def replay_scan(bot: BaseBot, interaction: discord.Interaction, link: str,
     try:
         try:
             frame = await asyncio.to_thread(svc.capture_replay, link)
-        except (BuildNotReady, RuntimeError) as e:
+            import cv2
+
+            ok, png = cv2.imencode(".png", frame)
+            if not ok:
+                raise RuntimeError("couldn't save the replay's screenshot")
+        except Exception as e:  # noqa: BLE001 - e.g. a frozen emulator's adb timing out: the token goes back
+            if isinstance(e, (BuildNotReady, RuntimeError)):
+                why = str(e)
+            else:
+                log.exception("replay capture failed")
+                why = error_text(bot, interaction.user, e)
             if charged:
                 refund_scan(bot, ticket)
             await interaction.followup.send(embed=looks.error_embed(
                 "Couldn't open the replay",
-                f"{e}{on_account(svc, bot) if admin else ''}" + ("\n\nYour token was given back." if charged else "")))
+                f"{why}{on_account(svc, bot) if admin else ''}" + ("\n\nYour token was given back." if charged else "")))
             return False
     finally:
         free_account(bot, svc)
-    import cv2
 
-    ok, png = cv2.imencode(".png", frame)
     where_ = on_account(svc, bot) if admin else ""
     name, said, default = "replay_link.png", f"The linked replay{where_}", "Linked replay"
-    await interaction.followup.send(f"{said}, paused at its start:",
-                                    file=discord.File(io.BytesIO(png.tobytes()), filename=name))
+    try:
+        await interaction.followup.send(f"{said}, paused at its start:",
+                                        file=discord.File(io.BytesIO(png.tobytes()), filename=name))
+    except discord.HTTPException as e:  # only the picture: the scan below still replies (and refunds if it must)
+        log.warning("couldn't post the replay's screenshot: %s", e)
     await send_scan(bot, interaction, [CapturedImage(png.tobytes(), name)], title or default, None, *paid)
     return True
 
@@ -1084,6 +1156,12 @@ async def send_scan(bot: BaseBot, interaction: discord.Interaction, images, titl
                     "given back. Use the saved link (**Build again** needs a token).", ephemeral=True)
             except discord.HTTPException:
                 pass
+    except Exception as e:  # noqa: BLE001 - anything unexpected: a reply, and the scan isn't paid for
+        if not ok:  # it failed before (or while) replying with the blueprint
+            log.exception("scan failed")
+            await _scan_went_wrong(bot, interaction, images, title, owner, ticket or Ticket(), e)
+        else:
+            log.exception("after a scan")
     finally:
         if ticket is not None and ticket.carried and not charged:
             ticket.carried = False  # say it once, not on every rescan
@@ -1113,6 +1191,25 @@ async def send_scan(bot: BaseBot, interaction: discord.Interaction, images, titl
     return ok
 
 
+async def _scan_went_wrong(bot: BaseBot, interaction: discord.Interaction, images, title: str,
+                           owner: int | None, ticket: Ticket, error: BaseException) -> None:
+    """The reply to a scan that failed in a way nobody planned for: a plain "a problem on our
+    side" (bot admins see the error), with **Rescan**."""
+    images = _as_list(images)
+    if owner is None:
+        owner = getattr(getattr(interaction, "user", None), "id", None)
+    view = ScanView(bot, images, title, owner=owner, ticket=ticket)
+    text = error_text(bot, getattr(interaction, "user", None), error)
+    try:
+        view.message = await interaction.followup.send(embed=looks.error_embed(
+            "Couldn't scan that", f"{text}\n\n**Rescan** to try again."), view=view)
+    except discord.HTTPException:
+        try:
+            await interaction.followup.send(text, ephemeral=True)
+        except discord.HTTPException:
+            pass
+
+
 async def _send_scan(bot: BaseBot, interaction: discord.Interaction, images, title: str,
                      owner: int | None, ticket: Ticket) -> bool:
     images = _as_list(images)
@@ -1128,15 +1225,15 @@ async def _send_scan(bot: BaseBot, interaction: discord.Interaction, images, tit
             else "Right now only the classic green scenery can be read (best in edit mode). "
             "Other sceneries need the corner model: see training/README.md."
         )
-        await interaction.followup.send(embed=looks.error_embed(
+        view.message = await interaction.followup.send(embed=looks.error_embed(
             "Couldn't find the village grid", f"{e}\n\n{hint}\n**Rescan** with a better screenshot."), view=view)
         return False
     except ValueError as e:
-        await interaction.followup.send(embed=looks.error_embed("Can't read that", str(e)), view=view)
+        view.message = await interaction.followup.send(embed=looks.error_embed("Can't read that", str(e)), view=view)
         return False
 
     if not result.layout.buildings:
-        await interaction.followup.send(embed=looks.error_embed(
+        view.message = await interaction.followup.send(embed=looks.error_embed(
             "No buildings found",
             "Found the village but couldn't read any buildings. Without a trained building model only walls "
             "in Village Edit Mode can be read (see training/README.md)."), view=view)
@@ -1149,8 +1246,8 @@ async def _send_scan(bot: BaseBot, interaction: discord.Interaction, images, tit
     name = discord.utils.escape_markdown(title or Path(images[0].filename).stem)
     embed = looks.scan_embed(result.layout, name, notes, can_build=bot.builder is not None, saved=saved,
                              editor=editor_on(bot))
-    await interaction.followup.send(embed=embed, file=discord.File(io.BytesIO(png), filename="blueprint.png"),
-                                    view=view)
+    view.message = await interaction.followup.send(
+        embed=embed, file=discord.File(io.BytesIO(png), filename="blueprint.png"), view=view)
     return "saved" if saved is not None else True
 
 
@@ -3014,6 +3111,8 @@ def _as_png(data: bytes) -> bytes:
     try:
         img = Image.open(io.BytesIO(data))
         img.load()
+    except Image.DecompressionBombError as e:  # far more pixels than any screenshot
+        raise ValueError("That picture is far too big: send a normal screenshot of the base.") from e
     except (UnidentifiedImageError, OSError) as e:
         raise ValueError("That file isn't a picture Discord can show.") from e
     buf = io.BytesIO()
@@ -3136,9 +3235,14 @@ async def add_linked_bases(bot: BaseBot, interaction: discord.Interaction, links
             else:
                 try:
                     frame = await asyncio.to_thread(svc.capture_layout, link)
-                except (BuildNotReady, RuntimeError) as e:
-                    lines.append(f"{label}\N{CROSS MARK} couldn't open it: {e}")
-                    if "emulator" in str(e) or "village" in str(e):  # the account itself is stuck: stop
+                except Exception as e:  # noqa: BLE001 - e.g. a frozen emulator's adb timing out
+                    expected = isinstance(e, BuildNotReady)
+                    if not isinstance(e, (BuildNotReady, RuntimeError)):
+                        log.exception("opening a layout link failed")
+                    lines.append(f"{label}\N{CROSS MARK} couldn't open it: "
+                                 f"{e if expected else f'`{type(e).__name__}`: {e}'}")
+                    # the account itself is stuck (anything but the link not opening): stop
+                    if not expected or "emulator" in str(e) or "village" in str(e):
                         lines += [f"{n}. not tried" for n in range(i + 1, len(links) + 1)]
                         break
                 else:
@@ -3163,7 +3267,14 @@ async def add_linked_bases(bot: BaseBot, interaction: discord.Interaction, links
     if len(links) == 1 and last is not None:
         page = await base_page(bot, [last], 0)
         kw = {"embed": page["embed"], "files": page["attachments"]}
-    await interaction.followup.send(looks._clip(text, 2000), ephemeral=True, **kw)
+    try:
+        await interaction.followup.send(looks._clip(text, 2000), ephemeral=True, **kw)
+    except discord.HTTPException as e:  # 20 slow links can outlast the interaction (15 minutes): a DM instead
+        log.warning("/addbase: couldn't reply (%s), sending the result by DM", e)
+        try:
+            await interaction.user.send(looks._clip(text, 2000))
+        except discord.HTTPException:
+            log.warning("/addbase: couldn't DM the result either:\n%s", text)
 
 
 async def remove_base(bot: BaseBot, interaction: discord.Interaction, number: int) -> None:

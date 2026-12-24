@@ -11,6 +11,7 @@ A detector turns a screenshot + its grid into a list of buildings on tiles.
 
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 from typing import Protocol
 
@@ -58,6 +59,7 @@ class YoloDetector:
         except ImportError as e:  # pragma: no cover - optional dependency
             raise RuntimeError("pip install ultralytics to use a trained detector") from e
         self.model = YOLO(str(model_path))
+        self._lock = threading.Lock()  # around predict: the bot scans in threads (asyncio.to_thread)
         self.conf = conf  # boxes at least this confident are trusted
         # Weaker boxes, down to this, only fill a type's slots the trusted ones left empty
         # (see basebot/placement.py). Set it equal to ``conf`` to turn filling off.
@@ -71,7 +73,9 @@ class YoloDetector:
 
         ``conf`` defaults to the trusted threshold; pass ``self.fill_conf`` to get fill candidates too.
         """
-        result = self.model.predict(image, conf=self.conf if conf is None else conf, imgsz=self.imgsz, max_det=800, verbose=False)[0]
+        with self._lock:  # one model, scans in several threads: Ultralytics predict isn't thread-safe
+            result = self.model.predict(image, conf=self.conf if conf is None else conf, imgsz=self.imgsz,
+                                        max_det=800, verbose=False)[0]
         names = result.names
         return [(names[int(c)], tuple(b), float(p))
                 for b, c, p in zip(result.boxes.xyxy.tolist(), result.boxes.cls.tolist(), result.boxes.conf.tolist())]
