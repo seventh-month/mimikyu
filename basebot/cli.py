@@ -364,6 +364,17 @@ def cmd_generate(args) -> None:
     print(f"wrote {stem.with_suffix('.json')} and {stem.with_suffix('.png')}")
 
 
+def cmd_dashboard(args) -> None:
+    from .dashboard import write
+
+    out = write(args.out, args.builds, args.data)
+    print(f"wrote {out}")
+    if args.open:
+        import webbrowser
+
+        webbrowser.open(out.resolve().as_uri())
+
+
 def main() -> None:
     p = argparse.ArgumentParser(prog="basebot")
     sub = p.add_subparsers(required=True)
@@ -407,6 +418,13 @@ def main() -> None:
                    help="saved: a saved base's walls and building spots, rearranged (default); rings: a ring template")
     g.add_argument("--out", default="out")
     g.set_defaults(func=cmd_generate)
+
+    d = sub.add_parser("dashboard", help="write the usage and sharing page (reads the bot's files, changes nothing)")
+    d.add_argument("--out", default="out/dashboard.html")
+    d.add_argument("--builds", default="out/builds", help="the folder with the build runs")
+    d.add_argument("--data", default="data", help="the folder with members.json, usage.jsonl and saved_layouts.db")
+    d.add_argument("--open", action="store_true", help="open it in the browser")
+    d.set_defaults(func=cmd_dashboard)
 
     a = sub.add_parser("autobuild", help="rebuild a layout in the game's layout editor over ADB")
     asub = a.add_subparsers(required=True)

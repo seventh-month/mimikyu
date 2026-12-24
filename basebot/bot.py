@@ -73,7 +73,7 @@ from pathlib import Path
 import discord
 from discord import app_commands
 
-from . import brag, checks, disk, helptext, issuelog, layoutcode, looks, stats, voice
+from . import brag, checks, dashboard, disk, helptext, issuelog, layoutcode, looks, stats, usage, voice
 from .activity import MAX_BODY, ActivityServer, EditSession
 from .autobuild import BuildCancelled
 from .catalogue import get_type
@@ -139,6 +139,9 @@ class ChannelLimitedTree(app_commands.CommandTree):
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         bot = self.client
         if bot.channel_allowed(interaction):
+            command = getattr(interaction, "command", None)
+            if interaction.type == discord.InteractionType.application_command and command is not None:
+                usage.note(bot, "command", interaction.user, name_of=command.qualified_name)
             return True
         if interaction.type == discord.InteractionType.application_command:
             await interaction.response.send_message(bot.where_to_use(interaction), ephemeral=True)
@@ -221,6 +224,7 @@ class BaseBot(discord.Client):
         self.edit_sessions: dict[int, EditSession] = {}  # member -> the scan they pressed Edit on
         self.reports = issuelog.Reports(None)  # what members send with /report (main() gives it a folder)
         self.logs_dir = issuelog.LOGS_DIR  # where /issues reads the logged errors
+        self.usage = usage.UsageLog(None)  # scans, commands and share cards, for /dashboard (main() gives it a file)
         self.shop = None  # the Stripe shop (basebot/buy.py), set by main() when STRIPE_KEY is
         on = build_user_ids or build_role_ids or admin_ids or self.whitelist.grants or self.tokens.balances
         self.builder = builder if on else None
@@ -1246,6 +1250,8 @@ async def send_scan(bot: BaseBot, interaction: discord.Interaction, images, titl
         else:
             log.exception("after a scan")
     finally:
+        usage.note(bot, "scan", getattr(interaction, "user", None), ok=ok,
+                   how="replay" if any(isinstance(im, CapturedImage) for im in _as_list(images)) else "screenshot")
         if ticket is not None and ticket.carried and not charged:
             ticket.carried = False  # say it once, not on every rescan
             if ok:
@@ -2411,6 +2417,7 @@ class ResultView(discord.ui.View):
         await interaction.followup.send(
             share_text(self.link, url), ephemeral=True,
             file=discord.File(io.BytesIO(png), filename="mimikyu-base.png"))
+        usage.note(self.bot, "card", interaction.user)
 
 
 def share_text(link: str, url: str = "") -> str:
@@ -2894,6 +2901,31 @@ def stats_embed(st, days: int | None = None) -> discord.Embed:
     return e
 
 
+async def show_dashboard(bot: BaseBot, interaction: discord.Interaction) -> None:
+    """/dashboard: the usage and sharing page as a file, privately, with the last 30 days' numbers."""
+    if not bot.is_admin(interaction.user):
+        await interaction.response.send_message("Only bot admins can see the dashboard.", ephemeral=True)
+        return
+    await interaction.response.defer(ephemeral=True, thinking=True)
+    data = await asyncio.to_thread(dashboard.gather, stats_roots(bot), bot.members, bot.usage, len(bot.library))
+    for uid in dashboard.nameless(data):  # shared before names were noted: ask Discord
+        try:
+            user = bot.get_user(uid) or await bot.fetch_user(uid)
+        except discord.HTTPException:  # a deleted account: shown by the end of its ID
+            continue
+        data["names"][str(uid)] = user.display_name
+    html = await asyncio.to_thread(dashboard.page, data)
+    e = discord.Embed(title="\N{BAR CHART} Usage and sharing: last 30 days", colour=looks.SCAN,
+                      description="Download **dashboard.html** and open it in a browser for the charts, members "
+                                  "and links. It has members' names in it, so keep it to yourself.")
+    for name, value in dashboard.headline(data):
+        e.add_field(name=name, value=value)
+    if data["since"] is None:
+        e.set_footer(text="Scans and commands are counted from now on.")
+    await interaction.followup.send(embed=e, ephemeral=True,
+                                    file=discord.File(io.BytesIO(html.encode()), filename="dashboard.html"))
+
+
 # ---- /report (members) and /issues (bot admins) ------------------------------------
 
 MAX_REPORT_PICTURE = 8 * 1024 * 1024  # small enough to pass on in a DM
@@ -3195,6 +3227,12 @@ def _register_commands(bot: BaseBot) -> None:
         await interaction.response.defer(ephemeral=True, thinking=True)
         st = await asyncio.to_thread(stats.collect, stats_roots(bot), days)
         await interaction.followup.send(embed=stats_embed(st, days), ephemeral=True)
+
+    @app_commands.default_permissions(administrator=True)  # hidden from members
+    @bot.tree.command(name="dashboard", description="Usage and sharing: scans, builds, shared bases, members "
+                                                    "(bot admins only)")
+    async def dashboard_cmd(interaction: discord.Interaction):
+        await show_dashboard(bot, interaction)
 
     @bot.tree.command(name="report", description="Something wrong with the bot? Tell its owner")
     @app_commands.describe(problem="What went wrong, and what you were doing",
@@ -4376,6 +4414,7 @@ def main() -> None:
     bot.client_secret = cfg.discord_client_secret
     bot.status_dm_ids = cfg.status_dm_ids
     bot.bases_guild_ids = cfg.bases_guild_ids
+    bot.usage = usage.UsageLog()
     if cfg.activity_port and not cfg.discord_client_secret:
         log.error("ACTIVITY_PORT is set but DISCORD_CLIENT_SECRET isn't: the editor Activity is off")
     if cfg.build_gif and not cfg.build_gif.startswith(("http://", "https://")) and not Path(cfg.build_gif).is_file():
