@@ -151,9 +151,11 @@ Tests for this section: `tests/test_build_edge_cases.py`.
   captured: blocked_maintenance.png, blocked_update.png, blocked_other_device.png); the account
   shows as "stuck on a popup", admins get a DM, the queue keeps its place, and only the Reload
   button itself is pressed, never on those popups.
-- [ ] **20. Two accounts filling at once share one set of pace settings** (pace.py ~81-90):
+- [x] **20. Two accounts filling at once share one set of pace settings** (pace.py ~81-90):
   pauses can stick on the slow set or run fast; between `PACE.clear()` and `PACE.update()` another
   thread can hit `KeyError` (e.g. autobuild.py ~187). Make pace per account (or lock it).
+  Fixed: the slow set applies only to the thread (so the account) that's filling; the shared
+  settings are never changed while running. The timings are the same.
 - [ ] **21. Nothing cleans up disk space** (checked: `out/builds` is 20 GB). Full disk: `build.log`
   writes fail mid-build, `cv2.imwrite` fails silently. Add retention for `out/builds` debug folders
   and a free-space check before a build.

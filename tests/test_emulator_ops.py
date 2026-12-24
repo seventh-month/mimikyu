@@ -143,3 +143,37 @@ def test_a_blocked_account_shows_on_the_cards(tmp_path):
     assert "stuck on a popup (the game needs an update)" in botmod.accounts_text(bot, checks)
     assert "stuck on a popup" in botmod.not_ready_message([svc], checks)
     assert "Stuck on a popup" in looks.accounts_embed(botmod.account_rows(bot, checks)).fields[0].value
+
+
+# ---- pauses per build (ISSUES.md 20) ---------------------------------------------
+
+def test_one_accounts_fill_doesnt_slow_another():
+    import threading
+
+    from basebot.pace import PACE, SAFE, load, slow
+
+    quick, seen, errors = load(), [], []
+    filling, looked = threading.Event(), threading.Event()
+
+    def fill():
+        try:
+            with slow():
+                filling.set()
+                assert looked.wait(5)
+                assert all(PACE[k] == v for k, v in SAFE.items())
+            assert all(PACE[k] == v for k, v in quick.items())
+        except BaseException as e:  # noqa: BLE001 - shown below: it's in a thread
+            errors.append(e)
+
+    t = threading.Thread(target=fill)
+    t.start()
+    assert filling.wait(5)
+    seen = {k: PACE[k] for k in quick}  # another account's main build, at the same moment
+    looked.set()
+    t.join(5)
+    assert seen == quick and not errors
+    with slow():  # one inside another: still slow until the outer one ends
+        with slow():
+            pass
+        assert PACE["drop_step"] == SAFE["drop_step"]
+    assert PACE["drop_step"] == quick["drop_step"]
