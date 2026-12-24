@@ -67,3 +67,7 @@ web/sdk/node_modules/
 
 # Failed-share records: flags, log and screenshots (basebot/remote_build.py ISSUES_DIR)
 data/emulator_issues/
+
+# The bot's log and members' reports (basebot/issuelog.py)
+data/logs/
+data/reports/

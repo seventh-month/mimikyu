@@ -73,7 +73,7 @@ from pathlib import Path
 import discord
 from discord import app_commands
 
-from . import brag, checks, disk, helptext, layoutcode, looks, stats, voice
+from . import brag, checks, disk, helptext, issuelog, layoutcode, looks, stats, voice
 from .activity import MAX_BODY, ActivityServer, EditSession
 from .autobuild import BuildCancelled
 from .catalogue import get_type
@@ -126,7 +126,7 @@ BUILD_PAYMENT: contextvars.ContextVar[Payment | None] = contextvars.ContextVar("
 GAVE_BACK = "Your token was given back."
 MAX_UPLOAD = 50 * 1024 * 1024
 SHOP_COMMANDS = ("help", "tokens", "season", "waitlist", "spots", "refer")  # these also work in the buy channel
-GLOBAL_COMMANDS = ("status", "bases", "mybases", "townhall")  # these work in every channel, for everyone
+GLOBAL_COMMANDS = ("status", "bases", "mybases", "townhall", "report")  # these work in every channel, for everyone
 TRY_COMMANDS = ("scan", "help", "refer")  # these also work in TRY_CHANNEL_ID, for everyone
 PUMP_EVERY = 10  # seconds between checks for a free account for the queue
 
@@ -169,7 +169,7 @@ def error_text(bot, user, error: BaseException) -> str:
 async def reply_error(bot, interaction: discord.Interaction, error: BaseException, where: str = "") -> None:
     """Log an error nothing else handled and tell whoever pressed or typed something, privately."""
     error = _unwrap(error)
-    log.error("unhandled error in %s", where or "an interaction", exc_info=error)
+    log.error("unhandled error in %s", where or "an interaction", exc_info=error, extra=asked_by(interaction, where))
     text = error_text(bot, getattr(interaction, "user", None), error)
     try:
         if interaction.response.is_done():
@@ -219,6 +219,8 @@ class BaseBot(discord.Client):
         self._pump_task: asyncio.Task | None = None
         self.editor_server = None  # the editor Activity's web server (activity.ActivityServer), when on
         self.edit_sessions: dict[int, EditSession] = {}  # member -> the scan they pressed Edit on
+        self.reports = issuelog.Reports(None)  # what members send with /report (main() gives it a folder)
+        self.logs_dir = issuelog.LOGS_DIR  # where /issues reads the logged errors
         self.shop = None  # the Stripe shop (basebot/buy.py), set by main() when STRIPE_KEY is
         on = build_user_ids or build_role_ids or admin_ids or self.whitelist.grants or self.tokens.balances
         self.builder = builder if on else None
@@ -1113,7 +1115,8 @@ async def replay_scan(bot: BaseBot, interaction: discord.Interaction, link: str,
             refund_scan(bot, ticket)
         if not isinstance(e, Exception):
             raise
-        log.exception("finding an account for a replay failed")
+        log.exception("finding an account for a replay failed",
+                      extra=asked_by(interaction, "a replay link scan", title))
         await _tell(ChannelReplies(interaction), False, error_text(bot, interaction.user, e)
                     + ("\n\nYour token was given back." if charged else ""))
         return False
@@ -1135,9 +1138,11 @@ async def replay_scan(bot: BaseBot, interaction: discord.Interaction, link: str,
                 raise RuntimeError("couldn't save the replay's screenshot")
         except Exception as e:  # noqa: BLE001 - e.g. a frozen emulator's adb timing out: the token goes back
             if isinstance(e, (BuildNotReady, RuntimeError)):
+                log.warning("couldn't open a replay on %s: %s", svc.key, e,
+                            extra=asked_by(interaction, "a replay link scan", title))
                 why = str(e)
             else:
-                log.exception("replay capture failed")
+                log.exception("replay capture failed", extra=asked_by(interaction, "a replay link scan", title))
                 why = error_text(bot, interaction.user, e)
             if charged:
                 refund_scan(bot, ticket)
@@ -1236,7 +1241,7 @@ async def send_scan(bot: BaseBot, interaction: discord.Interaction, images, titl
                 pass
     except Exception as e:  # noqa: BLE001 - anything unexpected: a reply, and the scan isn't paid for
         if not ok:  # it failed before (or while) replying with the blueprint
-            log.exception("scan failed")
+            log.exception("scan failed", extra=asked_by(interaction, "a scan", title))
             await _scan_went_wrong(bot, interaction, images, title, owner, ticket or Ticket(), e)
         else:
             log.exception("after a scan")
@@ -1297,6 +1302,7 @@ async def _send_scan(bot: BaseBot, interaction: discord.Interaction, images, tit
     try:
         result = await scan_attachment(bot.scanner, images, title)
     except GridNotFound as e:
+        log.info("no village grid in a scan by %s: %s", getattr(interaction, "user", None), e)
         hint = (
             "Use a zoomed-out screenshot with the whole base visible."
             if bot.scanner.corner_model is not None
@@ -1384,7 +1390,7 @@ SETUP_WORDS = ("emulator", "adb", "device", "serial", "account", "instance", "mu
                "game isn't", "game is not", "village", "layout editor", "slot", "reload", "tray",
                "screenshot", "grid", "camera", "zoom")
 FRIENDLY = ("The bot ran into a problem on its side (not with your base): try again in a little while, "
-            "or ask a bot admin if it keeps happening.")
+            "or tell us with `/report` if it keeps happening.")
 
 
 def friendly_error(text: str, admin: bool) -> str:
@@ -1676,12 +1682,15 @@ async def _start_build(bot: BaseBot, interaction: discord.Interaction, layout: L
             prepared = await asyncio.to_thread(svc.preflight)
     except BuildNotReady as e:
         free_account(bot, svc)
+        log.warning("a build couldn't start on %s: %s", svc.key, e,
+                    extra=asked_by(interaction, "starting a build", title))
         await _tell(interaction, queued,
                     f"Can't start yet{where}: {friendly_error(e, _admin(bot, interaction.user))}")
         return False
     except Exception as e:  # noqa: BLE001 - say so, rather than leave Discord "thinking" for ever
         free_account(bot, svc)
-        log.exception("getting %s ready for a build failed", svc.name or "the emulator")
+        log.exception("getting %s ready for a build failed", svc.name or "the emulator",
+                      extra=asked_by(interaction, "starting a build", title))
         await _tell(interaction, queued, f"Couldn't get the game ready{where}: "
                                          f"{friendly_error(e, _admin(bot, interaction.user))}")
         return False
@@ -2071,7 +2080,8 @@ async def _run_build(bot: BaseBot, svc: BuildService, status: discord.Message, l
         outcome = await build_or_stall(svc, layout, None, prepared, resume)
     except BuildStalled as e:
         hung = not e.task.done()
-        log.error("the build on %s stopped responding%s", svc.key, " and can't be stopped" if hung else "")
+        log.error("the build on %s stopped responding%s", svc.key, " and can't be stopped" if hung else "",
+                  extra=build_details(svc, status, user, title))
         back = _give_back_if_nothing_placed(bot, svc, payment)
         if svc.current is not None:
             svc.current.finished = True  # shown as busy from now on, not as building
@@ -2092,12 +2102,13 @@ async def _run_build(bot: BaseBot, svc: BuildService, status: discord.Message, l
             f"clears it.\n`{again}` carries on from where it stopped.")))
         return
     except RuntimeError as e:
+        log.warning("a build didn't start: %s", e, exc_info=e, extra=build_details(svc, status, user, title))
         back = _give_back_if_nothing_placed(bot, svc, payment)
         await _end_card(status, user, embed=looks.stopped_embed(
             name, f"Didn't start: {friendly_error(e, admin)}{back}", cancelled=False))
         return
     except Exception as e:  # noqa: BLE001 - report anything to the channel
-        log.exception("build failed")
+        log.exception("build failed", extra=build_details(svc, status, user, title))
         back = _give_back_if_nothing_placed(bot, svc, payment)
         text = (f"{e}\n\nSort that out in the game, then use `{again}` to carry on from where it got to."
                 if admin else f"{friendly_error(e, False)}\n\n`{again}` carries on from where it got to.")
@@ -2121,8 +2132,7 @@ async def _run_build(bot: BaseBot, svc: BuildService, status: discord.Message, l
         try:
             link = await asyncio.to_thread(svc.share, True, context)
         except Exception as e:  # noqa: BLE001 - the result still goes out, with the button to try again
-            if not isinstance(e, (BuildNotReady, RuntimeError)):
-                log.exception("auto share failed")
+            log_failed_save(svc, e, context)
             share_error = friendly_error(str(e) or type(e).__name__, admin)
             if isinstance(e, LayoutNotFinished):  # a layout problem: the account stays in use
                 share_error = (f"{e}" if admin else UNFINISHED_NOTE)
@@ -2321,8 +2331,7 @@ async def share_layout(bot: BaseBot, interaction: discord.Interaction, save: boo
         link = await asyncio.to_thread(svc.share, save, context)
     except Exception as e:
         flagged = svc.issue is not None and svc.issue is not before
-        if not isinstance(e, (BuildNotReady, RuntimeError)):
-            log.exception("share failed")
+        log_failed_save(svc, e, context)
         if isinstance(e, LayoutNotFinished):  # a layout problem: the account stays in use
             admin = _admin(bot, interaction.user)
             await interaction.followup.send(f"Can't save and share yet: {e if admin else UNFINISHED_NOTE}")
@@ -2606,6 +2615,32 @@ def share_context(how: str, channel=None, user: discord.abc.User | None = None, 
     return ctx
 
 
+def asked_by(interaction, how: str, title: str = "") -> dict:
+    """``extra=`` for a log line: who asked, where and for what, kept with the error (issuelog)."""
+    return {"ctx": share_context(how, getattr(interaction, "channel", None), getattr(interaction, "user", None),
+                                 getattr(interaction, "message", None), title)}
+
+
+def build_details(svc: BuildService, status, user, title: str) -> dict:
+    """``extra=`` for a log line about a build: whose, on which account, how far it got, and its folder."""
+    ctx = share_context("a build", getattr(status, "channel", None), user, status, title)
+    ctx["account"] = svc.key
+    p = svc.current
+    if p is not None and getattr(p, "total", 0):
+        ctx["placed"] = f"{p.done} of {p.total}"
+    run = svc.newest_run()
+    if run:
+        ctx["newest_run_folder"] = str(Path(svc.out_root) / run)
+    return {"ctx": ctx}
+
+
+def log_failed_save(svc: BuildService, error: BaseException, context: dict) -> None:
+    """Every save or share that didn't work goes in the error log, whatever stopped it."""
+    log.error("couldn't save or share on %s", svc.key, exc_info=error,
+              extra={"ctx": {**context, "account": svc.key,
+                             "screenshot": (svc.issue or {}).get("screenshot", "")}})
+
+
 def issue_summary(issue: dict, limit: int = 120) -> str:
     """One line on what went wrong (for /accounts, /status)."""
     err = " ".join(str(issue.get("error") or "unknown error").split())
@@ -2798,6 +2833,7 @@ def help_embed(bot: BaseBot, user: discord.abc.User) -> discord.Embed:
                     "`/bases`: browse the saved bases and their layout links (free, even with no tokens)",
                     "`/mybases`: every base built for you, with its link",
                     "`/townhall`: your Town Hall level, for `/bases` and new-base alerts",
+                    "`/report`: tell the bot's owner about a problem",
                 ] + (["`/refer`: who sent you here (they get a free token when you first buy)"]
                      if getattr(bot, "referral_tokens", 0) and getattr(bot, "shop", None) is not None else [])))
     if bot.is_admin(user):  # never shown to anyone else
@@ -2805,7 +2841,7 @@ def help_embed(bot: BaseBot, user: discord.abc.User) -> discord.Embed:
             "`/tokens give` · `take` · `set` · `remove` · `list` · `balance member`: members' tokens\n"
             "`/whitelist add` · `remove` · `list`: who may build for free\n"
             "`/generate` · `/bases` · `/addbase` · `/removebase`\n"
-            + ("`/accounts` · " if pool(bot).multi else "") + "`/fixed` · `/servers` · `/announce`"
+            + ("`/accounts` · " if pool(bot).multi else "") + "`/issues` · `/fixed` · `/servers` · `/announce`"
             + (" · `/refund`" if getattr(bot, "shop", None) is not None else "")
             + "\n`/help admin` explains each one."
         ))
@@ -2856,6 +2892,130 @@ def stats_embed(st, days: int | None = None) -> discord.Embed:
                                                                        "Leftovers at save"))
     e.set_footer(text="From the run folders: trial runs and cancelled builds count too.")
     return e
+
+
+# ---- /report (members) and /issues (bot admins) ------------------------------------
+
+MAX_REPORT_PICTURE = 8 * 1024 * 1024  # small enough to pass on in a DM
+
+
+async def report_problem(bot: BaseBot, interaction: discord.Interaction, text: str, screenshot=None) -> bool:
+    """/report: keep what a member says went wrong, and DM it to STATUS_DM_IDS."""
+    user, text = interaction.user, text.strip()
+    if not text:
+        await interaction.response.send_message("Say what went wrong in `problem`.", ephemeral=True)
+        return False
+    if bot.reports.too_many(user.id):
+        await interaction.response.send_message("You've sent several reports already: thanks! Try again in an hour.",
+                                                ephemeral=True)
+        return False
+    ext = Path(screenshot.filename).suffix.lower() if screenshot is not None else ""
+    if screenshot is not None and (ext not in IMAGE_EXTS or screenshot.size > MAX_REPORT_PICTURE):
+        await interaction.response.send_message(
+            f"The screenshot has to be a picture of at most {MAX_REPORT_PICTURE // 1024 ** 2} MB. Your report "
+            "wasn't sent: try again with another one, or without.", ephemeral=True)
+        return False
+    await interaction.response.defer(ephemeral=True, thinking=True)
+    picture, lost = None, ""
+    if screenshot is not None:
+        try:
+            picture = await screenshot.read()
+        except discord.HTTPException as e:
+            log.warning("couldn't fetch a report's screenshot: %s", e)
+            lost = " The screenshot couldn't be read, so it went without."
+    context = share_context("/report", getattr(interaction, "channel", None), user)
+    context.update(last_build_of(bot, user.id))
+    report = bot.reports.add(text, context, picture, ext)
+    log.info("report #%d from %s", report["number"], user)
+    await interaction.followup.send(f"\N{WHITE HEAVY CHECK MARK} Thanks! Your report (#{report['number']}) was sent to "
+                                    f"the bot's owner.{lost}", ephemeral=True)
+    for uid in sorted(getattr(bot, "status_dm_ids", None) or STATUS_DM_DEFAULT):
+        try:
+            to = bot.get_user(uid) or await bot.fetch_user(uid)
+            files = [discord.File(io.BytesIO(picture), filename=f"report-{report['number']}{ext}")] if picture else []
+            await to.send(report_dm(report), files=files)
+        except (discord.HTTPException, AttributeError):
+            log.warning("couldn't send report #%d to %s", report["number"], uid)
+    return True
+
+
+def last_build_of(bot: BaseBot, user_id: int) -> dict:
+    """The account and run folder of the member's build, if they started one that's still an account's
+    newest: usually what a report is about."""
+    accounts = pool(bot)
+    for svc in accounts.services if accounts is not None else ():
+        if bot.started_by.get(svc) == user_id and (run := svc.newest_run()):
+            return {"account": svc.key, "last_build": str(Path(svc.out_root) / run)}
+    return {}
+
+
+def report_dm(r: dict) -> str:
+    esc = discord.utils.escape_markdown
+    lines = [f"\N{MEMO} **Report #{r['number']}** from <@{r.get('member_id')}> ({esc(str(r.get('member', '')))})"]
+    if "channel_id" in r:
+        lines.append(f"**Channel:** <#{r['channel_id']}> ({r.get('channel', '')}"
+                     + (f" in {esc(str(r['server']))}" if r.get("server") else "") + ")")
+    if r.get("last_build"):
+        lines.append(f"**Their last build:** `{r['last_build']}` (account {esc(r['account'])})")
+    lines += [esc(r["text"])[:1500], f"`/issues done:{r['number']}` once it's sorted out."]
+    head, tail = "\n".join(lines[:-1]), lines[-1]
+    return f"{head[:1980 - len(tail)]}\n{tail}"
+
+
+def issues_embed(problems: list, reports: list[dict], days: int) -> discord.Embed:
+    """/issues: what members reported and what the bot logged, one line each."""
+    def one_line(text, limit: int) -> str:
+        text = " ".join(str(text).split())
+        short = text if len(text) <= limit else text[:limit - 1] + "\N{HORIZONTAL ELLIPSIS}"
+        return discord.utils.escape_markdown(short)
+
+    def fit(lines: list[str]) -> str:
+        out, size = [], 0
+        for i, line in enumerate(lines):
+            if size + len(line) + 1 > 980:
+                out.append(f"\N{HORIZONTAL ELLIPSIS}and {len(lines) - i} more")
+                break
+            out.append(line)
+            size += len(line) + 1
+        return "\n".join(out) or "None."
+
+    e = discord.Embed(title=f"\N{MEMO} Issues: last {days} day{'' if days == 1 else 's'}", colour=looks.SCAN)
+    e.add_field(name=f"Open reports: {len(reports)}", inline=False, value=fit([
+        f"**#{r['number']}** <@{r.get('member_id')}> <t:{int(r['time'])}:R>: {one_line(r['text'], 120)}"
+        for r in reports]))
+    for name, some in (("Errors", [p for p in problems if p.is_error]),
+                       ("Warnings", [p for p in problems if not p.is_error])):
+        e.add_field(name=f"{name}: {sum(p.count for p in some)}", inline=False, value=fit([
+            f"**{p.count}×** <t:{int(p.last['time'])}:R> {one_line(p.last.get('what', ''), 100)}"
+            + (f": {one_line(p.last['error'], 100)}" if p.last.get("error") else "") for p in some]))
+    e.set_footer(text="issues.txt has them in full. /issues done:<number> closes a report.")
+    return e
+
+
+def issues_file(problems: list, reports: list[dict]) -> str:
+    text = [f"=== REPORT #{r['number']}, {issuelog.when(r['time'])}\n" + "\n".join(
+        f"{k}: {v}" for k, v in r.items() if k not in ("number", "time", "done")) for r in reports]
+    return "\n\n".join(text + [issuelog.error_file(problems)]).strip() + "\n"
+
+
+async def show_issues(bot: BaseBot, interaction: discord.Interaction, days: int = 7, done: int | None = None) -> None:
+    if not bot.is_admin(interaction.user):
+        await interaction.response.send_message("Only bot admins can see the issues.", ephemeral=True)
+        return
+    if done is not None:
+        r = bot.reports.finish(done, by=f"{interaction.user} ({interaction.user.id})")
+        await interaction.response.send_message(
+            f"\N{WHITE HEAVY CHECK MARK} Report #{done} is closed." if r else f"There's no open report #{done}.",
+            ephemeral=True)
+        return
+    await interaction.response.defer(ephemeral=True, thinking=True)
+    problems = issuelog.group(await asyncio.to_thread(issuelog.read_errors, bot.logs_dir, days))
+    reports = bot.reports.open()  # however old: they stay until someone closes them
+    extra = {}
+    if problems or reports:
+        data = issues_file(problems, reports).encode()[:MAX_REPORT_PICTURE]
+        extra["file"] = discord.File(io.BytesIO(data), filename="issues.txt")
+    await interaction.followup.send(embed=issues_embed(problems, reports, days), ephemeral=True, **extra)
 
 
 def servers_embed(guilds) -> discord.Embed:
@@ -3035,6 +3195,21 @@ def _register_commands(bot: BaseBot) -> None:
         await interaction.response.defer(ephemeral=True, thinking=True)
         st = await asyncio.to_thread(stats.collect, stats_roots(bot), days)
         await interaction.followup.send(embed=stats_embed(st, days), ephemeral=True)
+
+    @bot.tree.command(name="report", description="Something wrong with the bot? Tell its owner")
+    @app_commands.describe(problem="What went wrong, and what you were doing",
+                           screenshot="Optional: a picture of it")
+    async def report(interaction: discord.Interaction, problem: app_commands.Range[str, 1, issuelog.MAX_REPORT],
+                     screenshot: discord.Attachment | None = None):
+        await report_problem(bot, interaction, problem, screenshot)
+
+    @app_commands.default_permissions(administrator=True)  # hidden from members
+    @bot.tree.command(name="issues", description="What members reported and what the bot logged (bot admins only)")
+    @app_commands.describe(days="Errors from the last this many days (default: 7)",
+                           done="Close the report with this number")
+    async def issues(interaction: discord.Interaction, days: app_commands.Range[int, 1, 365] = 7,
+                     done: app_commands.Range[int, 1] | None = None):
+        await show_issues(bot, interaction, days, done)
 
     @app_commands.default_permissions(administrator=True)  # hidden from members
     @bot.tree.command(name="servers", description="How many servers the bot is in, and which (bot admins only)")
@@ -4136,6 +4311,7 @@ def _register_updates(bot: BaseBot) -> None:
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     cfg = load_config()
+    issuelog.start(secrets=(cfg.discord_token, cfg.stripe_key, cfg.discord_client_secret, cfg.coc_api_token))
     if not cfg.discord_token:
         raise SystemExit("Set DISCORD_TOKEN in .env (see .env.example)")
     discord.VoiceClient.warn_nacl = False  # no voice features; silence PyNaCl/davey warnings
@@ -4193,6 +4369,7 @@ def main() -> None:
         log.info("shop on: shop message in channel %s", cfg.buy_channel_id)
     bot.build_gif = cfg.build_gif
     bot.auto_share = cfg.auto_share
+    bot.reports = issuelog.Reports(issuelog.REPORTS_DIR)
     bot.build_state = BuildLedger(Path("data/build_state.json"))  # paid builds a restart would lose, etc.
     bot.editor_url = cfg.editor_url
     bot.activity_port = cfg.activity_port
