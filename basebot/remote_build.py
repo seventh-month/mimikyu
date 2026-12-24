@@ -23,10 +23,10 @@ import numpy as np
 from .autobuild import (AutoBuilder, BuildCancelled, BuildReport, StepResult, auto_label, camera_transform, draw_plan,
                         frame_view, read_build_log)
 from .catalogue import CATALOGUE, get_type
-from .device import Device, DeviceError, probe as probe_device
+from .device import BLOCKED, ONLINE, Device, DeviceError, probe as probe_device
 from .grid import GridNotFound, VillageGrid, _fit_diamond, checker_grid
 from .layout import Layout
-from .navigate import clean_shot
+from .navigate import GameBlocked, blocking_pictures, blocking_popup, clean_shot
 from .tray import IconLibrary, TrayNotFound, find_tray, tray_dimmed
 
 PROGRESS = re.compile(r"^\[(\d+)/(\d+)\]")
@@ -178,7 +178,11 @@ class BuildService:
         self.ref_frame, self.ref_grid = Path(ref_frame), Path(ref_grid)
         self.device_factory = device_factory or (lambda: Device(serial, adb))
         # (state, reason): is the emulator up with the game open? See device.probe. For /accounts.
-        self.probe = probe or (lambda: probe_device(serial, adb))
+        self.probe = probe or self._probe
+        # What's stopping the game (navigate.BLOCKING), from when a popup is seen until the watchdog
+        # finds it gone; "" if nothing is. No build is handed to the account meanwhile.
+        self.blocked = ""
+        self._adb = adb
         self._lock = threading.Lock()
         # Held from the moment a Discord request is accepted until it's completely done, so the
         # setup before a build (navigating, Remove All, lining up the view) counts as busy too.
@@ -216,6 +220,29 @@ class BuildService:
     def release(self) -> None:
         if self._reserved.locked():
             self._reserved.release()
+
+    # ---- popups that block the game ---------------------------------------
+    def _probe(self) -> tuple[str, str]:
+        """device.probe, and whether a popup is blocking the game."""
+        state, why = probe_device(self.serial, self._adb)
+        if state != ONLINE:
+            return state, why
+        what = self.blocked
+        if not what and blocking_pictures():
+            device = self.device_factory()
+            try:
+                what = blocking_popup(device.screenshot())
+            finally:
+                device.close()
+        return (BLOCKED, what) if what else (state, why)
+
+    def _note_popup(self, e: BaseException | None) -> None:
+        """Remember it if ``e`` (or what caused it) was a popup blocking the game."""
+        while e is not None:
+            if isinstance(e, GameBlocked):
+                self.blocked = str(e).partition(": ")[2].rstrip(".") or str(e)
+                return
+            e = e.__cause__
 
     # ---- sharing ----------------------------------------------------------
     SHARE_SLOT = 3  # the spare layout slot the user builds into; never share or save any other
@@ -434,7 +461,8 @@ class BuildService:
     def heal(self, state: str) -> bool:
         """The watchdog's fix-up on an idle account (reserve it first): open the game if it's
         closed (``state`` "no_game"), or press Reload game if it shows the disconnected dialog.
-        True if it did something."""
+        Looks for a popup blocking the game too (``blocked``). True if it did something, or a
+        popup that was blocking the game has gone."""
         from .device import GAME_PACKAGE
         from .navigate import NavigationError, reload_if_disconnected
 
@@ -445,9 +473,12 @@ class BuildService:
                             check=False)
                 time.sleep(40)  # loading into the village
                 return True
-            if state == "online":
-                return reload_if_disconnected(device, wait=90, log=lambda m: None)
-        except (DeviceError, NavigationError, OSError):
+            if state in (ONLINE, BLOCKED):
+                did = reload_if_disconnected(device, wait=90, log=lambda m: None)
+                was, self.blocked = self.blocked, ""  # it got past the look for popups
+                return did or bool(was)
+        except (DeviceError, NavigationError, OSError) as e:
+            self._note_popup(e)
             return False
         return False
 
@@ -484,6 +515,7 @@ class BuildService:
             try:
                 return capture_replay_link(device, link, log=lambda m: None)
             except ReplayError as e:
+                self._note_popup(e)
                 raise BuildNotReady(str(e)) from e
         finally:
             self._lock.release()
@@ -506,6 +538,7 @@ class BuildService:
             try:
                 return capture_layout_link(device, link, log=lambda m: None)
             except LayoutLinkError as e:
+                self._note_popup(e)
                 raise BuildNotReady(str(e)) from e
         finally:
             self._lock.release()
@@ -527,6 +560,7 @@ class BuildService:
             try:
                 open_spare_layout(device, self.SHARE_SLOT, clear=True, log=lambda m: None)
             except ShareError as e:
+                self._note_popup(e)
                 raise BuildNotReady(str(e)) from e
         frame = device.screenshot()
         try:
@@ -691,6 +725,7 @@ class BuildService:
             try:
                 open_spare_layout(device, self.SHARE_SLOT, clear=False, leave_other=False, log=lambda m: None)
             except ShareError as e:
+                self._note_popup(e)
                 raise BuildNotReady(str(e)) from e
         frame = device.screenshot()
         try:
@@ -740,13 +775,13 @@ class BuildService:
 
     RELOAD_RETRIES = 3
 
-    @staticmethod
-    def _reloaded(device) -> bool:
+    def _reloaded(self, device) -> bool:
         from .navigate import reload_if_disconnected
         from .share import ShareError
         try:
             return reload_if_disconnected(device, log=lambda m: None)
-        except (ShareError, DeviceError):
+        except (ShareError, DeviceError) as e:
+            self._note_popup(e)
             return False
 
     def _build(self, device, lib: IconLibrary, grid: VillageGrid, frame, layout: Layout, on_line,

@@ -14,7 +14,7 @@ import re
 import time
 from urllib.parse import ParseResult, urlparse
 
-from .share import SLOT_CENTRES, ShareError, _find, _wait_for
+from .share import SLOT_CENTRES, UI_DIR, ShareError, _find, _wait_for
 
 EDIT_LAYOUT_BUTTON = (0.298, 0.931)
 LINK_HOST = "link.clashofclans.com"
@@ -31,7 +31,42 @@ class NavigationError(ShareError):
     pass
 
 
-RELOAD_TEXT = re.compile(r'text="([^"]*reload[^"]*)"', re.I)
+class GameBlocked(NavigationError):
+    """A popup the bot can't get past by itself is over the game: someone has to sort it out."""
+
+
+# Popups that stop everything until someone deals with them: (its picture in data/ui/, words it has
+# as Android text, what it is). A picture that hasn't been captured yet is skipped: crop the popup's
+# title from a 1600x1200 emulator screenshot, like the other files there, and save it by this name.
+BLOCKING = (
+    ("blocked_maintenance.png", re.compile(r"maintenance", re.I), "the game is down for a maintenance break"),
+    ("blocked_update.png", re.compile(r"update (?:is )?(?:required|needed|available)|new version", re.I),
+     "the game needs an update"),
+    ("blocked_other_device.png", re.compile(r"another device|logged in (?:from|on) an", re.I),
+     "the account is logged in on another device"),
+)
+NODE_TEXT = re.compile(r'(?:text|content-desc)="([^"]*)"')
+
+
+def blocking_popup(frame=None, xml: str = "") -> str:
+    """What's blocking the game (see BLOCKING), from a screenshot and/or uiautomator's dump of the
+    screen; "" if nothing is."""
+    said = " ".join(NODE_TEXT.findall(xml))
+    for picture, words, what in BLOCKING:
+        if words.search(said):
+            return what
+        if frame is not None and (UI_DIR / picture).exists() and _find(frame, picture) is not None:
+            return what
+    return ""
+
+
+def blocking_pictures() -> bool:
+    """Has any of BLOCKING's pictures been captured? (Without one a screenshot can't tell.)"""
+    return any((UI_DIR / picture).exists() for picture, _, _ in BLOCKING)
+
+
+# The button itself, not a message that happens to say "reload" ("Please reload the game...").
+RELOAD_TEXT = re.compile(r'text="\s*(reload(?: game)?)\s*"', re.I)
 BOUNDS = re.compile(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]")
 KNOWN = ("edit", "editor", "build_menu", "village")
 RELOAD_BUTTON = (0.356, 0.564)  # "RELOAD GAME" on the disconnect dialog (1600x1200: 570, 677)
@@ -39,8 +74,12 @@ RELOAD_BUTTON = (0.356, 0.564)  # "RELOAD GAME" on the disconnect dialog (1600x1
 
 def reload_if_disconnected(device, wait: float = 120, log=print) -> bool:
     """If the game shows its "Anyone there? / disconnected" dialog (a native Android dialog), tap
-    RELOAD GAME and wait for the village to come back. True if it reloaded."""
+    RELOAD GAME and wait for the village to come back. True if it reloaded. GameBlocked, with
+    nothing pressed, if it's another popup: one that says the account is in use on another device
+    may have a reload button too, and pressing it would throw that player out."""
     xml = device.shell("uiautomator", "dump", "/dev/tty")
+    if what := blocking_popup(device.screenshot() if blocking_pictures() else None, xml):
+        raise GameBlocked(f"The emulator can't be used: {what}.")
     target = None
     for node in re.findall(r"<node [^>]*>", xml):
         if RELOAD_TEXT.search(node) and (m := BOUNDS.search(node)):

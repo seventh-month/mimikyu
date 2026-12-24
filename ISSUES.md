@@ -143,10 +143,14 @@ Tests for this section: `tests/test_build_edge_cases.py`.
 
 ## D. Emulator, watchdog and operations (`device.py`, `remote_build.py` watchdog, `pace.py`, `mumu_ipc.py`)
 
-- [ ] **18. Game popups aren't noticed by the watchdog.** `probe` only checks the game process
+- [x] **18. Game popups aren't noticed by the watchdog.** `probe` only checks the game process
   (device.py ~112). Maintenance break, "update required", "logged in elsewhere" count as online:
   no admin DM, and every queued build fails in preflight with "problem on the bot's side" and loses
   its place. Also check `reload_if_disconnected` pressing any "reload" button.
+  Fixed: `navigate.BLOCKING` spots the three popups (by Android text, or a picture in data/ui/ once
+  captured: blocked_maintenance.png, blocked_update.png, blocked_other_device.png); the account
+  shows as "stuck on a popup", admins get a DM, the queue keeps its place, and only the Reload
+  button itself is pressed, never on those popups.
 - [ ] **20. Two accounts filling at once share one set of pace settings** (pace.py ~81-90):
   pauses can stick on the slow set or run fast; between `PACE.clear()` and `PACE.update()` another
   thread can hit `KeyError` (e.g. autobuild.py ~187). Make pace per account (or lock it).

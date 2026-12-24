@@ -1774,6 +1774,8 @@ async def pump_queue(bot) -> int:
         for svc in accounts.services:
             if svc.busy or queue.first_for(svc) is None:
                 continue
+            if getattr(svc, "blocked", ""):  # a popup is over the game: every build would fail
+                continue
             if accounts.multi:
                 try:
                     state = (await asyncio.to_thread(svc.probe))[0]
@@ -2337,8 +2339,8 @@ def accounts_text(bot: BaseBot, checks: dict | None = None) -> str:
             state = f"building: {p.line()}" if p is not None else "building"
         elif state == "busy":
             state = "busy (setting up, saving or sharing)"
-        elif state in ("offline", "no_game"):
-            state = f"{'offline' if state == 'offline' else 'game closed'} ({p})"
+        elif state in ("offline", "no_game", "blocked"):
+            state = f"{ {'offline': 'offline', 'no_game': 'game closed'}.get(state, 'stuck on a popup')} ({p})"
         elif state == "issue":
             state = f"out of use after a failed share ({p}): `/fixed` once it's sorted"
         lines.append(f"\N{BULLET} **{discord.utils.escape_markdown(name)}**: {state}")
@@ -2360,6 +2362,8 @@ def not_ready_message(allowed: list[BuildService], checks: dict, admin: bool = T
             why.append(f"{name} is busy")
         elif state == "no_game":
             why.append(f"{name} has the game closed")
+        elif state == "blocked":
+            why.append(f"{name} is stuck on a popup ({reason})")
         elif state == "offline":
             why.append(f"{name} is offline ({reason})" if reason else f"{name} is offline")
         else:  # was ready a moment ago, but another build took it first
@@ -2369,13 +2373,14 @@ def not_ready_message(allowed: list[BuildService], checks: dict, admin: bool = T
 
 
 WATCH_EVERY = 300  # seconds between the watchdog's looks at idle accounts
-WATCH_WORDS = {"offline": "is offline", "no_game": "has the game closed"}
+WATCH_WORDS = {"offline": "is offline", "no_game": "has the game closed", "blocked": "is stuck on a popup"}
 
 
 async def watchdog(bot: BaseBot) -> None:
     """Every few minutes: look at each idle account's emulator. A closed game is opened again
     and a "disconnected" dialog answered with Reload game; an account that goes offline (or
-    whose game won't open) gets the bot admins a DM, once per change."""
+    whose game won't open, or is behind a popup like a maintenance break) gets the bot admins a
+    DM, once per change."""
     last: dict = {}
     while True:
         await asyncio.sleep(WATCH_EVERY)
@@ -2394,14 +2399,15 @@ async def watch_once(bot: BaseBot, last: dict) -> list[tuple[str, str]]:
     told = []
     checks = await check_accounts(bot)
     for svc, (state, why) in checks.items():
-        if state in ("no_game", "online") and svc.reserve():
+        if state in ("no_game", "online", "blocked") and svc.reserve():
             try:
                 fixed = await asyncio.to_thread(svc.heal, state)
             finally:
                 svc.release()
             if fixed:
                 log.info("watchdog: %s %s", svc.name or "the emulator",
-                         "opened the game" if state == "no_game" else "reloaded the game")
+                         {"no_game": "opened the game", "blocked": "is past the popup"}.get(state, "reloaded the game"))
+            if fixed or getattr(svc, "blocked", ""):
                 state, why = await asyncio.to_thread(svc.probe)
         before = last.get(svc)
         last[svc] = state
@@ -2606,7 +2612,7 @@ async def check_accounts(bot: BaseBot, services: list[BuildService] | None = Non
 
 def account_rows(bot: BaseBot, checks: dict | None = None) -> list[tuple[str, str, object]]:
     """(name, state, detail) for every account. State: building (detail: its progress), busy,
-    free, or with ``checks`` (from check_accounts) offline / no_game (detail: why)."""
+    free, or with ``checks`` (from check_accounts) offline / no_game / blocked (detail: why)."""
     rows = []
     for s in pool(bot).services:
         p = s.current

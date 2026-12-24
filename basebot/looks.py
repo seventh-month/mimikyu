@@ -288,7 +288,7 @@ def link_embed(link: str, where: str, saved: bool, leftovers: list[str] | None =
 
 def accounts_embed(rows: list[tuple[str, str, object]]) -> discord.Embed:
     """``rows``: (name, state, detail): state free | building (detail: its progress) | busy |
-    offline | no_game | issue (detail: why)."""
+    offline | no_game | blocked | issue (detail: why)."""
     e = discord.Embed(title="\N{VIDEO GAME} Accounts", colour=SCAN)
     for name, state, p in rows:
         if state == "building" and p is not None and getattr(p, "total", 0):
@@ -302,6 +302,8 @@ def accounts_embed(rows: list[tuple[str, str, object]]) -> discord.Embed:
             value = f"\N{LARGE RED CIRCLE} Offline\n{p or 'the emulator is off'}"
         elif state == "no_game":
             value = f"\N{LARGE ORANGE CIRCLE} Game closed\n{p or 'open Clash of Clans on it'}"
+        elif state == "blocked":
+            value = f"\N{LARGE ORANGE CIRCLE} Stuck on a popup\n{p or 'look at the emulator'}"
         elif state == "issue":
             value = _clip(f"\N{NO ENTRY} Out of use (failed share)\n{p or 'see the DM'}\n`/fixed` puts it back")
         else:
@@ -347,6 +349,8 @@ def status_embed(accounts: list[tuple], queue: list[tuple], more: int = 0, show_
             lines = ["\N{LARGE RED CIRCLE} Offline", str(p or "the emulator is off")]
         elif state == "no_game":
             lines = ["\N{LARGE ORANGE CIRCLE} Game closed", str(p or "Clash of Clans isn't open")]
+        elif state == "blocked":
+            lines = ["\N{LARGE ORANGE CIRCLE} Stuck on a popup", str(p or "look at the emulator")]
         elif state == "issue":
             lines = ["\N{NO ENTRY} Out of use (failed share)", str(p or "see the DM")]
         else:

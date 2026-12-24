@@ -89,6 +89,7 @@ def resolve_serial(serial: str | None) -> str | None:
 
 
 ONLINE, NO_GAME, OFFLINE = "online", "no_game", "offline"
+BLOCKED = "blocked"  # the game is open, but behind a popup someone has to deal with (navigate.BLOCKING)
 
 
 def probe(serial: str | None, adb: str | None = None, timeout: float = 8) -> tuple[str, str]:
