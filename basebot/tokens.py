@@ -17,7 +17,8 @@ from __future__ import annotations
 
 import json
 import os
-from dataclasses import dataclass
+import secrets
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -143,6 +144,7 @@ class Ticket:
     user: int | None = None  # who paid (None: nobody paid yet)
     built: bool = False  # its build has started: the next one costs a new token
     carried: bool = False  # paid with the unused token of the member's previous scan (not yet told)
+    id: str = field(default_factory=lambda: secrets.token_hex(8))  # names it on disk (BuildLedger, ScanStore)
 
     @property
     def paid(self) -> bool:

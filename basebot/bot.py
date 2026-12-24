@@ -64,6 +64,7 @@ import contextvars
 import io
 import json
 import logging
+import secrets
 import tempfile
 import time
 from collections import Counter
@@ -86,8 +87,9 @@ from .pipeline import Scanner, ScanResult
 from .layout import MAX_PIECES, Layout
 from .library import KEEP_SECONDS, LayoutLibrary, Saved
 from .members import TH_MAX, TH_MIN, Members
-from .remote_build import BuildNotReady, BuildPool, BuildService, LayoutNotFinished, Resume
+from .remote_build import BuildNotReady, BuildPool, BuildService, LayoutNotFinished, Resume, SlotGone, SlotUnsure
 from .render import contact_sheet, render_png_bytes
+from .scans import BUTTON_SECONDS, KeptScan, ScanStore, Shot
 from .tokens import Ticket, Tokens
 from .updates import OFF, UpdateChannels, pick_channel
 from .whitelist import Grant, Whitelist
@@ -116,6 +118,7 @@ class Payment:
         t = self.ticket
         if t is not None and t.user == self.user:
             t.user, t.built = None, False
+            build_ledger(bot).note_tickets(t)
             if getattr(bot, "open_tickets", {}).get(self.user) is t:
                 del bot.open_tickets[self.user]
         return True
@@ -219,6 +222,8 @@ class BaseBot(discord.Client):
         # Paid builds not started yet, running builds' cards, started_by: kept across a restart
         # (main() gives it a file; see recover_builds).
         self.build_state = BuildLedger(None)
+        self.scans = ScanStore(None)  # scans whose buttons still work (main() gives it a file; see restore_scans)
+        self._scan_timers: set[asyncio.Task] = set()  # grey out the buttons of scans from before a restart
         self._pump_task: asyncio.Task | None = None
         self.editor_server = None  # the editor Activity's web server (activity.ActivityServer), when on
         self.edit_sessions: dict[int, EditSession] = {}  # member -> the scan they pressed Edit on
@@ -312,6 +317,7 @@ class BaseBot(discord.Client):
         )
 
     async def setup_hook(self) -> None:
+        restore_scans(self, restore_tickets(self))
         if self.builder is not None and self._pump_task is None:
             self._pump_task = asyncio.create_task(self._pump_forever())
         if getattr(self, "activity_port", None) and getattr(self, "client_secret", "") and self.editor_server is None:
@@ -618,8 +624,14 @@ class ScanView(discord.ui.View):
     Only ``owner`` (whoever ran the scan) and whitelist admins can press them."""
 
     def __init__(self, bot: BaseBot, images, title: str, layout: Layout | None = None,
-                 owner: int | None = None, saved: Saved | None = None, ticket: Ticket | None = None):
-        super().__init__(timeout=6 * 3600)
+                 owner: int | None = None, saved: Saved | None = None, ticket: Ticket | None = None,
+                 scan_id: str = ""):
+        super().__init__(timeout=BUTTON_SECONDS)
+        self.scan_id = scan_id or secrets.token_hex(8)  # in its buttons' ids, the same after a restart
+        for item, what in ((self.build_it, "build"), (self.rescan, "rescan"), (self.edit, "edit"),
+                           (self.get_json, "json")):
+            item.custom_id = f"scan:{self.scan_id}:{what}"
+        self.saved = saved
         self.images = _as_list(images)  # the screenshot(s) scanned
         self.image = self.images[0]
         self.bot, self.title, self.layout, self.owner = bot, title, layout, owner
@@ -639,6 +651,8 @@ class ScanView(discord.ui.View):
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if self.owner is None or interaction.user.id == self.owner or self.bot.is_admin(interaction.user):
+            if self.message is not None:
+                self.bot.scans.used(self.scan_id)
             return True
         await interaction.response.send_message("Only whoever ran this scan (or an admin) can use these buttons.",
                                                 ephemeral=True)
@@ -653,10 +667,27 @@ class ScanView(discord.ui.View):
         msg = self.message
         if msg is None:
             return
+        self.bot.scans.forget(self.scan_id)
         try:  # with the bot's own token: the interaction's (which sent it) ran out long ago
             await self.bot.get_partial_messageable(msg.channel.id).get_partial_message(msg.id).edit(view=self)
         except (discord.HTTPException, AttributeError) as e:
             log.info("couldn't grey out an old scan's buttons: %s", e)
+
+    def sent(self, message) -> None:
+        """It's under ``message`` now: keep what its buttons need, so they work after a restart."""
+        self.message = message
+        channel = getattr(getattr(message, "channel", None), "id", None)
+        store = getattr(self.bot, "scans", None)
+        if store is None or channel is None:
+            return
+        shots = [Shot(a.filename, getattr(a, "size", 0), getattr(a, "url", ""), getattr(a, "data", None))
+                 for a in self.images]
+        store.keep(KeptScan(self.scan_id, channel, message.id, self.owner, self.title, self.ticket.id, shots,
+                            self.layout, self.saved.link if self.saved is not None else None))
+
+    def building(self) -> None:
+        self.build_it.disabled = True
+        self.build_it.label = "Building"
 
     async def on_error(self, interaction: discord.Interaction, error: Exception, item) -> None:
         await reply_error(self.bot, interaction, error, f"the scan's {getattr(item, 'label', None)} button")
@@ -665,8 +696,8 @@ class ScanView(discord.ui.View):
     async def build_it(self, interaction: discord.Interaction, button: discord.ui.Button):
         if await start_build(self.bot, interaction, self.layout, self.title or Path(self.image.filename).stem,
                              ticket=self.ticket):
-            button.disabled = True
-            button.label = "Building"
+            self.building()
+            self.bot.scans.building(self.scan_id)
             try:
                 await interaction.message.edit(view=self)
             except discord.HTTPException:
@@ -938,12 +969,14 @@ async def pay_for_scan(bot: BaseBot, interaction: discord.Interaction,
     if old is not None and old.user == user.id and not old.built:  # its token was never used on a build
         old.user = None  # the token moves on: that scan's Build it needs a new one now
         new = open_tickets[user.id] = Ticket(user.id, carried=True)
+        build_ledger(bot).note_tickets(old, new)
         return new, False
     if not bot.tokens.spend(user.id, "scan"):
         await say_out_of_tokens(bot, interaction)
         return None
     remind_if_low(bot, user.id)
     new = open_tickets[user.id] = Ticket(user.id)
+    build_ledger(bot).note_tickets(new)  # its token is spent: a restart before it's built mustn't lose it
     return new, True
 
 
@@ -987,6 +1020,18 @@ def refund_scan(bot: BaseBot, ticket: Ticket) -> None:
     if getattr(bot, "open_tickets", {}).get(ticket.user) is ticket:
         del bot.open_tickets[ticket.user]
     ticket.user = None  # refunded: its rescans and build aren't paid for any more
+    build_ledger(bot).note_tickets(ticket)
+
+
+class UploadedImage:
+    """A screenshot uploaded before a restart, fetched again from its Discord link for a Rescan.
+    The link runs out after a while: then ``read()`` raises, and they're asked to upload it again."""
+
+    def __init__(self, bot: BaseBot, shot: Shot):
+        self.bot, self.filename, self.size, self.url = bot, shot.filename, shot.size, shot.url
+
+    async def read(self) -> bytes:
+        return await self.bot.http.get_from_cdn(self.url)
 
 
 class CapturedImage:
@@ -1290,8 +1335,8 @@ async def _scan_went_wrong(bot: BaseBot, interaction: discord.Interaction, image
     view = ScanView(bot, images, title, owner=owner, ticket=ticket)
     text = error_text(bot, getattr(interaction, "user", None), error)
     try:
-        view.message = await interaction.followup.send(embed=looks.error_embed(
-            "Couldn't scan that", f"{text}\n\n**Rescan** to try again."), view=view)
+        view.sent(await interaction.followup.send(embed=looks.error_embed(
+            "Couldn't scan that", f"{text}\n\n**Rescan** to try again."), view=view))
     except discord.HTTPException:
         try:
             await interaction.followup.send(text, ephemeral=True)
@@ -1315,18 +1360,18 @@ async def _send_scan(bot: BaseBot, interaction: discord.Interaction, images, tit
             else "Right now only the classic green scenery can be read (best in edit mode). "
             "Other sceneries need the corner model: see training/README.md."
         )
-        view.message = await interaction.followup.send(embed=looks.error_embed(
-            "Couldn't find the village grid", f"{e}\n\n{hint}\n**Rescan** with a better screenshot."), view=view)
+        view.sent(await interaction.followup.send(embed=looks.error_embed(
+            "Couldn't find the village grid", f"{e}\n\n{hint}\n**Rescan** with a better screenshot."), view=view))
         return False
     except ValueError as e:
-        view.message = await interaction.followup.send(embed=looks.error_embed("Can't read that", str(e)), view=view)
+        view.sent(await interaction.followup.send(embed=looks.error_embed("Can't read that", str(e)), view=view))
         return False
 
     if not result.layout.buildings:
-        view.message = await interaction.followup.send(embed=looks.error_embed(
+        view.sent(await interaction.followup.send(embed=looks.error_embed(
             "No buildings found",
             "Found the village but couldn't read any buildings. Without a trained building model only walls "
-            "in Village Edit Mode can be read (see training/README.md)."), view=view)
+            "in Village Edit Mode can be read (see training/README.md)."), view=view))
         return False
     png = await asyncio.to_thread(render_png_bytes, result.layout)
     # how the screenshots went together, and any left out
@@ -1336,8 +1381,8 @@ async def _send_scan(bot: BaseBot, interaction: discord.Interaction, images, tit
     name = discord.utils.escape_markdown(title or Path(images[0].filename).stem)
     embed = looks.scan_embed(result.layout, name, notes, can_build=bot.builder is not None, saved=saved,
                              editor=editor_on(bot))
-    view.message = await interaction.followup.send(
-        embed=embed, file=discord.File(io.BytesIO(png), filename="blueprint.png"), view=view)
+    view.sent(await interaction.followup.send(
+        embed=embed, file=discord.File(io.BytesIO(png), filename="blueprint.png"), view=view))
     return "saved" if saved is not None else True
 
 
@@ -1561,7 +1606,8 @@ async def start_build(bot: BaseBot, interaction: discord.Interaction, layout: La
             charged = True
         payment = Payment(user.id, ticket if covered else None, charged)
         # Kept on disk until the build starts: a restart before then gives the token back.
-        payment.key = build_ledger(bot).paid(user.id, title, _channel_id(interaction), ticket=covered)
+        payment.key = build_ledger(bot).paid(user.id, title, _channel_id(interaction),
+                                             ticket=ticket.id if covered else "")
     ok = False
     reserved = ticket is not None and resume is None
     was_built = ticket.built if ticket is not None else False
@@ -1590,6 +1636,7 @@ async def start_build(bot: BaseBot, interaction: discord.Interaction, layout: La
         ticket.built = True
         if ticket.user is None and charged:
             ticket.user = user.id
+        build_ledger(bot).note_tickets(ticket)
     if ok and charged:
         try:
             await interaction.followup.send(
@@ -1691,7 +1738,8 @@ async def _start_build(bot: BaseBot, interaction: discord.Interaction, layout: L
         log.warning("a build couldn't start on %s: %s", svc.key, e,
                     extra=asked_by(interaction, "starting a build", title))
         await _tell(interaction, queued,
-                    f"Can't start yet{where}: {friendly_error(e, _admin(bot, interaction.user))}")
+                    f"Can't start yet{where}: {friendly_error(e, _admin(bot, interaction.user))}"
+                    + await refund_lost(bot, svc, interaction.user, e))
         return False
     except Exception as e:  # noqa: BLE001 - say so, rather than leave Discord "thinking" for ever
         free_account(bot, svc)
@@ -1728,6 +1776,8 @@ async def _start_build(bot: BaseBot, interaction: discord.Interaction, layout: L
     if not resume:
         bot.started_by[svc] = interaction.user.id  # who may cancel, resume, save and share it
         build_ledger(bot).starter(svc.key, interaction.user.id)
+        payment = BUILD_PAYMENT.get()
+        build_ledger(bot).payer(svc.key, payment.user if payment is not None else None, _channel_id(interaction))
     build_ledger(bot).run(svc.key, interaction.user.id, getattr(getattr(status, "channel", None), "id", None),
                           getattr(status, "id", None), title)  # a restart ends this card (recover_builds)
     asyncio.create_task(run_build(bot, status, layout, title, prepared, interaction.user, resume, svc, cancel))
@@ -2093,7 +2143,8 @@ async def _run_build(bot: BaseBot, svc: BuildService, status: discord.Message, l
             svc.current.finished = True  # shown as busy from now on, not as building
         await _end_card(status, user, embed=looks.stopped_embed(name, (
             f"The build stopped responding, so it was ended. The bot's owner has been told.\n\n`{again}` carries on "
-            f"from where it got to, once the bot is free again.{back}"), cancelled=False))
+            f"from where it got to, once the bot is free again.{back}"), cancelled=False),
+            ping=_stopped_ping(name, back, payment))
         await tell_admins(bot, f"\N{WARNING SIGN} The build on {svc.key} did nothing for {STALL_AFTER // 60} minutes, so "
                                "it was ended. " + ("Its emulator is still not answering, so the account isn't used "
                                                    "until it does: restart that emulator, then the bot if the account "
@@ -2111,14 +2162,16 @@ async def _run_build(bot: BaseBot, svc: BuildService, status: discord.Message, l
         log.warning("a build didn't start: %s", e, exc_info=e, extra=build_details(svc, status, user, title))
         back = _give_back_if_nothing_placed(bot, svc, payment)
         await _end_card(status, user, embed=looks.stopped_embed(
-            name, f"Didn't start: {friendly_error(e, admin)}{back}", cancelled=False))
+            name, f"Didn't start: {friendly_error(e, admin)}{back}", cancelled=False),
+            ping=_stopped_ping(name, back, payment))
         return
     except Exception as e:  # noqa: BLE001 - report anything to the channel
         log.exception("build failed", extra=build_details(svc, status, user, title))
         back = _give_back_if_nothing_placed(bot, svc, payment)
         text = (f"{e}\n\nSort that out in the game, then use `{again}` to carry on from where it got to."
                 if admin else f"{friendly_error(e, False)}\n\n`{again}` carries on from where it got to.")
-        await _end_card(status, user, embed=looks.stopped_embed(name, text + back, cancelled=False))
+        await _end_card(status, user, embed=looks.stopped_embed(name, text + back, cancelled=False),
+                        ping=_stopped_ping(name, back, payment))
         return
     finally:
         ticker.cancel()
@@ -2148,6 +2201,7 @@ async def _run_build(bot: BaseBot, svc: BuildService, status: discord.Message, l
                 await report_share_failure(bot, svc)
         leftovers = list(getattr(svc, "last_leftovers", None) or [])
         if link:
+            build_ledger(bot).take_payer(svc.key)  # saved: they have what they paid for
             await remember_link(bot, layout, link, title, user.id, outcome.final_png, build_numbers(outcome))
     try:
         await status.edit(**DONE, embed=discord.Embed(
@@ -2187,12 +2241,46 @@ async def _post(status, user: discord.abc.User, make) -> bool:
         return False
 
 
-async def _end_card(status, user: discord.abc.User, embed: discord.Embed) -> None:
-    """Show how a build ended on its progress card, or (the card was deleted) post it instead."""
+async def _end_card(status, user: discord.abc.User, embed: discord.Embed, ping: str = "") -> None:
+    """Show how a build ended on its progress card, or (the card was deleted) post it instead.
+    ``ping``: also said in the channel with a ping, as Discord tells nobody about an edited card."""
     try:
         await status.edit(**DONE, embed=embed)
     except discord.HTTPException:
+        await _post(status, user, lambda: {"embed": embed})  # that pings them too
+        return
+    if not ping:
+        return
+    try:
+        await status.channel.send(f"{user.mention} {ping}")
+    except (discord.HTTPException, AttributeError):
         await _post(status, user, lambda: {"embed": embed})
+
+
+def _stopped_ping(name: str, back: str, payment: Payment | None) -> str:
+    """The ping when a problem stopped a build. ``back``: _give_back_if_nothing_placed's note."""
+    if back:
+        return f"Your build of **{name}** stopped because of a problem before anything was placed. {GAVE_BACK}"
+    return (f"Your build of **{name}** stopped because of a problem. `/resume` carries on from where it got to"
+            + (" for free. If the game lost the pieces, `/resume` finds out and gives your token back."
+               if payment is not None else "."))
+
+
+async def refund_lost(bot: BaseBot, svc: BuildService, user: discord.abc.User, error: BaseException) -> str:
+    """``error`` says the game closed and lost the build in slot 3 (SlotGone): give whoever paid for
+    it their token back, once. Returns " <note>" for ``user``, who asked; if someone else paid, they're
+    told in the channel they built in."""
+    if not isinstance(error, SlotGone):
+        return ""
+    paid = build_ledger(bot).take_payer(svc.key)
+    if paid is None or not bot.tokens.known(paid["user"]):
+        return ""
+    bot.tokens.refund(paid["user"], "build lost when the game closed")
+    if paid["user"] == user.id:
+        return f" {GAVE_BACK}"
+    await _post_in(bot, paid.get("channel"), f"<@{paid['user']}> The game closed and lost the pieces of your build, so "
+                                             f"it can't carry on. {GAVE_BACK}")
+    return " The token it cost was given back to the member who paid."
 
 
 def _give_back_if_nothing_placed(bot: BaseBot, svc: BuildService, payment: Payment | None) -> str:
@@ -2200,7 +2288,10 @@ def _give_back_if_nothing_placed(bot: BaseBot, svc: BuildService, payment: Payme
     p = svc.current
     if payment is None or (p is not None and p.done):
         return ""
-    return f"\n\n\N{ADMISSION TICKETS} {GAVE_BACK}" if payment.give_back(bot, "build failed") else ""
+    if not payment.give_back(bot, "build failed"):
+        return ""
+    build_ledger(bot).take_payer(svc.key)
+    return f"\n\n\N{ADMISSION TICKETS} {GAVE_BACK}"
 
 
 class SaveShareButton(discord.ui.DynamicItem[discord.ui.Button],
@@ -2291,8 +2382,8 @@ class SaveShareView(discord.ui.View):
 
 # A Save & share button whose build isn't in slot 3 any more: saving now would save another base.
 NOT_IN_SLOT_HINT = "Start a new build to get a link."
-NOT_IN_SLOT = ("This build isn't in the game any more (the bot has been used for something else since), so saving "
-               "now would save a different base. " + NOT_IN_SLOT_HINT)
+NOT_IN_SLOT = ("This build isn't in the game any more (the game closed, or the bot has been used for something else "
+               "since), so saving now would save a different base. " + NOT_IN_SLOT_HINT)
 
 
 async def share_layout(bot: BaseBot, interaction: discord.Interaction, save: bool,
@@ -2338,6 +2429,10 @@ async def share_layout(bot: BaseBot, interaction: discord.Interaction, save: boo
     except Exception as e:
         flagged = svc.issue is not None and svc.issue is not before
         log_failed_save(svc, e, context)
+        if isinstance(e, SlotUnsure):  # the game was closed since: nothing was saved, the account stays in use
+            await interaction.followup.send((NOT_IN_SLOT if isinstance(e, SlotGone) else str(e))
+                                            + await refund_lost(bot, svc, interaction.user, e))
+            return False
         if isinstance(e, LayoutNotFinished):  # a layout problem: the account stays in use
             admin = _admin(bot, interaction.user)
             await interaction.followup.send(f"Can't save and share yet: {e if admin else UNFINISHED_NOTE}")
@@ -2352,6 +2447,7 @@ async def share_layout(bot: BaseBot, interaction: discord.Interaction, save: boo
     finally:
         free_account(bot, svc)
     if save:
+        build_ledger(bot).take_payer(svc.key)  # saved: they have what they paid for
         await remember_link(bot, layout, link, title, interaction.user.id, screenshot, numbers)
     where = f"Account {svc.name} · layout slot {svc.SHARE_SLOT}" if accounts.multi and svc.name and \
         bot.is_admin(interaction.user) else ""
@@ -2698,6 +2794,44 @@ async def report_share_failure(bot: BaseBot, svc: BuildService) -> None:
             log.warning("couldn't send the failed-share DM to %s", uid)
 
 
+def restore_tickets(bot: BaseBot) -> dict[str, Ticket]:
+    """After a restart: paid scans that were never built still count, so their token covers the
+    member's next /scan (or Build it on that scan), however long ago it was. Returns them by id."""
+    tickets = {id_: Ticket(uid, id=id_) for id_, uid in build_ledger(bot).tickets.items()}
+    for t in tickets.values():  # oldest first: the newest is the one that carries over
+        bot.open_tickets[t.user] = t
+    return tickets
+
+
+def restore_scans(bot: BaseBot, tickets: dict[str, Ticket]) -> None:
+    """After a restart: the buttons under earlier scans work again for what's left of their time,
+    and those whose time ran out meanwhile are greyed out. ``tickets``: the ones still paid for; a
+    scan whose ticket isn't among them needs a new token to build, as it did before."""
+    for s in bot.scans.all():
+        images = [CapturedImage(p.data, p.filename) if p.data is not None else UploadedImage(bot, p) for p in s.shots]
+        saved = Saved(0, s.layout, s.link, s.title, None, 0) if s.link is not None else None
+        # A scan and its rescans share one ticket.
+        ticket = tickets.setdefault(s.ticket, Ticket(id=s.ticket))
+        view = ScanView(bot, images, s.title, s.layout, s.owner, saved, ticket, s.id)
+        view.message = bot.get_partial_messageable(s.channel).get_partial_message(s.message)
+        if s.building:
+            view.building()
+        view.timeout = None  # Discord's library only takes views without one here: _retire_scan times it instead
+        if s.used_at + BUTTON_SECONDS > time.time():
+            bot.add_view(view, message_id=s.message)
+        task = asyncio.create_task(_retire_scan(bot, view))
+        bot._scan_timers.add(task)
+        task.add_done_callback(bot._scan_timers.discard)
+
+
+async def _retire_scan(bot: BaseBot, view: ScanView) -> None:
+    """Grey out a restored scan's buttons once nobody has used them for BUTTON_SECONDS."""
+    while (used := bot.scans.last_used(view.scan_id)) is not None and (left := used + BUTTON_SECONDS - time.time()) > 0:
+        await asyncio.sleep(left)
+    view.stop()
+    await view.on_timeout()
+
+
 async def recover_builds(bot: BaseBot) -> None:
     """After a restart (the queue, and any running build, are gone): give back the tokens of paid
     builds that never started and say so in their channels, end the progress cards of builds the
@@ -2728,6 +2862,10 @@ async def recover_builds(bot: BaseBot) -> None:
             await channel.get_partial_message(r["message"]).edit(embed=embed, view=None, attachments=[])
         except (discord.HTTPException, AttributeError):
             log.warning("couldn't end the progress card of %s's build after the restart", account)
+        if r.get("user"):  # Discord tells nobody about an edited card
+            await _post_in(bot, r["channel"], f"<@{r['user']}> The bot restarted during your build of **"
+                                              f"{discord.utils.escape_markdown(str(r.get('title') or ''))}**. "
+                                              "`/resume` carries on from where it got to.")
 
 
 async def _post_in(bot: BaseBot, channel_id: int | None, text: str) -> None:
@@ -4409,6 +4547,7 @@ def main() -> None:
     bot.auto_share = cfg.auto_share
     bot.reports = issuelog.Reports(issuelog.REPORTS_DIR)
     bot.build_state = BuildLedger(Path("data/build_state.json"))  # paid builds a restart would lose, etc.
+    bot.scans = ScanStore()  # so the buttons under scans work after a restart
     bot.editor_url = cfg.editor_url
     bot.activity_port = cfg.activity_port
     bot.client_secret = cfg.discord_client_secret

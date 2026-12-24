@@ -225,12 +225,14 @@ def test_a_restart_gives_back_the_tokens_of_builds_that_never_started(tmp_path):
     asyncio.run(recover_builds(again))
     assert again.tokens.balance(ALICE) == 1  # her queued build never started: token back
     assert posts == [f"<@{ALICE}> The bot restarted before your build of **Alice's base** could start. "
-                     "Your token was given back. Start it again when you're ready."]
+                     "Your token was given back. Start it again when you're ready.",
+                     f"<@{BOB}> The bot restarted during your build of **Bob's base**. `/resume` carries on from where "
+                     "it got to."]
     assert "restarted during this build" in edits[0]["embed"].description and edits[0]["view"] is None
     assert again.started_by[svc2] == BOB  # Bob can still /resume and share his build
     assert not again.build_state.pending and not again.build_state.running
     asyncio.run(recover_builds(again))  # once only
-    assert again.tokens.balance(ALICE) == 1 and len(posts) == 1
+    assert again.tokens.balance(ALICE) == 1 and len(posts) == 2
 
     # The old buttons answer instead of failing.
     said = Said()
@@ -239,6 +241,88 @@ def test_a_restart_gives_back_the_tokens_of_builds_that_never_started(tmp_path):
     view = CancelView(again, svc2, restored=True)
     asyncio.run(view.cancel.callback(ask(BOB, said)))
     assert said.last.startswith("That build isn't running any more") and not svc2.cancelling
+
+
+def restarted(tmp_path):
+    """The bot after a restart: all it knows is what's on disk."""
+    from basebot.bot import BaseBot, restore_tickets
+
+    bot = BaseBot(None, None, BuildPool([service(tmp_path)]), admin_ids=frozenset({ADMIN}),
+                  tokens=Tokens(tmp_path / "tokens.json"))
+    bot.build_state = BuildLedger(tmp_path / "build_state.json")
+    restore_tickets(bot)
+    return bot
+
+
+def test_a_paid_scan_that_wasnt_built_survives_a_restart(tmp_path):
+    from basebot.bot import has_build_left, pay_for_scan
+
+    bot, tokens = paying_bot(tmp_path, service(tmp_path))
+    said = Said()
+    first, charged = asyncio.run(pay_for_scan(bot, ask(ALICE, said)))
+    assert charged and tokens.balance(ALICE) == 0
+
+    bot = restarted(tmp_path)
+    assert has_build_left(bot, ALICE)  # so her channel isn't closed
+    again, charged = asyncio.run(pay_for_scan(bot, ask(ALICE, said)))
+    assert not charged and again.carried and again.user == ALICE  # the token moved to the new scan
+    assert list(bot.build_state.tickets) == [again.id] and again.id != first.id  # and only there
+
+    bot = restarted(tmp_path)  # restarts don't multiply it, or use it up
+    assert list(bot.build_state.tickets) == [again.id] and bot.open_tickets[ALICE].id == again.id
+    assert bot.tokens.balance(ALICE) == 0
+
+
+def test_a_restart_never_gives_a_used_or_refunded_token_back_again(tmp_path, monkeypatch):
+    import basebot.bot as botmod
+
+    bot, tokens = paying_bot(tmp_path, service(tmp_path))
+    said = Said()
+
+    async def scan():
+        return (await botmod.pay_for_scan(bot, ask(ALICE, said)))[0]
+
+    ticket = asyncio.run(scan())  # a scan that read nothing: refunded
+    botmod.refund_scan(bot, ticket)
+    assert tokens.balance(ALICE) == 1 and not restarted(tmp_path).open_tickets
+
+    ticket = asyncio.run(scan())  # its build doesn't start: refunded
+    assert not asyncio.run(botmod.start_build(bot, ask(ALICE, said), base(), "t", ticket=ticket))
+    assert tokens.balance(ALICE) == 1 and not restarted(tmp_path).open_tickets
+
+    async def starts(*a, **kw):
+        return True
+    monkeypatch.setattr(botmod, "_start_build", starts)
+    ticket = asyncio.run(scan())  # built: used
+    assert asyncio.run(botmod.start_build(bot, ask(ALICE, said), base(), "t", ticket=ticket))
+    assert tokens.balance(ALICE) == 0 and not restarted(tmp_path).open_tickets
+
+
+def test_a_restart_while_a_scans_build_is_queued_gives_one_token_back(tmp_path):
+    from basebot.bot import pay_for_scan, recover_builds, start_build
+
+    svc = service(tmp_path)
+    bot, tokens = paying_bot(tmp_path, svc)
+    said = Said()
+
+    async def before_the_restart():
+        ticket, _ = await pay_for_scan(bot, ask(ALICE, said))
+        assert svc.reserve()
+        waiting = asyncio.create_task(start_build(bot, ask(ALICE, said), base(), "t", ticket=ticket))
+        await asyncio.sleep(0.05)
+        assert len(bot.queue) == 1
+        disk = {f: (tmp_path / f).read_text() for f in ("build_state.json", "tokens.json")}
+        waiting.cancel()
+        await asyncio.gather(waiting, return_exceptions=True)
+        return disk
+
+    for name, text in asyncio.run(before_the_restart()).items():  # as it was when the bot stopped
+        (tmp_path / name).write_text(text)
+    bot = restarted(tmp_path)
+    bot.get_channel = lambda cid: Channel(said)
+    assert not bot.open_tickets  # the build has the token now...
+    asyncio.run(recover_builds(bot))
+    assert bot.tokens.balance(ALICE) == 1  # ...and gives it back, once
 
 
 def test_build_buttons_have_stable_ids(tmp_path):
@@ -327,6 +411,60 @@ def test_a_saved_build_survives_a_replay_but_not_a_new_build(tmp_path):
     assert svc.holds(d.name)
     svc.disturb_slot("cleared for a new build")  # Remove All
     assert not svc.holds(d.name)
+
+
+class ClosedGame:
+    """An emulator whose game is closed; ``opened`` counts the times it was launched."""
+
+    def __init__(self):
+        self.opened = 0
+
+    def _run(self, *args, **kw):
+        self.opened += "monkey" in args
+
+
+def test_a_closed_game_puts_the_unsaved_build_in_doubt(tmp_path, monkeypatch):
+    """The game sometimes keeps unsaved pieces: they're looked for (test_slotcheck.py), not given up."""
+    from basebot import remote_build
+    from basebot.bot import _heal
+
+    monkeypatch.setattr(remote_build.time, "sleep", lambda s: None)
+    game = ClosedGame()
+    svc = service(tmp_path, device_factory=lambda: game, probe=lambda: ("online", ""))
+    bot, _ = paying_bot(tmp_path, svc)
+    d = stopped_run(svc)  # nothing recorded for slot 3 yet: the newest run is taken to be there
+    asyncio.run(_heal(bot, svc, "no_game", "the game isn't open"))  # the watchdog opens it again
+    assert game.opened == 1 and svc.slot()["check"] and svc.holds(d.name)
+    assert service(tmp_path).slot()["check"]  # remembered across a restart
+    svc.disturb_slot("a replay was opened")  # that does end it
+    assert svc.last_stopped().gone == SLOT_GONE
+    svc.heal("no_game")  # and a closed game doesn't bring it back
+    assert not svc.holds(d.name)
+
+
+def test_a_closed_game_is_noted_even_if_it_wont_open(tmp_path):
+    from basebot.device import DeviceError
+
+    def unreachable():
+        raise DeviceError("gone")
+    svc = service(tmp_path, device_factory=unreachable)
+    svc._set_slot(stopped_run(svc).name)
+    assert svc.heal("no_game") is False and svc.slot()["check"]
+
+
+def test_healing_keeps_a_saved_build_and_a_game_that_stayed_open(tmp_path, monkeypatch):
+    from basebot import navigate, remote_build
+
+    monkeypatch.setattr(remote_build.time, "sleep", lambda s: None)
+    monkeypatch.setattr(navigate, "reload_if_disconnected", lambda device, **kw: False)
+    svc = service(tmp_path, device_factory=ClosedGame)
+    d = stopped_run(svc, finished=True)
+    svc._set_slot(d.name)
+    svc.heal("online")  # nothing was wrong: the unsaved build is still there
+    assert svc.holds(d.name) and not svc.slot()["check"]
+    svc._mark_slot_saved()
+    svc.heal("no_game")  # saved in the game: still there once it's open again
+    assert svc.holds(d.name) and not svc.slot()["check"]
 
 
 # ---- 16. An old Save & share button ---------------------------------------------------------

@@ -58,7 +58,8 @@ where the emulator runs (set up as in "Auto-building a layout" below). Then:
   missing buildings, e.g. the Town Hall), then press it.
 * `/build layout [title]` builds a `layout.json`, e.g. one you corrected by hand.
 * **Rescan** (under every scan reply, also failed ones) scans again: upload a clearer
-  screenshot in the pop-up, or leave it empty to rescan the same file.
+  screenshot in the pop-up, or leave it empty to rescan the same file. The buttons under a scan work
+  until 6 hours after they were last used, also across a restart of the bot (`data/scans.db`).
 * **Cancel build** (on the build's progress message) stops it after the piece being
   placed. Nothing is saved; `/resume` carries on from there, or a new build clears slot 3.
 * When a build is done the bot **saves and shares it by itself** and the result card carries the

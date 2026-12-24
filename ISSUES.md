@@ -76,7 +76,13 @@ saying what changed. Each area is worked on in its own session and branch.
   Discord just says "This interaction failed". Add `on_timeout` that disables them (and see 2 for
   restarts).
   Fixed: ScanView keeps its message and greys its buttons out on timeout (edited with the bot's token;
-  the link button stays). Restarts are still issue 2.
+  the link button stays).
+  Fixed since: scan buttons work after a restart too. What they need is kept in `data/scans.db`
+  (`ScanStore`), and `restore_scans` registers them again on startup. The 6 h (since the last press)
+  stays as it was and keeps counting while the bot is off; scans that ran out meanwhile are greyed out
+  then. Rescan fetches the upload from its Discord link again, and asks for a new upload once that has
+  run out. Scans posted before this fix weren't kept, so their buttons still fail after the restart
+  that installs it.
 
 ## C. Build payment, queue, resume and share (`bot.py` `start_build` and build handlers, `remote_build.py` build/share, `build_queue.py`)
 
@@ -98,8 +104,11 @@ Tests for this section: `tests/test_build_edge_cases.py`.
   builds' progress cards and `started_by`. On startup (`recover_builds`) those tokens are given back
   with a ping in the channel, the cards say the restart stopped the build (`/resume` carries on),
   and `started_by` comes back. Cancel (`add_view` per account), Save & share and Leave queue
-  (`DynamicItem`s named by run folder / queue place) keep answering after a restart. Not done:
-  `open_tickets` (an unbuilt paid scan's carry-over) and scan buttons (area B, issue 28).
+  (`DynamicItem`s named by run folder / queue place) keep answering after a restart.
+  Fixed since: paid scans that weren't built yet (`open_tickets`) are kept in the same file, so their
+  token still covers the member's next `/scan` or that scan's Build it. No expiry: a token that was
+  paid for is kept until it's used, as it was before a restart. A queued build and its scan are never
+  both refunded. Scan buttons: see 28.
 - [x] **13. `/resume` with nothing to resume may start an empty build that wipes slot 3.**
   bot.py ~3333 calls `start_build(Layout(), pay=False)` when `mine()` is empty (paying member after
   a restart, or who never built). No empty-layout check was found, so preflight would press
@@ -116,8 +125,20 @@ Tests for this section: `tests/test_build_edge_cases.py`.
   Fixed: each account records what slot 3 holds (`<out_root>/slot3.json`): a build sets it, a
   preflight's Remove All and a replay or layout-link capture clear it (a saved build survives a
   capture). `/resume` refuses with a plain message, and so does `preflight_resume` (a resume that
-  waited in the queue). Follow-up for area D: `heal` reopening a closed game also loses an unsaved
-  build; it could call `disturb_slot` too.
+  waited in the queue).
+  Fixed since: the watchdog finding the game closed (`heal`) puts an unsaved build in doubt, as the
+  game only sometimes keeps it. The next `/resume` or Save & share then opens slot 3 and compares the
+  tiles with something on them with those before the game closed (`slotcheck.py`: the run's last
+  picture, `stopped.png` or `final.png`, and its log). The same: it carries on. Different: it's refused
+  and slot 3 counts as cleared. Can't tell: it's refused, nothing changes, and it can be tried again.
+  A build that stops because the game closed notes it at once, so it's checked even if someone opens
+  the game before the watchdog looks. Rules (2026-12-24): the member is pinged when a problem
+  stops their build, and if the check finds the pieces gone, whoever paid gets the token back, once
+  (`BuildLedger.payers`, `refund_lost`), unless the build was saved. A stopped build that another
+  build or a replay clears first isn't refunded.
+  Neither takes the account out of use, and a saved build isn't checked. The tolerances were chosen on
+  the simulated editor and still need a try on the real game. Reload game after a disconnect doesn't clear it: a build that
+  disconnects part way already carries on after a reload, relying on the pieces still being there.
 - [x] **16. An old Save & share button (up to 6 h, bot.py ~1794) saves whatever is in slot 3 now**,
   and `remember_link` (bot.py ~1861) links the old layout to the new base's link.
   Fixed: the button names its build's run folder and only saves while slot 3 still holds that
