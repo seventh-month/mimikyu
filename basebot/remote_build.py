@@ -24,6 +24,7 @@ from .autobuild import (AutoBuilder, BuildCancelled, BuildReport, StepResult, au
                         frame_view, read_build_log)
 from .catalogue import CATALOGUE, get_type
 from .device import BLOCKED, ONLINE, Device, DeviceError, probe as probe_device
+from .disk import free_gb
 from .grid import GridNotFound, VillageGrid, _fit_diamond, checker_grid
 from .layout import Layout
 from .navigate import GameBlocked, blocking_pictures, blocking_popup, clean_shot
@@ -155,8 +156,9 @@ class BuildService:
                  ref_frame: str | Path = REF_FRAME, ref_grid: str | Path = REF_GRID,
                  serial: str | None = None, adb: str | None = None, device_factory=None, fill: bool = True,
                  navigate: bool = False, name: str = "", wall_check_every: int = 4, probe=None,
-                 issues_dir: str | Path | None = None):
+                 issues_dir: str | Path | None = None, min_free_gb: float = 0):
         self.name = name  # the game account (emulator instance) this service builds on
+        self.min_free_gb = min_free_gb  # no build starts with less free disk space than this
         self.serial = serial  # its emulator's adb serial (None: the only one attached)
         # Where a failed share's flag and log go (None: kept in memory only, as in tests).
         self.issues_dir = Path(issues_dir) if issues_dir is not None else None
@@ -544,8 +546,16 @@ class BuildService:
             self._lock.release()
 
     # ---- checks ---------------------------------------------------------
+    def check_space(self) -> None:
+        """BuildNotReady if the disk is too full to record a build (its log, which /resume needs,
+        and its pictures)."""
+        if self.min_free_gb and (free := free_gb(self.out_root)) < self.min_free_gb:
+            raise BuildNotReady(f"The bot's computer is nearly out of disk space ({free:.1f} GB left), so it "
+                                "can't start a build until that's sorted out.")
+
     def preflight(self):
         """(device, library, grid, first screenshot) if a build can start, else BuildNotReady."""
+        self.check_space()
         try:
             device = self.device_factory()
         except DeviceError as e:
@@ -712,6 +722,7 @@ class BuildService:
         (SLOT_GONE) if slot 3 doesn't hold that build any more, e.g. something ran while it waited."""
         if not self.holds(resume.run_dir.name):
             raise BuildNotReady(SLOT_GONE)
+        self.check_space()
         try:
             device = self.device_factory()
         except DeviceError as e:

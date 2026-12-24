@@ -70,6 +70,10 @@ class Config:
     # Discord tells the bot at once when a customer leaves the shop's server. Needs "Server Members
     # Intent" switched on in the Developer Portal first, or the bot can't log in. Off: it checks hourly.
     members_intent: bool = False
+    # Days a build's debug pictures (out/builds/.../debug, ~100 MB a build) are kept. 0: for good.
+    keep_debug_days: int = 14
+    # No build starts with less free disk space than this many GB. 0: don't check.
+    min_free_gb: int = 2
 
 
 STATUS_DM_DEFAULT = frozenset({1369326130623942706})
@@ -149,4 +153,6 @@ def load_config() -> Config:
         shop_image=os.getenv("SHOP_IMAGE", "").strip() or "samples/demo_render.png",
         referral_tokens=_number(os.getenv("REFERRAL_TOKENS", ""), 1),
         members_intent=os.getenv("MEMBERS_INTENT", "").strip().lower() in ("1", "on", "yes", "true"),
+        keep_debug_days=_number(os.getenv("KEEP_DEBUG_DAYS", ""), 14),
+        min_free_gb=_number(os.getenv("MIN_FREE_GB", ""), 2),
     )

@@ -177,3 +177,91 @@ def test_one_accounts_fill_doesnt_slow_another():
             pass
         assert PACE["drop_step"] == SAFE["drop_step"]
     assert PACE["drop_step"] == quick["drop_step"]
+
+
+# ---- disk space (ISSUES.md 21) ---------------------------------------------------
+
+def make_run(folder, name):
+    run = folder / name
+    (run / "debug").mkdir(parents=True)
+    (run / "debug" / "a_before.png").write_bytes(b"x" * 1000)
+    for f in ("layout.json", "build.log", "start.png", "grid.json", "report.json", "final.png"):
+        (run / f).write_text("{}")
+    return run
+
+
+def test_old_debug_pictures_go_and_the_rest_stays(tmp_path):
+    from datetime import datetime
+
+    from basebot import disk
+
+    now = datetime(2026, 12, 24, 12).timestamp()
+    root = tmp_path / "builds"
+    old, fresh = make_run(root, "20261201-100000"), make_run(root, "20261220-100000")
+    held, alt_old = make_run(root / "alt", "20261115-100000"), make_run(root / "alt", "20261116-100000")
+    newest = make_run(root / "alt", "20261117-100000")  # old, but its account's newest: may be resumed
+    (root / "alt" / "slot3.json").write_text('{"run": "20261115-100000"}')
+    other = root / "alt" / "notes" / "debug"  # not a run
+    other.mkdir(parents=True)
+
+    assert disk.tidy(root, 0, now) == (0, 0) and (old / "debug").exists()  # 0: keep them all
+    assert disk.tidy(root, 14, now) == (2, 2000)
+    assert not (old / "debug").exists() and not (alt_old / "debug").exists()
+    assert all((r / "debug").exists() for r in (fresh, held, newest)) and other.exists()
+    assert sorted(p.name for p in old.iterdir()) == ["build.log", "final.png", "grid.json", "layout.json",
+                                                     "report.json", "start.png"]
+    assert disk.tidy(root, 14, now) == (0, 0)
+
+
+def test_no_build_starts_on_a_full_disk(tmp_path, monkeypatch, told):
+    free = [1.0]
+    monkeypatch.setattr("basebot.remote_build.free_gb", lambda p: free[0])
+    monkeypatch.setattr("basebot.disk.free_gb", lambda p: free[0])
+
+    def touched():
+        raise AssertionError("the emulator was used")
+
+    svc = BuildService(out_root=tmp_path / "one", name="one", device_factory=touched, min_free_gb=2)
+    with pytest.raises(BuildNotReady, match="disk space") as e:
+        svc.preflight()
+    assert "disk space" in botmod.friendly_error(e.value, admin=False)  # members may see it as it is
+    bot, seen = bot_with(svc), {}
+
+    async def go():
+        await botmod.watch_disk(bot, seen)
+        await botmod.watch_disk(bot, seen)
+        assert len(told) == 1 and "1.0 GB left" in told[0]  # said once
+        free[0] = 50.0
+        await botmod.watch_disk(bot, seen)
+        assert len(told) == 2 and "room again" in told[1]
+
+    asyncio.run(go())
+    svc.check_space()
+
+
+def test_the_watchdog_tidies_once_a_day(tmp_path, monkeypatch, told):
+    calls = []
+    monkeypatch.setattr("basebot.disk.tidy", lambda root, days, now: calls.append((root, days)) or (0, 0))
+    bot, seen = bot_with(service(tmp_path)), {}
+    bot.keep_debug_days = 14
+
+    async def go():
+        for hours in (0, 1, 23, 25):
+            await botmod.watch_disk(bot, seen, now=1e9 + hours * 3600)
+
+    asyncio.run(go())
+    assert calls == [(tmp_path / "one", 14)] * 2
+
+
+def test_disk_settings(monkeypatch):
+    from basebot import config
+
+    monkeypatch.setattr(config, "load_dotenv", lambda: None)
+    for name in ("KEEP_DEBUG_DAYS", "MIN_FREE_GB"):
+        monkeypatch.delenv(name, raising=False)
+    cfg = config.load_config()
+    assert (cfg.keep_debug_days, cfg.min_free_gb) == (14, 2)
+    monkeypatch.setenv("KEEP_DEBUG_DAYS", "3")
+    monkeypatch.setenv("MIN_FREE_GB", "0")
+    cfg = config.load_config()
+    assert (cfg.keep_debug_days, cfg.min_free_gb) == (3, 0)

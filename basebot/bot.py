@@ -73,7 +73,7 @@ from pathlib import Path
 import discord
 from discord import app_commands
 
-from . import brag, checks, helptext, layoutcode, looks, stats, voice
+from . import brag, checks, disk, helptext, layoutcode, looks, stats, voice
 from .activity import MAX_BODY, ActivityServer, EditSession
 from .autobuild import BuildCancelled
 from .catalogue import get_type
@@ -2381,13 +2381,38 @@ async def watchdog(bot: BaseBot) -> None:
     and a "disconnected" dialog answered with Reload game; an account that goes offline (or
     whose game won't open, or is behind a popup like a maintenance break) gets the bot admins a
     DM, once per change."""
-    last: dict = {}
+    accounts_seen: dict = {}
+    disk_seen: dict = {}
     while True:
         await asyncio.sleep(WATCH_EVERY)
-        try:
-            await watch_once(bot, last)
-        except Exception:  # noqa: BLE001 - never let the watchdog die
-            log.exception("watchdog")
+        for look, seen in ((watch_once, accounts_seen), (watch_disk, disk_seen)):
+            try:
+                await look(bot, seen)
+            except Exception:  # noqa: BLE001 - never let the watchdog die
+                log.exception("watchdog")
+
+
+async def watch_disk(bot: BaseBot, seen: dict, now: float | None = None) -> None:
+    """Once a day clear out old builds' debug pictures (KEEP_DEBUG_DAYS), and DM the bot admins,
+    once, when the disk gets too full to build (MIN_FREE_GB). ``seen``: kept between looks."""
+    if pool(bot) is None:
+        return
+    now = time.time() if now is None else now
+    if now - seen.get("tidied", 0) >= 86400:
+        seen["tidied"] = now
+        for root in stats_roots(bot):
+            runs, freed = await asyncio.to_thread(disk.tidy, root, getattr(bot, "keep_debug_days", 0), now)
+            if runs:
+                log.info("cleared %d old builds' debug pictures: %.1f GB freed", runs, freed / disk.GB)
+    svc = pool(bot).services[0]
+    free = await asyncio.to_thread(disk.free_gb, svc.out_root)
+    low = free < svc.min_free_gb
+    if low and not seen.get("low"):
+        await tell_admins(bot, f"\N{WARNING SIGN} The bot's disk is nearly full: {free:.1f} GB left. No build starts "
+                               f"until there's {svc.min_free_gb:g} GB free (MIN_FREE_GB in .env).")
+    elif seen.get("low") and not low:
+        await tell_admins(bot, f"\N{WHITE HEAVY CHECK MARK} The bot's disk has room again: {free:.1f} GB free.")
+    seen["low"] = low
 
 
 async def watch_once(bot: BaseBot, last: dict) -> list[tuple[str, str]]:
@@ -4015,7 +4040,7 @@ def main() -> None:
     if (cfg.build_user_ids or cfg.build_role_ids or cfg.whitelist_admins or whitelist.grants or tokens.balances
             or shop_on):
         accounts = cfg.build_accounts or ((("", cfg.adb_serial),) if cfg.adb_serial else ())
-        builder = BuildPool.from_accounts(accounts, adb=cfg.adb_path)
+        builder = BuildPool.from_accounts(accounts, adb=cfg.adb_path, min_free_gb=cfg.min_free_gb)
         import threading
         threading.Thread(target=builder.install_helpers, args=(log.info,), daemon=True).start()
         if builder.multi:
@@ -4031,6 +4056,7 @@ def main() -> None:
     bot = BaseBot(scanner, cfg.dev_guild_id, builder, cfg.build_user_ids, cfg.build_role_ids,
                   cfg.whitelist_admins, whitelist, cfg.allowed_channel_ids, UpdateChannels(), LayoutLibrary(),
                   tokens, Members(), cfg.members_intent)
+    bot.keep_debug_days = cfg.keep_debug_days
     bot.free_scans = cfg.free_scans_per_day
     bot.try_channel_id = cfg.try_channel_id
     bot.share_url = cfg.share_url

@@ -121,6 +121,8 @@ building; 15–25 min for a maxed base), then a screenshot with the targets outl
 link and a list of anything to place by hand.
 It never presses Save. Each run is kept in `out/builds/<time>/`; a stopped one can be
 carried on with `cli autobuild build <its layout.json> --resume <its build.log>`.
+Its `debug/` pictures (~100 MB a build) are deleted after `KEEP_DEBUG_DAYS` days (default 14),
+and no build starts with less than `MIN_FREE_GB` GB of disk space free (default 2).
 
 The same warning applies: automating the game can get the account banned, and with
 this anyone on your list can start it whenever the bot is running.

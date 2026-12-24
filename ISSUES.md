@@ -156,9 +156,12 @@ Tests for this section: `tests/test_build_edge_cases.py`.
   thread can hit `KeyError` (e.g. autobuild.py ~187). Make pace per account (or lock it).
   Fixed: the slow set applies only to the thread (so the account) that's filling; the shared
   settings are never changed while running. The timings are the same.
-- [ ] **21. Nothing cleans up disk space** (checked: `out/builds` is 20 GB). Full disk: `build.log`
+- [x] **21. Nothing cleans up disk space** (checked: `out/builds` is 20 GB). Full disk: `build.log`
   writes fail mid-build, `cv2.imwrite` fails silently. Add retention for `out/builds` debug folders
   and a free-space check before a build.
+  Fixed: the watchdog deletes runs' `debug/` folders (20.3 of the 21 GB) once a day after
+  KEEP_DEBUG_DAYS (14), never each account's newest run or slot 3's; everything else in a run folder
+  stays. No build starts with under MIN_FREE_GB (2) free, and admins get a DM.
 - [x] **29. `data/members.json` is tracked in git** (checked). A pull on the bot's machine can
   overwrite live data; a conflict marker in any data file stops the bot starting (SystemExit).
   Untrack it (keep the file) and add it to .gitignore.
