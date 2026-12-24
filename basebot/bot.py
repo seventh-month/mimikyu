@@ -64,6 +64,7 @@ import contextvars
 import io
 import json
 import logging
+import secrets
 import tempfile
 import time
 from collections import Counter
@@ -88,6 +89,7 @@ from .library import KEEP_SECONDS, LayoutLibrary, Saved
 from .members import TH_MAX, TH_MIN, Members
 from .remote_build import BuildNotReady, BuildPool, BuildService, LayoutNotFinished, Resume
 from .render import contact_sheet, render_png_bytes
+from .scans import BUTTON_SECONDS, KeptScan, ScanStore, Shot
 from .tokens import Ticket, Tokens
 from .updates import OFF, UpdateChannels, pick_channel
 from .whitelist import Grant, Whitelist
@@ -217,6 +219,8 @@ class BaseBot(discord.Client):
         # Paid builds not started yet, running builds' cards, started_by: kept across a restart
         # (main() gives it a file; see recover_builds).
         self.build_state = BuildLedger(None)
+        self.scans = ScanStore(None)  # scans whose buttons still work (main() gives it a file; see restore_scans)
+        self._scan_timers: set[asyncio.Task] = set()  # grey out the buttons of scans from before a restart
         self._pump_task: asyncio.Task | None = None
         self.editor_server = None  # the editor Activity's web server (activity.ActivityServer), when on
         self.edit_sessions: dict[int, EditSession] = {}  # member -> the scan they pressed Edit on
@@ -307,7 +311,7 @@ class BaseBot(discord.Client):
         )
 
     async def setup_hook(self) -> None:
-        restore_tickets(self)
+        restore_scans(self, restore_tickets(self))
         if self.builder is not None and self._pump_task is None:
             self._pump_task = asyncio.create_task(self._pump_forever())
         if getattr(self, "activity_port", None) and getattr(self, "client_secret", "") and self.editor_server is None:
@@ -614,8 +618,14 @@ class ScanView(discord.ui.View):
     Only ``owner`` (whoever ran the scan) and whitelist admins can press them."""
 
     def __init__(self, bot: BaseBot, images, title: str, layout: Layout | None = None,
-                 owner: int | None = None, saved: Saved | None = None, ticket: Ticket | None = None):
-        super().__init__(timeout=6 * 3600)
+                 owner: int | None = None, saved: Saved | None = None, ticket: Ticket | None = None,
+                 scan_id: str = ""):
+        super().__init__(timeout=BUTTON_SECONDS)
+        self.scan_id = scan_id or secrets.token_hex(8)  # in its buttons' ids, the same after a restart
+        for item, what in ((self.build_it, "build"), (self.rescan, "rescan"), (self.edit, "edit"),
+                           (self.get_json, "json")):
+            item.custom_id = f"scan:{self.scan_id}:{what}"
+        self.saved = saved
         self.images = _as_list(images)  # the screenshot(s) scanned
         self.image = self.images[0]
         self.bot, self.title, self.layout, self.owner = bot, title, layout, owner
@@ -635,6 +645,8 @@ class ScanView(discord.ui.View):
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if self.owner is None or interaction.user.id == self.owner or self.bot.is_admin(interaction.user):
+            if self.message is not None:
+                self.bot.scans.used(self.scan_id)
             return True
         await interaction.response.send_message("Only whoever ran this scan (or an admin) can use these buttons.",
                                                 ephemeral=True)
@@ -649,10 +661,27 @@ class ScanView(discord.ui.View):
         msg = self.message
         if msg is None:
             return
+        self.bot.scans.forget(self.scan_id)
         try:  # with the bot's own token: the interaction's (which sent it) ran out long ago
             await self.bot.get_partial_messageable(msg.channel.id).get_partial_message(msg.id).edit(view=self)
         except (discord.HTTPException, AttributeError) as e:
             log.info("couldn't grey out an old scan's buttons: %s", e)
+
+    def sent(self, message) -> None:
+        """It's under ``message`` now: keep what its buttons need, so they work after a restart."""
+        self.message = message
+        channel = getattr(getattr(message, "channel", None), "id", None)
+        store = getattr(self.bot, "scans", None)
+        if store is None or channel is None:
+            return
+        shots = [Shot(a.filename, getattr(a, "size", 0), getattr(a, "url", ""), getattr(a, "data", None))
+                 for a in self.images]
+        store.keep(KeptScan(self.scan_id, channel, message.id, self.owner, self.title, self.ticket.id, shots,
+                            self.layout, self.saved.link if self.saved is not None else None))
+
+    def building(self) -> None:
+        self.build_it.disabled = True
+        self.build_it.label = "Building"
 
     async def on_error(self, interaction: discord.Interaction, error: Exception, item) -> None:
         await reply_error(self.bot, interaction, error, f"the scan's {getattr(item, 'label', None)} button")
@@ -661,8 +690,8 @@ class ScanView(discord.ui.View):
     async def build_it(self, interaction: discord.Interaction, button: discord.ui.Button):
         if await start_build(self.bot, interaction, self.layout, self.title or Path(self.image.filename).stem,
                              ticket=self.ticket):
-            button.disabled = True
-            button.label = "Building"
+            self.building()
+            self.bot.scans.building(self.scan_id)
             try:
                 await interaction.message.edit(view=self)
             except discord.HTTPException:
@@ -988,6 +1017,17 @@ def refund_scan(bot: BaseBot, ticket: Ticket) -> None:
     build_ledger(bot).note_tickets(ticket)
 
 
+class UploadedImage:
+    """A screenshot uploaded before a restart, fetched again from its Discord link for a Rescan.
+    The link runs out after a while: then ``read()`` raises, and they're asked to upload it again."""
+
+    def __init__(self, bot: BaseBot, shot: Shot):
+        self.bot, self.filename, self.size, self.url = bot, shot.filename, shot.size, shot.url
+
+    async def read(self) -> bytes:
+        return await self.bot.http.get_from_cdn(self.url)
+
+
 class CapturedImage:
     """A screenshot the bot took itself (from a replay), standing in for an upload: scanning,
     Rescan and the scan's buttons only use ``filename``, ``size`` and ``read()``."""
@@ -1284,8 +1324,8 @@ async def _scan_went_wrong(bot: BaseBot, interaction: discord.Interaction, image
     view = ScanView(bot, images, title, owner=owner, ticket=ticket)
     text = error_text(bot, getattr(interaction, "user", None), error)
     try:
-        view.message = await interaction.followup.send(embed=looks.error_embed(
-            "Couldn't scan that", f"{text}\n\n**Rescan** to try again."), view=view)
+        view.sent(await interaction.followup.send(embed=looks.error_embed(
+            "Couldn't scan that", f"{text}\n\n**Rescan** to try again."), view=view))
     except discord.HTTPException:
         try:
             await interaction.followup.send(text, ephemeral=True)
@@ -1308,18 +1348,18 @@ async def _send_scan(bot: BaseBot, interaction: discord.Interaction, images, tit
             else "Right now only the classic green scenery can be read (best in edit mode). "
             "Other sceneries need the corner model: see training/README.md."
         )
-        view.message = await interaction.followup.send(embed=looks.error_embed(
-            "Couldn't find the village grid", f"{e}\n\n{hint}\n**Rescan** with a better screenshot."), view=view)
+        view.sent(await interaction.followup.send(embed=looks.error_embed(
+            "Couldn't find the village grid", f"{e}\n\n{hint}\n**Rescan** with a better screenshot."), view=view))
         return False
     except ValueError as e:
-        view.message = await interaction.followup.send(embed=looks.error_embed("Can't read that", str(e)), view=view)
+        view.sent(await interaction.followup.send(embed=looks.error_embed("Can't read that", str(e)), view=view))
         return False
 
     if not result.layout.buildings:
-        view.message = await interaction.followup.send(embed=looks.error_embed(
+        view.sent(await interaction.followup.send(embed=looks.error_embed(
             "No buildings found",
             "Found the village but couldn't read any buildings. Without a trained building model only walls "
-            "in Village Edit Mode can be read (see training/README.md)."), view=view)
+            "in Village Edit Mode can be read (see training/README.md)."), view=view))
         return False
     png = await asyncio.to_thread(render_png_bytes, result.layout)
     # how the screenshots went together, and any left out
@@ -1329,8 +1369,8 @@ async def _send_scan(bot: BaseBot, interaction: discord.Interaction, images, tit
     name = discord.utils.escape_markdown(title or Path(images[0].filename).stem)
     embed = looks.scan_embed(result.layout, name, notes, can_build=bot.builder is not None, saved=saved,
                              editor=editor_on(bot))
-    view.message = await interaction.followup.send(
-        embed=embed, file=discord.File(io.BytesIO(png), filename="blueprint.png"), view=view)
+    view.sent(await interaction.followup.send(
+        embed=embed, file=discord.File(io.BytesIO(png), filename="blueprint.png"), view=view))
     return "saved" if saved is not None else True
 
 
@@ -2663,11 +2703,42 @@ async def report_share_failure(bot: BaseBot, svc: BuildService) -> None:
             log.warning("couldn't send the failed-share DM to %s", uid)
 
 
-def restore_tickets(bot: BaseBot) -> None:
+def restore_tickets(bot: BaseBot) -> dict[str, Ticket]:
     """After a restart: paid scans that were never built still count, so their token covers the
-    member's next /scan (or Build it on that scan), however long ago it was."""
-    for id_, uid in build_ledger(bot).tickets.items():  # oldest first: the newest is the one that carries over
-        bot.open_tickets[uid] = Ticket(uid, id=id_)
+    member's next /scan (or Build it on that scan), however long ago it was. Returns them by id."""
+    tickets = {id_: Ticket(uid, id=id_) for id_, uid in build_ledger(bot).tickets.items()}
+    for t in tickets.values():  # oldest first: the newest is the one that carries over
+        bot.open_tickets[t.user] = t
+    return tickets
+
+
+def restore_scans(bot: BaseBot, tickets: dict[str, Ticket]) -> None:
+    """After a restart: the buttons under earlier scans work again for what's left of their time,
+    and those whose time ran out meanwhile are greyed out. ``tickets``: the ones still paid for; a
+    scan whose ticket isn't among them needs a new token to build, as it did before."""
+    for s in bot.scans.all():
+        images = [CapturedImage(p.data, p.filename) if p.data is not None else UploadedImage(bot, p) for p in s.shots]
+        saved = Saved(0, s.layout, s.link, s.title, None, 0) if s.link is not None else None
+        # A scan and its rescans share one ticket.
+        ticket = tickets.setdefault(s.ticket, Ticket(id=s.ticket))
+        view = ScanView(bot, images, s.title, s.layout, s.owner, saved, ticket, s.id)
+        view.message = bot.get_partial_messageable(s.channel).get_partial_message(s.message)
+        if s.building:
+            view.building()
+        view.timeout = None  # Discord's library only takes views without one here: _retire_scan times it instead
+        if s.used_at + BUTTON_SECONDS > time.time():
+            bot.add_view(view, message_id=s.message)
+        task = asyncio.create_task(_retire_scan(bot, view))
+        bot._scan_timers.add(task)
+        task.add_done_callback(bot._scan_timers.discard)
+
+
+async def _retire_scan(bot: BaseBot, view: ScanView) -> None:
+    """Grey out a restored scan's buttons once nobody has used them for BUTTON_SECONDS."""
+    while (used := bot.scans.last_used(view.scan_id)) is not None and (left := used + BUTTON_SECONDS - time.time()) > 0:
+        await asyncio.sleep(left)
+    view.stop()
+    await view.on_timeout()
 
 
 async def recover_builds(bot: BaseBot) -> None:
@@ -4208,6 +4279,7 @@ def main() -> None:
     bot.build_gif = cfg.build_gif
     bot.auto_share = cfg.auto_share
     bot.build_state = BuildLedger(Path("data/build_state.json"))  # paid builds a restart would lose, etc.
+    bot.scans = ScanStore()  # so the buttons under scans work after a restart
     bot.editor_url = cfg.editor_url
     bot.activity_port = cfg.activity_port
     bot.client_secret = cfg.discord_client_secret

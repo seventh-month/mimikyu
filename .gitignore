@@ -44,6 +44,7 @@ data/bases.db
 data/whitelist.json
 data/tokens.json
 data/build_state.json
+data/scans.db
 data/shop.json
 data/members.json
 data/saved_layouts.db

@@ -272,7 +272,8 @@ class BuildLedger:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             tmp = self.path.with_suffix(".tmp")
             tmp.write_text(json.dumps({"pending": self.pending, "running": self.running,
-                                       "started_by": self.started_by, "tickets": self.tickets}, indent=1), encoding="utf-8")
+                                       "started_by": self.started_by, "tickets": self.tickets}, indent=1),
+                           encoding="utf-8")
             os.replace(tmp, self.path)
         except OSError:
             pass
