@@ -276,6 +276,15 @@ def _refer(v: Viewer) -> str:
     )
 
 
+def _report(v: Viewer) -> str:
+    return (
+        "Something broken, or not how it should be? `/report problem` sends it to the bot's owner, from any "
+        "channel. Say what you were doing and what happened; a `screenshot` helps."
+        + ("\n\n**Admins**: `/issues` shows the open reports and the errors the bot logged, with a file of the "
+           "details; `/issues done:number` closes a report." if v.admin else "")
+    )
+
+
 def _whitelist(v: Viewer) -> str:
     return (
         "Who may build, besides people with tokens.\n"
@@ -330,6 +339,7 @@ def _admin_commands(v: Viewer) -> str:
             lines.append("\N{BULLET} `/season end date` / `/season auto`: when the season (and its passes) ends")
     lines += ["", "**The bot**",
               "\N{BULLET} `/stats [days]`: how builds have gone (times, accuracy, what's missed)",
+              "\N{BULLET} `/issues [days]`: members' reports and the errors the bot logged; `done` closes a report",
               "\N{BULLET} `/servers`: the servers it's in · `/announce`: send an update to all of them",
               "\N{BULLET} Admin commands are hidden from the `/` menu of members without Administrator; "
               "the bot DMs you if a game account goes offline"]
@@ -361,6 +371,8 @@ TOPICS: list[Topic] = [
           lambda v: True, _townhall),
     Topic("refer", "\N{WRAPPED PRESENT} /refer `member`", "free tokens for bringing friends",
           lambda v: v.shop and v.referrals > 0, _refer),
+    Topic("report", "\N{MEMO} /report `problem` `[screenshot]`", "tell the bot's owner about a problem",
+          lambda v: True, _report),
     Topic("whitelist", "\N{SCROLL} /whitelist add · remove · list (admins)", "who may build", _admin,
           _whitelist),
     Topic("updates", "\N{CHEERING MEGAPHONE} /updates channel · off · status", "bot news in your server",
@@ -373,7 +385,9 @@ ALIASES = {"build it": "build", "cancel": "build", "save": "share", "save & shar
            "history": "mybases", "share card": "mybases", "card": "mybases", "th": "townhall", "alerts": "townhall",
            "referral": "refer", "invite": "refer",
            "addbase": "bases", "removebase": "bases", "library": "bases", "announce": "updates",
-           "servers": "updates", "admins": "admin", "give": "admin", "take": "admin"}
+           "servers": "updates",
+           "issue": "report", "issues": "report", "bug": "report", "problem": "report",
+           "admins": "admin", "give": "admin", "take": "admin"}
 
 
 def topics_for(v: Viewer) -> list[Topic]:

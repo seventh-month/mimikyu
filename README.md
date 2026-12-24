@@ -108,6 +108,12 @@ where the emulator runs (set up as in "Auto-building a layout" below). Then:
 * `/stats [days]` (admins): builds, average time, % on target, most-missed types. A watchdog looks
   at idle accounts every 5 min: it opens the game if it's closed, presses Reload game if it
   disconnected, and DMs the bot admins when an account goes offline (and when it's back).
+* **When something goes wrong**: the console log is also kept in `data/logs/bot.log`, and every warning
+  and error in `data/logs/errors.jsonl`, with the traceback, who it happened to, where, and the
+  build's folder (`basebot/issuelog.py`; each rolls over at 5 MB, 4 older ones kept). Members send
+  problems with `/report problem [screenshot]` (at most 5 an hour each): kept in `data/reports/` and
+  DMed to `STATUS_DM_IDS`. `/issues [days]` (admins) shows both, with the details in a file, and
+  `/issues done:<number>` closes a report.
 * Members see "a problem on the bot's side" instead of emulator errors; admins see them as they are.
 * Saving also keeps the built layout with its link (`data/saved_layouts.db`). When
   anyone later scans the same base (at least 90% of the pieces on the same tiles, give or
