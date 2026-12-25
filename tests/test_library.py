@@ -339,7 +339,3 @@ def test_what_leak_picks_from():
     bot.library.save(base(walls=5), "no link")
     assert links(member) == {"https://link/1", th16}  # not their own: they have its link
     assert links(admin) == {"https://link/1", th16, "https://link/mine"}
-    bot.members.set_th(LEAK_MEMBER, 16)
-    assert links(member) == {th16}
-    bot.members.set_th(LEAK_MEMBER, 14)  # none at their level
-    assert links(member) == {"https://link/1", th16}

@@ -4277,12 +4277,10 @@ def may_see_bases(bot: BaseBot, interaction: discord.Interaction) -> bool:
 
 
 def leakable(bot: BaseBot, user: discord.abc.User) -> list[Saved]:
-    """The saved bases /leak picks from: those with a link that opens, at the member's Town Hall level when
-    they set one and there are any (as /bases does). Someone who pays never gets one built for them: they
-    have its link already (/mybases)."""
-    saved = [s for s in bot.library.all() if s.link.startswith(("http://", "https://"))
+    """The saved bases /leak picks from: those with a link that opens, at any Town Hall level. Someone who
+    pays never gets one built for them: they have its link already (/mybases)."""
+    return [s for s in bot.library.all() if s.link.startswith(("http://", "https://"))
              and not (pays(bot, user) and s.saved_by == user.id)]
-    return bases_for(bot, user.id, saved)[0]
 
 
 async def leak_base(bot: BaseBot, interaction: discord.Interaction) -> None:

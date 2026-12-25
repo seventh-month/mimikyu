@@ -256,8 +256,7 @@ def _bases(v: Viewer) -> str:
 def _leak(v: Viewer) -> str:
     return (
         "Posts a random base from the library in the channel, with its picture and the link that copies it into "
-        "your game: nothing to build. If you've set your Town Hall level (`/townhall`), it picks from bases at that "
-        "level when there are any."
+        "your game: nothing to build. It can be a base of any Town Hall level."
         + ("\n\nEach `/leak` takes a token. It never picks a base the bot built for you: `/mybases` has those."
            if v.pays else "")
     )
