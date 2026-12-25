@@ -30,7 +30,7 @@ class Viewer:
     buy_channel_id: int | None = None
     editor: bool = False  # an editor is set up (the Activity, or EDITOR_URL): scans get an Edit button
     editor_in_discord: bool = False  # the editor opens inside Discord (the Activity)
-    free_scans: int = 0  # FREE_SCANS_PER_DAY: screenshot scans are free; this many a day without tokens
+    free_scans: int = 0  # FREE_SCANS_PER_DAY: this many screenshot scans a day without tokens
     try_channel_id: int | None = None  # where anyone may try a free scan
     referrals: int = 0  # tokens a referrer gets (0: no /refer)
 
@@ -81,10 +81,8 @@ def _scan(v: Viewer) -> str:
            "Teslas can't be seen in a screenshot: a build puts them in free space.")
         + ("\nIf the base was built before, the card says **Already built** with its link, so you needn't "
            "build it again" + (" (and the scan is free)." if v.pays else ".") if v.building else "")
-        + (("\n\n**Screenshot scans are free**: the token is taken when you press **Build it**. A replay link "
-            "scan takes a token (it covers building it), given back if the replay can't be read." if v.free_scans
-            else "\n\nA scan takes a token, which also covers building it. Rescans are free until it's built, "
-            "and a scan that can't read the base gives the token back.") if v.pays else "")
+        + ("\n\nA scan takes a token, which also covers building it: press **Build it** to use it. Rescans are free, "
+           "and a scan that can't read the base gives the token back." if v.pays else "")
         + (f"\n\n**No tokens yet?** You get {v.free_scans} free screenshot scan{'s' if v.free_scans != 1 else ''} a "
            "day to try it" + (f", in <#{v.try_channel_id}>" if v.try_channel_id else "")
            + ". Building what you scanned takes a token." if v.free_scans and v.shop and not v.pays else "")
@@ -109,8 +107,7 @@ def _build(v: Viewer) -> str:
         "**Cancel build** on the progress card stops it after the piece being placed. Nothing is saved; "
         "`/resume` carries on from there.\n\n"
         "If the bot is busy, your build joins the queue and starts by itself; you're pinged."
-        + (("\n\n**Build it** and `/build` take a token each (screenshot scans are free)." if v.free_scans else
-            "\n\n`/build` from a code or layout.json takes a token; **Build it** under your scan is already paid for.")
+        + (("\n\n`/build` from a code or layout.json takes a token; **Build it** under your scan is already paid for.")
            if v.pays else "")
     )
 
@@ -172,26 +169,18 @@ def _accounts(v: Viewer) -> str:
 
 
 def _tokens(v: Viewer) -> str:
-    if v.free_scans:
-        text = (
-            "**One token = one base built.**\n"
-            "\N{BULLET} Screenshot scans and rescans are free: **Build it** takes the token.\n"
-            "\N{BULLET} A replay link scan takes a token, which also covers building it.\n"
-            "\N{BULLET} `/build` from a code or layout.json takes a token.\n"
-            "\N{BULLET} `/resume` and sharing are free.\n"
-            "\N{BULLET} A build that fails before placing anything gives the token back.\n\n"
-            "`/tokens balance` shows how many you have."
-        )
-    else:
-        text = (
-            "**One token = one `/scan` + one Build it of that scan.**\n"
-            "\N{BULLET} Rescans are free until the scan is built.\n"
-            "\N{BULLET} If you never build a scan, your next `/scan` reuses its token.\n"
-            "\N{BULLET} `/build` from a layout.json takes a token.\n"
-            "\N{BULLET} `/resume` and sharing are free.\n"
-            "\N{BULLET} A scan that can't read the base, or a build that can't start, gives the token back.\n\n"
-            "`/tokens balance` shows how many you have."
-        )
+    text = (
+        "**One token = one `/scan` + one Build it of that scan.**\n"
+        "\N{BULLET} The scan takes the token. Nothing is built until you press **Build it**, which is then "
+        "already paid for.\n"
+        "\N{BULLET} A scan you never build has still used its token. Its buttons stop working 6 hours after you "
+        "last press one.\n"
+        "\N{BULLET} Rescans are free. Building the same scan a second time takes a new token.\n"
+        "\N{BULLET} `/build` from a code or layout.json takes a token.\n"
+        "\N{BULLET} `/resume` and sharing are free.\n"
+        "\N{BULLET} A scan that can't read the base, or a build that can't start, gives the token back.\n\n"
+        "`/tokens balance` shows how many you have."
+    )
     if v.shop:
         text += " Buy more" + (f" in <#{v.buy_channel_id}>." if v.buy_channel_id else " from the shop.")
     if v.admin:

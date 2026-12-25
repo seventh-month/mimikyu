@@ -254,23 +254,18 @@ def restarted(tmp_path):
     return bot
 
 
-def test_a_paid_scan_that_wasnt_built_survives_a_restart(tmp_path):
+def test_a_restart_before_a_paid_scan_replied_gives_its_token_back_once(tmp_path):
     from basebot.bot import has_build_left, pay_for_scan
 
     bot, tokens = paying_bot(tmp_path, service(tmp_path))
     said = Said()
-    first, charged = asyncio.run(pay_for_scan(bot, ask(ALICE, said)))
+    _, charged = asyncio.run(pay_for_scan(bot, ask(ALICE, said)))
     assert charged and tokens.balance(ALICE) == 0
 
     bot = restarted(tmp_path)
-    assert has_build_left(bot, ALICE)  # so her channel isn't closed
-    again, charged = asyncio.run(pay_for_scan(bot, ask(ALICE, said)))
-    assert not charged and again.carried and again.user == ALICE  # the token moved to the new scan
-    assert list(bot.build_state.tickets) == [again.id] and again.id != first.id  # and only there
-
-    bot = restarted(tmp_path)  # restarts don't multiply it, or use it up
-    assert list(bot.build_state.tickets) == [again.id] and bot.open_tickets[ALICE].id == again.id
-    assert bot.tokens.balance(ALICE) == 0
+    assert bot.tokens.balance(ALICE) == 1 and not has_build_left(bot, ALICE)  # nothing to press Build it on
+    bot = restarted(tmp_path)
+    assert bot.tokens.balance(ALICE) == 1 and not bot.build_state.tickets
 
 
 def test_a_restart_never_gives_a_used_or_refunded_token_back_again(tmp_path, monkeypatch):

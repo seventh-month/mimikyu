@@ -175,9 +175,8 @@ def welcome_embed(shop: "Shop", member, pack: Pack | None, pick=None) -> discord
             "to copy the base."
         ),
     )
-    tokens = ("1 token = 1 base built. Screenshot scans and rescans are free; a replay link scan takes the token "
-              "(and covers its build). If a build fails, you get the token back." if free_scans(shop) else
-              "1 token = 1 scan + its build. If it fails, you get the token back.")
+    tokens = ("1 token = 1 scan + its build. The scan takes it, so press **Build it** to get your base. Rescans are "
+              "free. If a scan or build fails, you get the token back.")
     e.add_field(
         name="Tokens",
         inline=False,
@@ -1552,9 +1551,7 @@ def front_embed(shop: Shop) -> discord.Embed:
             "**3.** `/scan` a screenshot or replay link, press **Build it**, get your link."
         ),
     )
-    tokens = ("1 token = 1 base built. Scanning screenshots is free, and so are rescans. If a build fails, you "
-              "get the token back." if free_scans(shop) else
-              "1 token = 1 base. Rescans are free. If a scan fails, you get the token back.")
+    tokens = ("1 token = 1 scan + its build. Rescans are free. If a scan or build fails, you get the token back.")
     extra = []
     if shop.library_size:
         extra.append(f"`/bases`: **{shop.library_size}** ready-made bases with links, free to browse.")
