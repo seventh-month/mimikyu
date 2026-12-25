@@ -144,7 +144,7 @@ def test_last_build_done_thanks_them_and_closes_the_channel_later(tmp_path):
     ticket.built = True  # built it: that was the last of it
     assert run(shop.wind_down(ALICE, now=1000))
     [(text, kw)] = people[ALICE].dms
-    assert "Thanks for using Mimikyu" in text and "/bases" in text and "any time" in text
+    assert "Thanks for using Mimikyu" in text and "/mybases" in text and "`/bases`" not in text and "any time" in text
     assert f"<t:{1000 + CLOSE_AFTER}:R>" in text and kw["view"].children[0].label == "Go to the shop"
     ping, embed = ch.sent[-1]
     assert ping == f"<@{ALICE}>" and "closes soon" in embed.title and f"<t:{1000 + CLOSE_AFTER}:R>" in embed.description
@@ -182,16 +182,32 @@ def test_no_countdown_while_they_have_tokens_or_a_pass(tmp_path):
     assert "as soon as a spot is free" in shop.out_text() and "/waitlist" in shop.out_text()
 
 
-def test_bases_is_for_everyone_in_its_server_only(tmp_path):
-    from basebot.bot import GLOBAL_COMMANDS, may_see_bases
+def test_bases_is_for_bot_admins_only(tmp_path):
+    from basebot.bot import GLOBAL_COMMANDS, help_embed
     from test_shop import ADMIN
 
     bot, shop, api, guild, ch = paid_customer(tmp_path)
-    bot.bases_guild_ids = frozenset({guild.id})
-    member = lambda uid, gid: SimpleNamespace(user=SimpleNamespace(id=uid), guild_id=gid)  # noqa: E731
-    assert may_see_bases(bot, member(BOB, guild.id))  # no tokens, never bought: still fine
-    assert not may_see_bases(bot, member(BOB, guild.id + 1))
-    assert may_see_bases(bot, member(ADMIN, guild.id + 1))
-    assert "bases" in GLOBAL_COMMANDS  # any channel there, not only customer channels
     cmd = bot.tree.get_command("bases")
-    assert cmd.default_permissions is None and cmd.guild_only
+    assert cmd.default_permissions.administrator and cmd.guild_only and "bases" not in GLOBAL_COMMANDS
+    looked = []
+    bot.library = SimpleNamespace(all=lambda: looked.append(1) or [])
+
+    def ask(uid):
+        sent = []
+
+        async def send_message(text=None, **kw):
+            sent.append((text, kw))
+
+        # a server administrator, but that alone doesn't make them a bot admin
+        user = SimpleNamespace(id=uid, guild_permissions=SimpleNamespace(administrator=True))
+        run(cmd.callback(SimpleNamespace(user=user, guild_id=guild.id,
+                                         response=SimpleNamespace(send_message=send_message))))
+        [(text, kw)] = sent
+        assert kw["ephemeral"]
+        return text
+
+    for uid in (ALICE, BOB):  # a paying customer, and someone who never bought
+        assert "Only bot admins" in ask(uid)
+    assert not looked
+    assert "No bases saved yet" in ask(ADMIN) and looked
+    assert "`/bases`" not in str(help_embed(bot, SimpleNamespace(id=BOB, roles=[])).to_dict())

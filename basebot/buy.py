@@ -233,7 +233,6 @@ class Shop:
         self.image = ""  # SHOP_IMAGE: the shop message's picture (a link or a file); "" for none
         self.proof: stats.Stats | None = None  # every build so far, for the shop message's numbers
         self.proof_at = float("-inf")  # time.monotonic() of the last count
-        self.library_size = 0  # bases in /bases, also on the shop message
         self.sweep_due = self.left_due = 0.0  # time.monotonic() of the next sweep and membership check
         self.channel_lock = asyncio.Lock()  # one channel made at a time, so nobody gets two
 
@@ -342,7 +341,7 @@ class Shop:
         running = self.sells_pass and self.store.season_running()
         st = self.proof
         state = (tuple(self.packs), running, self.store.season_end if running else None,
-                 self.store.spot_limit, self.spots_free(), self.library_size,
+                 self.store.spot_limit, self.spots_free(),
                  (st.builds, round(st.on_target_share or 0, 3), round(st.typical_minutes() or 0)) if st else None)
         if state == self.front_state and not force:
             return
@@ -468,11 +467,6 @@ class Shop:
             self.proof = stats.collect(stats_roots(self.bot))
         except Exception:  # noqa: BLE001 - only the numbers on the shop message
             log.exception("shop: counting builds failed")
-        library = getattr(self.bot, "library", None)
-        try:
-            self.library_size = len(library) if library is not None else 0
-        except Exception:  # noqa: BLE001
-            self.library_size = 0
 
     def has_image_file(self) -> bool:
         """SHOP_IMAGE is a file that exists (not a link)."""
@@ -1024,7 +1018,7 @@ class Shop:
         return (f"\N{SPARKLING HEART} **Thanks for using Mimikyu!** {voice.goodbye()} You've used your last "
                 f"token.\n\n{so_far}"
                 f"{again}\n\n{channel}"
-                "`/bases` and `/mybases` are still yours to use, no tokens needed.")
+                "`/mybases` is still yours to use, no tokens needed.")
 
     def out_of_tokens(self, uid: int) -> bool:
         """Was a customer, and has nothing left: no tokens and no season pass."""
@@ -1116,7 +1110,7 @@ class Shop:
         return True
 
     async def thank_out(self, uid: int, closes: int | None = None) -> bool:
-        """DM them a thank you, how to buy again, and that /bases still works. True if it went out."""
+        """DM them a thank you, how to buy again, and that /mybases still works. True if it went out."""
         view = discord.ui.View()
         view.add_item(discord.ui.Button(label="Go to the shop", emoji="\N{SHOPPING TROLLEY}", url=self._shop_link()))
         try:
@@ -1163,7 +1157,7 @@ class Shop:
             colour=looks.CHECK,
             description=(f"{over} This channel is deleted "
                          f"<t:{when}:R> (<t:{when}:f>), so save your build's pictures and link above before then.\n\n"
-                         f"{keep} `/bases` still works without tokens."),
+                         f"{keep} `/mybases` still works without tokens."),
         )
         try:
             await ch.send(f"<@{uid}>", embed=e, view=TopUpView(self))
@@ -1553,8 +1547,6 @@ def front_embed(shop: Shop) -> discord.Embed:
     )
     tokens = ("1 token = 1 scan + its build. Rescans are free. If a scan or build fails, you get the token back.")
     extra = []
-    if shop.library_size:
-        extra.append(f"`/bases`: **{shop.library_size}** ready-made bases with links, free to browse.")
     if getattr(bot, "referral_tokens", 0) > 0:
         n = bot.referral_tokens
         extra.append(f"A friend sent you? `/refer` them before you buy and they get {n} free token{'s' if n != 1 else ''}.")
