@@ -1002,12 +1002,15 @@ def spots_line(bot) -> str:
     return shop.spots_line() if shop is not None else ""
 
 
-def trial_text(bot, user_id: int) -> str:
-    """After a free scan: how many are left today, and what building it takes."""
+def trial_text(bot, user_id: int, linked: bool = False) -> str:
+    """After a free scan: how many are left today, and what building it takes. ``linked``: the bot has a
+    saved link for it, which a paid scan shows."""
     left = max(0, bot.free_scans - bot.members.free_used(user_id))
     spots = spots_line(bot)
-    return (f"\N{SPARKLES} **Free scan**: {left} left today. Like the blueprint? A token builds it in the game "
-            f"and gets you a link to copy it: buy some {where_to_buy(bot)}." + (f"\n{spots}" if spots else ""))
+    return (f"\N{SPARKLES} **Free scan**: {left} left today. Like the blueprint? "
+            + ("This base was built before, so its link is ready: `/scan` it again with a token to get it. Buy some "
+               if linked else "A token builds it in the game and gets you a link to copy it: buy some ")
+            + f"{where_to_buy(bot)}." + (f"\n{spots}" if spots else ""))
 
 
 async def take_free_scan(bot, interaction: discord.Interaction) -> bool:
@@ -1080,15 +1083,21 @@ def refund_ticket(bot: BaseBot, ticket: Ticket, why: str) -> bool:
     return True
 
 
-async def say_token_used(bot: BaseBot, interaction: discord.Interaction, ticket: Ticket, more: str = "") -> None:
-    """After a base they paid for is shown: what's left, and that it's **Build it** that builds it."""
+async def say_token_used(bot: BaseBot, interaction: discord.Interaction, ticket: Ticket, more: str = "",
+                         linked: bool = False) -> None:
+    """After a base they paid for is shown: what's left, and that it's **Build it** that builds it.
+    ``linked``: it was built before, so they have its link already."""
     if not ticket.paid:
         return
+    hours = BUTTON_SECONDS // 3600
     try:
         await interaction.followup.send(
-            f"\N{ADMISSION TICKETS} Used 1 token: **{bot.tokens.balance(ticket.user)}** left. Nothing is built until "
-            f"you press **Build it**, which is already paid for.{more} If you don't build it, the token is still used: "
-            f"the buttons stop working {BUTTON_SECONDS // 3600} hours after you last press one.", ephemeral=True)
+            f"\N{ADMISSION TICKETS} Used 1 token: **{bot.tokens.balance(ticket.user)}** left. " + (
+                f"It paid for the saved link above, so you needn't build this base. **Build again** is covered too, "
+                f"until the buttons stop working {hours} hours after you last press one.{more}" if linked else
+                f"Nothing is built until you press **Build it**, which is already paid for.{more} If you don't build "
+                f"it, the token is still used: the buttons stop working {hours} hours after you last press one."),
+            ephemeral=True)
     except discord.HTTPException:
         pass
 
@@ -1239,7 +1248,7 @@ async def after_trial(bot, interaction: discord.Interaction, ok) -> None:
         bot.members.give_back_free(interaction.user.id)
         return
     try:
-        await interaction.followup.send(trial_text(bot, interaction.user.id), ephemeral=True,
+        await interaction.followup.send(trial_text(bot, interaction.user.id, ok == "saved"), ephemeral=True,
                                         view=shop_button(bot, "Buy tokens") or discord.utils.MISSING)
     except discord.HTTPException:
         pass
@@ -1405,16 +1414,6 @@ async def send_scan(bot: BaseBot, interaction: discord.Interaction, images, titl
     ok = False
     try:
         ok = await _send_scan(bot, interaction, images, title, owner, ticket or Ticket())
-        if ok == "saved" and charged and ticket is not None:
-            # built before: the link is all they need, so this scan is free
-            refund_scan(bot, ticket)
-            charged = False
-            try:
-                await interaction.followup.send(
-                    "\N{ADMISSION TICKETS} This base was built before, so the scan is free: your token was "
-                    "given back. Use the saved link (**Build again** needs a token).", ephemeral=True)
-            except discord.HTTPException:
-                pass
     except Exception as e:  # noqa: BLE001 - anything unexpected: a reply, and the scan isn't paid for
         if not ok:  # it failed before (or while) replying with the blueprint
             log.exception("scan failed", extra=asked_by(interaction, "a scan", title))
@@ -1426,7 +1425,8 @@ async def send_scan(bot: BaseBot, interaction: discord.Interaction, images, titl
                    how="replay" if any(isinstance(im, CapturedImage) for im in _as_list(images)) else "screenshot")
         if charged and ticket is not None:
             if ok:
-                await say_token_used(bot, interaction, ticket, " **Rescan** of the same base is free.")
+                await say_token_used(bot, interaction, ticket, " **Rescan** of the same base is free.",
+                                     linked=ok == "saved")
             else:
                 refund_scan(bot, ticket)
                 try:
@@ -1518,6 +1518,10 @@ async def _send_scan(bot: BaseBot, interaction: discord.Interaction, images, tit
     # how the screenshots went together, and any left out
     notes = [n for n in result.notes if n.startswith(("Read ", "Screenshot "))] if len(images) > 1 else []
     saved = await asyncio.to_thread(bot.library.find, result.layout)  # built and saved before?
+    # A saved link costs a token, so a free scan doesn't show it (after_trial says there is one).
+    hidden = saved is not None and user is not None and not ticket.paid and on_trial(bot, user)
+    if hidden:
+        saved = None
     view = ScanView(bot, images, title, result.layout, owner, saved, ticket)
     name = discord.utils.escape_markdown(title or Path(images[0].filename).stem)
     embed = looks.scan_embed(result.layout, name, notes, can_build=bot.builder is not None, saved=saved,
@@ -1529,7 +1533,7 @@ async def _send_scan(bot: BaseBot, interaction: discord.Interaction, images, tit
         reply = {"embeds": [embed, looks.outlines_embed("outlines.jpg", embed.colour)],
                  "files": [blueprint, discord.File(io.BytesIO(outlined), filename="outlines.jpg")]}
     view.sent(await interaction.followup.send(**reply, view=view))
-    return "saved" if saved is not None else True
+    return "saved" if saved is not None or hidden else True
 
 
 class CancelView(discord.ui.View):

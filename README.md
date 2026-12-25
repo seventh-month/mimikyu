@@ -115,7 +115,8 @@ where the emulator runs (set up as in "Auto-building a layout" below). Then:
   TH19 base at all: a scan leaves out types TH19 doesn't have, such as cannons. If the base is built without
   them, the bot still has those pieces and puts them in free space: the result card names them under **Not on
   the blueprint** and counts them as off target. `/stats` doesn't: it measures the builder.
-* A scan that matches a base built before is free (its token is given back).
+* A scan that matches a base built before takes a token like any other: it pays for the saved link. A free scan (no
+  tokens) doesn't show the link, only that there is one.
 * **Builder**: walls on the village's edge are always checked; drop offsets are learnt per size
   once a size has 3 checked drops; with auto-share on, the fill skips its last tray sweep (the save
   puts down whatever is left). An unrecognised tray card is named by elimination when there's
