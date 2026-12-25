@@ -31,7 +31,7 @@ Slash commands:
                          basebot/layout_link.py, or takes your own screenshot for one link). The
                          screenshot is scanned, so later scans of that base show the link. Or take
                          one out by its #
-  /leak                  a random saved base, posted in the channel: takes a token, which covers Build it on it
+  /leak                  posts a random saved base with its link in the channel; takes a token
   /generate [seed] [title] [style]
                          (WHITELIST_ADMINS only) makes a new TH19 base on its own (basebot/generate.py):
                          a saved base's walls and building spots with the buildings rearranged, or
@@ -3076,7 +3076,7 @@ def help_embed(bot: BaseBot, user: discord.abc.User) -> discord.Embed:
                     "`/share`: post your latest build's link again",
                     "`/status`: the queue and how long until your build starts",
                     "`/bases`: browse the saved bases and their layout links (free, even with no tokens)",
-                    "`/leak`: a random base from the library, to build",
+                    "`/leak`: a random base from the library, with its link",
                     "`/mybases`: every base built for you, with its link",
                     "`/townhall`: your Town Hall level, for `/bases` and new-base alerts",
                     "`/report`: tell the bot's owner about a problem",
@@ -4276,37 +4276,59 @@ def may_see_bases(bot: BaseBot, interaction: discord.Interaction) -> bool:
     return bot.is_admin(interaction.user) or interaction.guild_id in getattr(bot, "bases_guild_ids", ())
 
 
-def buildable(s: Saved) -> bool:
-    """Would **Build it** take this saved base? The library also has other Town Hall levels, and bases
-    whose scan read nothing or misread something: nobody should pay a token for one of those."""
-    return bool(s.layout.buildings) and base_th(s) in (None, 19) and not checks.problems(s.layout) \
-        and not checks.over_limits(s.layout)
+def leakable(bot: BaseBot, user: discord.abc.User) -> list[Saved]:
+    """The saved bases /leak picks from: those with a link that opens, at the member's Town Hall level when
+    they set one and there are any (as /bases does). Someone who pays never gets one built for them: they
+    have its link already (/mybases)."""
+    saved = [s for s in bot.library.all() if s.link.startswith(("http://", "https://"))
+             and not (pays(bot, user) and s.saved_by == user.id)]
+    return bases_for(bot, user.id, saved)[0]
 
 
-def random_base(library: LayoutLibrary) -> Saved | None:
-    """Any one of the saved bases that can be built, each as likely as the next."""
-    saved = library.all()
-    random.shuffle(saved)
-    return next((s for s in saved if buildable(s)), None)
-
-
-async def leaked_page(bot: BaseBot, s: Saved) -> dict:
-    """``base_page`` for /leak: without the link (**Build it** makes one), and without the title,
-    which is what the member it was built for typed."""
+async def leak_base(bot: BaseBot, interaction: discord.Interaction) -> None:
+    """/leak: post a random saved base with its link. It takes a token from members who pay (``pays``), but
+    only once there's a base to show, and gives it back if the post doesn't go out. The base's title isn't
+    shown: it's whatever the member it was built for typed."""
+    user = interaction.user
+    if not bot.may_scan(user):
+        await say_no_access(bot, interaction, "get")
+        return
+    if pays(bot, user) and bot.tokens.balance(user.id) <= 0:
+        await say_out_of_tokens(bot, interaction)
+        return
+    saved = await asyncio.to_thread(leakable, bot, user)
+    if not saved:
+        await interaction.response.send_message("There's no base to leak right now. No token was used.",
+                                                ephemeral=True)
+        return
+    await interaction.response.defer(thinking=True)  # drawing a blueprint takes a moment
+    s = random.choice(saved)
     page = await base_page(bot, [s], 0)
-    e = page["embed"]
-    e.title = f"\N{GHOST} Leaked base #{s.id}"
-    e.description = "A random base from the library. Press **Build it** to have it built and get its link."
-    e.set_footer(text=None)
-    return page
-
-
-NO_BASES = ("No bases saved yet. They're kept when someone presses **Save & share** under a finished build, or added "
-            "with `/addbase`.")
+    page["embed"].title = f"\N{GHOST} Leaked base #{s.id}"
+    page["embed"].remove_footer()
+    charged = pays(bot, user)
+    if charged and not bot.tokens.spend(user.id, "leak"):  # spent on something else meanwhile
+        await interaction.followup.send(out_of_tokens(bot), ephemeral=True)
+        return
+    try:
+        await interaction.followup.send(embed=page["embed"], files=page["attachments"], view=link_view(s.link))
+    except BaseException:
+        if charged:
+            bot.tokens.refund(user.id, "leak failed")
+        raise
+    if not charged:
+        return
+    remind_if_low(bot, user.id)
+    try:
+        await interaction.followup.send(f"\N{ADMISSION TICKETS} Used 1 token: **{bot.tokens.balance(user.id)}** left.",
+                                        ephemeral=True)
+    except discord.HTTPException:
+        pass
+    await wind_down(bot, user.id)
 
 
 def _register_bases(bot: BaseBot) -> None:
-    @bot.tree.command(name="leak", description="Get a random base from the library, and build it (takes a token)")
+    @bot.tree.command(name="leak", description="Get a random base from the library, with its link (takes a token)")
     async def leak(interaction: discord.Interaction):
         await leak_base(bot, interaction)
 
@@ -4341,7 +4363,9 @@ def _register_bases(bot: BaseBot) -> None:
             return
         everything = await asyncio.to_thread(bot.library.all)
         if not everything:
-            await interaction.response.send_message(NO_BASES, ephemeral=True)
+            await interaction.response.send_message("No bases saved yet. They're kept when someone presses "
+                                                    "**Save & share** under a finished build, or added with "
+                                                    "`/addbase`.", ephemeral=True)
             return
         shown, note = bases_for(bot, interaction.user.id, everything, th, every)
         shop = getattr(bot, "shop", None)

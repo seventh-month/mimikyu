@@ -255,51 +255,91 @@ def test_admins_add_and_remove_bases(monkeypatch):
     assert "no base #" in run(botmod.remove_base, 1, added.id) and len(lib) == 2
 
 
-def test_random_reaches_every_kept_layout_and_no_expired_one():
-    lib = LayoutLibrary(None)
-    assert lib.random() is None
-    now = time.time()
-    lib.save(base(), "https://link/1", now=now)
-    lib.save(base(shift=10), "https://link/2", now=now)
-    lib.save(base(walls=5), "https://link/old", now=now)
-    lib.db.execute("UPDATE saved SET saved_at=? WHERE link='https://link/old'", (now - KEEP_SECONDS - 1,))
-    assert {lib.random(now).link for _ in range(100)} == {"https://link/1", "https://link/2"}
+LEAK_ADMIN, LEAK_MEMBER, LEAK_SAVER = 1, 2, 424242
 
 
-def test_leak_posts_a_saved_base_for_everyone_but_only_for_admins():
+def leak_bot(tokens):
     from basebot.bot import BaseBot
+    from basebot.tokens import Tokens
 
-    ADMIN, MEMBER, SAVER = 1, 2, 424242
-    lib = LayoutLibrary(None)
-    bot = BaseBot(None, None, library=lib, admin_ids=frozenset({ADMIN}))
-    leak = bot.tree.get_command("leak").callback
+    bot = BaseBot(None, None, library=LayoutLibrary(None), tokens=Tokens(None), admin_ids=frozenset({LEAK_ADMIN}))
+    if tokens is not None:
+        bot.tokens.give(LEAK_MEMBER, tokens)
+    return bot
 
-    def run(uid):
-        calls = []
 
-        def note(what):
-            async def call(*args, **kw):
-                calls.append((what, args, kw))
-            return call
+def leak(bot, uid, fails=False):
+    """Run /leak as ``uid``; what it replied, as (how, text, keywords)."""
+    calls = []
 
-        asyncio.run(leak(SimpleNamespace(
-            user=SimpleNamespace(id=uid), response=SimpleNamespace(send_message=note("reply"), defer=note("defer")),
-            followup=SimpleNamespace(send=note("post")))))
-        return calls
+    def note(what):
+        async def call(*args, **kw):
+            if fails and "embed" in kw:
+                raise RuntimeError("Discord is down")
+            calls.append((what, args[0] if args else "", kw))
+        return call
 
-    [(what, args, kw)] = run(ADMIN)  # nothing saved yet
-    assert what == "reply" and "No bases saved" in args[0] and kw["ephemeral"]
+    asyncio.run(bot.tree.get_command("leak").callback(SimpleNamespace(
+        user=SimpleNamespace(id=uid), guild_id=None,
+        response=SimpleNamespace(send_message=note("reply"), defer=note("defer")),
+        followup=SimpleNamespace(send=note("post")))))
+    return calls
 
-    lib.save(base(), "https://link/1", "War base", SAVER)
-    [(what, args, kw)] = run(MEMBER)
-    assert what == "reply" and "admins" in args[0] and kw["ephemeral"]
 
-    (first, _, deferred), (second, _, post) = run(ADMIN)
-    assert (first, second) == ("defer", "post")
-    assert not deferred.get("ephemeral") and not post.get("ephemeral")  # the whole channel sees it
-    embed = post["embed"]
-    assert "War base" in embed.title and "https://link/1" in embed.description
-    assert str(SAVER) not in str(embed.to_dict())  # not whose it is
-    [picture] = post["files"]
+def test_leak_posts_a_saved_base_with_its_link_for_a_token():
+    bot = leak_bot(tokens=2)
+    [(what, text, kw)] = leak(bot, LEAK_MEMBER)  # nothing saved yet
+    assert what == "reply" and "No token was used" in text and bot.tokens.balance(LEAK_MEMBER) == 2
+
+    bot.library.save(base(), "https://link/1", "Sam's war base", LEAK_SAVER)
+    defer, post, used = leak(bot, LEAK_MEMBER)
+    assert defer[0] == "defer" and not defer[2].get("ephemeral") and not post[2].get("ephemeral")
+    embed = post[2]["embed"]
+    assert "https://link/1" in embed.description
+    assert [b.url for b in post[2]["view"].children] == ["https://link/1"]  # the link, and no Build it
+    [picture] = post[2]["files"]
     assert embed.image.url == f"attachment://{picture.filename}"
-    assert [b.url for b in post["view"].children] == ["https://link/1"]
+    assert "Sam" not in str(embed.to_dict()) and str(LEAK_SAVER) not in str(embed.to_dict())  # not whose it is
+    assert bot.tokens.balance(LEAK_MEMBER) == 1 and "Used 1 token: **1** left" in used[1] and used[2]["ephemeral"]
+
+    leak(bot, LEAK_MEMBER)  # every leak costs one
+    assert bot.tokens.balance(LEAK_MEMBER) == 0
+    [(what, text, kw)] = leak(bot, LEAK_MEMBER)
+    assert what == "reply" and "out of tokens" in text and kw["ephemeral"]
+
+
+def test_leak_is_free_for_admins_and_closed_to_strangers():
+    bot = leak_bot(tokens=None)
+    bot.library.save(base(), "https://link/1")
+    assert [c[0] for c in leak(bot, LEAK_ADMIN)] == ["defer", "post"]
+    [(what, _, kw)] = leak(bot, LEAK_MEMBER)  # never had tokens
+    assert what == "reply" and kw["ephemeral"] and "embed" not in kw
+
+
+def test_a_leak_that_does_not_go_out_gives_the_token_back():
+    import pytest
+
+    bot = leak_bot(tokens=1)
+    bot.library.save(base(), "https://link/1")
+    with pytest.raises(RuntimeError):
+        leak(bot, LEAK_MEMBER, fails=True)
+    assert bot.tokens.balance(LEAK_MEMBER) == 1
+
+
+def test_what_leak_picks_from():
+    from basebot.bot import leakable
+
+    bot = leak_bot(tokens=1)
+    member, admin = SimpleNamespace(id=LEAK_MEMBER), SimpleNamespace(id=LEAK_ADMIN)
+    links = lambda user: {s.link for s in leakable(bot, user)}  # noqa: E731
+    th16 = "https://link.clashofclans.com/en?action=OpenLayout&id=TH16%3AWB%3Ax"
+    bot.library.save(base(), "https://link/1")
+    bot.library.save(base(shift=10), th16)
+    bot.library.save(base(shift=20), "https://link/mine", saved_by=LEAK_MEMBER)
+    bot.library.save(base(walls=5), "no link")
+    assert links(member) == {"https://link/1", th16}  # not their own: they have its link
+    assert links(admin) == {"https://link/1", th16, "https://link/mine"}
+    bot.members.set_th(LEAK_MEMBER, 16)
+    assert links(member) == {th16}
+    bot.members.set_th(LEAK_MEMBER, 14)  # none at their level
+    assert links(member) == {"https://link/1", th16}

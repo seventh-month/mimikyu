@@ -126,8 +126,9 @@ where the emulator runs (set up as in "Auto-building a layout" below). Then:
 * `/stats [days]` (admins): builds, average time, % on target, most-missed types. A watchdog looks
   at idle accounts every 5 min: it opens the game if it's closed, presses Reload game if it
   disconnected, and DMs the bot admins when an account goes offline (and when it's back).
-* `/leak` posts a random base from the saved ones in the channel, with **Build it**. It takes a token, which covers
-  that build. Only Town Hall 19 bases that can be built come up; the saved link and title aren't shown.
+* `/leak` posts a random base from the saved ones in the channel, with its link. It takes a token from members who
+  pay with them, given back if the post fails. It keeps to the member's Town Hall level (`/townhall`) when there are
+  bases at it, and never says who a base was built for.
 * `/dashboard` (admins): usage and sharing. The message shows the last 30 days as a picture
   (`basebot/dashpic.py`), with a zipped page to open in a browser (`basebot/dashboard.py`): scans,
   builds and shared bases over 7, 30 or 90 days or all time, active members, commands used and the latest
