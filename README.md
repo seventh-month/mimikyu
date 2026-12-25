@@ -213,9 +213,9 @@ the bot logs each server's channel, and warns about IDs it can't see.
 
 These are on by default once the Stripe shop is (they're the shop's pitch); each has a `.env` switch.
 
-* **Free screenshot scans** (`FREE_SCANS_PER_DAY`, default 3; 0 turns it off): a `/scan` of a
-  screenshot never takes a token; **Build it** (or `/build`) does. A replay link scan still takes one,
-  as it opens the game on an account, and covers its build. Members with no tokens get that many free
+* **Free screenshot scans** (`FREE_SCANS_PER_DAY`, default 3; 0 turns it off): a `/scan` takes a token,
+  which covers one **Build it** of it, and is used up even if they never press it (the buttons stop 6
+  hours after the last press). Rescans are free. Members with no tokens get that many free
   screenshot scans a day to see the blueprint first, wherever they may use the bot and in
   `TRY_CHANNEL_ID` (a public channel in the shop's server where anyone may `/scan`). A free scan that
   reads nothing doesn't count. **Build it** on a free scan points them at the shop, with the spots left.

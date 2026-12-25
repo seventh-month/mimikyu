@@ -119,8 +119,7 @@ class Payment:
         if t is not None and t.user == self.user:
             t.user, t.built = None, False
             build_ledger(bot).note_tickets(t)
-            if getattr(bot, "open_tickets", {}).get(self.user) is t:
-                del bot.open_tickets[self.user]
+            getattr(bot, "open_tickets", {}).pop(t.id, None)
         return True
 
 
@@ -214,12 +213,11 @@ class BaseBot(discord.Client):
         self.whitelist = whitelist if whitelist is not None else Whitelist(None)
         self.tokens = tokens if tokens is not None else Tokens(None)  # scan + build goes left, for members who pay
         self.members = members if members is not None else Members(None)  # history, Town Hall, free scans, referrals
-        self.free_scans = 0  # FREE_SCANS_PER_DAY: screenshot scans are free, and this many a day for non-buyers
+        self.free_scans = 0  # FREE_SCANS_PER_DAY: screenshot scans a day for members without tokens
         self.try_channel_id: int | None = None  # TRY_CHANNEL_ID: anyone may /scan there
         self.share_url = ""  # SHARE_URL: on the share card
         self.referral_tokens = 0  # REFERRAL_TOKENS: for whoever referred a first-time buyer
-        # member -> their newest paid scan's ticket: while it hasn't built, their next /scan reuses its token
-        self.open_tickets: dict[int, Ticket] = {}
+        self.open_tickets: dict[str, Ticket] = {}  # by id: paid scans whose Build it still works, not built yet
         self.started_by: dict[BuildService, int] = {}  # account -> who started its newest build
         self.queue = BuildQueue()  # builds waiting for an account
         self.jobs: dict[BuildService, tuple[int, float]] = {}  # account -> (pieces, when) of its build
@@ -625,6 +623,7 @@ def editor_reply(base_url: str, layout: Layout) -> dict:
 class ScanView(discord.ui.View):
     """The buttons under a /scan reply: **Build it** (when there's a blueprint and building is
     on) and **Rescan** (scan again, the same file or a new upload; also under a failed scan).
+    With no ``images`` (a base that didn't come from a screenshot) there's no Rescan.
     Only ``owner`` (whoever ran the scan) and whitelist admins can press them."""
 
     def __init__(self, bot: BaseBot, images, title: str, layout: Layout | None = None,
@@ -637,10 +636,12 @@ class ScanView(discord.ui.View):
             item.custom_id = f"scan:{self.scan_id}:{what}"
         self.saved = saved
         self.images = _as_list(images)  # the screenshot(s) scanned
-        self.image = self.images[0]
+        self.image = self.images[0] if self.images else None
         self.bot, self.title, self.layout, self.owner = bot, title, layout, owner
         self.message = None  # the reply it's under, once sent: greyed out when the buttons stop working
         self.ticket = ticket or Ticket()  # the token this scan was paid with (covers one build)
+        if not self.images:
+            self.remove_item(self.rescan)
         if layout is None or bot.builder is None:
             self.remove_item(self.build_it)
         elif saved is not None:
@@ -672,6 +673,9 @@ class ScanView(discord.ui.View):
         if msg is None:
             return
         self.bot.scans.forget(self.scan_id)
+        if not self.bot.scans.has_ticket(self.ticket.id):  # nor under a rescan of it
+            self.bot.open_tickets.pop(self.ticket.id, None)  # never built: its token is used up
+            build_ledger(self.bot).forget_ticket(self.ticket.id)
         try:  # with the bot's own token: the interaction's (which sent it) ran out long ago
             await self.bot.get_partial_messageable(msg.channel.id).get_partial_message(msg.id).edit(view=self)
         except (discord.HTTPException, AttributeError) as e:
@@ -698,8 +702,8 @@ class ScanView(discord.ui.View):
 
     @discord.ui.button(label="Build it", emoji="\N{HAMMER}", style=discord.ButtonStyle.primary)
     async def build_it(self, interaction: discord.Interaction, button: discord.ui.Button):
-        if await start_build(self.bot, interaction, self.layout, self.title or Path(self.image.filename).stem,
-                             ticket=self.ticket):
+        title = self.title or (Path(self.image.filename).stem if self.image is not None else "Base")
+        if await start_build(self.bot, interaction, self.layout, title, ticket=self.ticket):
             self.building()
             self.bot.scans.building(self.scan_id)
             try:
@@ -747,7 +751,9 @@ class RescanModal(discord.ui.Modal, title="Rescan the base"):
         images = list(self.upload.values) if self.upload.values else self.images
         # new screenshots from someone on free scans: that's a new scan, not a rescan
         who = getattr(interaction, "user", None)
-        trial = bool(self.upload.values) and who is not None and on_trial(self.bot, who)
+        # (one whose scan used a token can always rescan it for free)
+        paid_for = who is not None and self.ticket is not None and self.ticket.user == who.id
+        trial = bool(self.upload.values) and who is not None and not paid_for and on_trial(self.bot, who)
         if trial and not await take_free_scan(self.bot, interaction):
             return
         paid = await pay_for_scan(self.bot, interaction, self.ticket)
@@ -868,7 +874,7 @@ async def say_out_of_tokens(bot: BaseBot, interaction: discord.Interaction) -> N
 
 
 def free_mode(bot) -> bool:
-    """FREE_SCANS_PER_DAY is on: screenshot scans cost no token (the build does)."""
+    """FREE_SCANS_PER_DAY is on: members without tokens get a few free screenshot scans a day."""
     return getattr(bot, "free_scans", 0) > 0
 
 
@@ -935,7 +941,7 @@ async def take_free_scan(bot, interaction: discord.Interaction) -> bool:
     view = shop_button(bot)
     await interaction.response.send_message(
         f"You've used today's {bot.free_scans} free scan{'s' if bot.free_scans != 1 else ''}. More tomorrow, or "
-        f"buy tokens {where_to_buy(bot)} to scan as much as you like and build what you scan.",
+        f"buy tokens {where_to_buy(bot)}: one token is one scan and its build.",
         view=view or discord.utils.MISSING, ephemeral=True)
     return False
 
@@ -966,48 +972,74 @@ def remind_if_low(bot: BaseBot, user_id: int) -> None:
     task.add_done_callback(tasks.discard)
 
 
-async def pay_for_scan(bot: BaseBot, interaction: discord.Interaction,
-                       ticket: Ticket | None = None, replay: bool = False) -> tuple[Ticket, bool] | None:
-    """Before a /scan or Rescan: (the ticket it goes on, whether a token was just taken), or
-    None after replying that they're out of tokens. A rescan of a paid scan whose build hasn't
-    started is free, and so is a new scan while the member's last paid scan never built: its
-    unused token moves to the new one. Members who don't pay (see ``pays``) never spend any.
-    With free scans on (``free_mode``) only a ``replay`` scan (it takes a game account) costs a
-    token: screenshot scans are free, and Build it takes the token."""
+async def take_token(bot: BaseBot, interaction: discord.Interaction, why: str) -> Ticket | None:
+    """Charge for showing a base (``why``: "scan", or another command's name): always a new token
+    when they pay (see ``pays``), never one an earlier base left unused. Returns the ticket that
+    covers one build of it (``paid`` is False for members who don't pay), or None after replying
+    that they're out of tokens. Reply before anything else: call it before deferring. If no base
+    comes of it, ``refund_ticket``; once it's shown, ``say_token_used``, and **Build it** is
+    ``start_build(ticket=...)``."""
     user = getattr(interaction, "user", None)
-    if user is None:
-        return ticket or Ticket(), False
-    if free_mode(bot) and not replay:
-        if ticket is not None and not ticket.built and ticket.user == user.id:
-            return ticket, False  # a rescan of a paid replay scan: still covers its build
-        return Ticket(), False
-    if ticket is not None and not ticket.built and (ticket.user == user.id or not pays(bot, user)):
-        return ticket, False
-    if not pays(bot, user):
-        return Ticket(), False
-    open_tickets = getattr(bot, "open_tickets", None)
-    if open_tickets is None:
-        open_tickets = bot.open_tickets = {}
-    old = open_tickets.get(user.id)
-    if old is not None and old.user == user.id and not old.built:  # its token was never used on a build
-        old.user = None  # the token moves on: that scan's Build it needs a new one now
-        new = open_tickets[user.id] = Ticket(user.id, carried=True)
-        build_ledger(bot).note_tickets(old, new)
-        return new, False
-    if not bot.tokens.spend(user.id, "scan"):
+    if user is None or not pays(bot, user):
+        return Ticket()
+    if not bot.tokens.spend(user.id, why):
         await say_out_of_tokens(bot, interaction)
         return None
     remind_if_low(bot, user.id)
-    new = open_tickets[user.id] = Ticket(user.id)
-    build_ledger(bot).note_tickets(new)  # its token is spent: a restart before it's built mustn't lose it
-    return new, True
+    ticket = Ticket(user.id)
+    bot.open_tickets[ticket.id] = ticket
+    build_ledger(bot).note_tickets(ticket)  # its token is spent: a restart before it's built mustn't lose it
+    return ticket
+
+
+def refund_ticket(bot: BaseBot, ticket: Ticket, why: str) -> bool:
+    """Give back the token ``take_token`` took, as no base came of it. Once only: False (and
+    nothing given back) if it's back already, nobody paid, or its build has started."""
+    if not ticket.paid or ticket.built:
+        return False
+    user, ticket.user = ticket.user, None  # its rescans and build aren't paid for any more
+    bot.open_tickets.pop(ticket.id, None)
+    build_ledger(bot).note_tickets(ticket)
+    bot.tokens.refund(user, why)
+    return True
+
+
+async def say_token_used(bot: BaseBot, interaction: discord.Interaction, ticket: Ticket, more: str = "") -> None:
+    """After a base they paid for is shown: what's left, and that it's **Build it** that builds it."""
+    if not ticket.paid:
+        return
+    try:
+        await interaction.followup.send(
+            f"\N{ADMISSION TICKETS} Used 1 token: **{bot.tokens.balance(ticket.user)}** left. Nothing is built until "
+            f"you press **Build it**, which is already paid for.{more} If you don't build it, the token is still used: "
+            f"the buttons stop working {BUTTON_SECONDS // 3600} hours after you last press one.", ephemeral=True)
+    except discord.HTTPException:
+        pass
+
+
+async def pay_for_scan(bot: BaseBot, interaction: discord.Interaction,
+                       ticket: Ticket | None = None, replay: bool = False) -> tuple[Ticket, bool] | None:
+    """Before a /scan or Rescan: (the ticket it goes on, whether a token was just taken), or
+    None after replying that they're out of tokens. Every new scan takes a token (``take_token``).
+    A rescan (``ticket``: the scan's) is free once that scan has used its token, even after its
+    build (building it again takes a new one, see ``start_build``); if the token was given back,
+    the rescan takes it again. Members on today's free scans (``on_trial``) pay nothing, except
+    for a ``replay`` (it takes a game account)."""
+    user = getattr(interaction, "user", None)
+    if user is None:
+        return ticket or Ticket(), False
+    if ticket is not None and (ticket.user == user.id or not pays(bot, user)):
+        return ticket, False
+    if not replay and on_trial(bot, user):
+        return Ticket(), False
+    new = await take_token(bot, interaction, "scan")
+    return None if new is None else (new, new.paid)
 
 
 def has_build_left(bot: BaseBot, user_id: int) -> bool:
-    """Something of theirs isn't over yet: a paid scan whose build hasn't started, a build
-    running, or one starting or waiting in the queue."""
-    t = getattr(bot, "open_tickets", {}).get(user_id)
-    if t is not None and t.user == user_id and not t.built:
+    """Something of theirs isn't over yet: a paid scan they can still build, a build running, or
+    one starting or waiting in the queue."""
+    if any(t.user == user_id and not t.built for t in getattr(bot, "open_tickets", {}).values()):
         return True
     return building(bot, user_id)
 
@@ -1039,11 +1071,7 @@ async def wind_down(bot: BaseBot, user_id: int) -> None:
 
 def refund_scan(bot: BaseBot, ticket: Ticket) -> None:
     """Give back the token just taken for a scan that read nothing."""
-    bot.tokens.refund(ticket.user, "scan failed")
-    if getattr(bot, "open_tickets", {}).get(ticket.user) is ticket:
-        del bot.open_tickets[ticket.user]
-    ticket.user = None  # refunded: its rescans and build aren't paid for any more
-    build_ledger(bot).note_tickets(ticket)
+    refund_ticket(bot, ticket, "scan failed")
 
 
 class UploadedImage:
@@ -1320,25 +1348,9 @@ async def send_scan(bot: BaseBot, interaction: discord.Interaction, images, titl
     finally:
         usage.note(bot, "scan", getattr(interaction, "user", None), ok=ok,
                    how="replay" if any(isinstance(im, CapturedImage) for im in _as_list(images)) else "screenshot")
-        if ticket is not None and ticket.carried and not charged:
-            ticket.carried = False  # say it once, not on every rescan
-            if ok:
-                try:
-                    await interaction.followup.send(
-                        "\N{ADMISSION TICKETS} No new token used: the unused token from your last scan covers "
-                        "this one (and **Build it** on it). Your last scan's **Build it** now needs a new token.",
-                        ephemeral=True)
-                except discord.HTTPException:
-                    pass
         if charged and ticket is not None:
             if ok:
-                left = bot.tokens.balance(ticket.user)
-                try:
-                    await interaction.followup.send(
-                        f"\N{ADMISSION TICKETS} Used 1 token: **{left}** left. It also covers **Build it** on "
-                        "this scan, and rescans until then.", ephemeral=True)
-                except discord.HTTPException:
-                    pass
+                await say_token_used(bot, interaction, ticket, " **Rescan** is free.")
             else:
                 refund_scan(bot, ticket)
                 try:
@@ -1660,7 +1672,7 @@ async def start_build(bot: BaseBot, interaction: discord.Interaction, layout: La
     was_built = ticket.built if ticket is not None else False
     if reserved:
         # Reserved now, not once the build has started (that can be minutes in the queue): a second
-        # press of Build it, a Rescan or a new /scan can't use the scan's token meanwhile.
+        # press of Build it, here or on a rescan, can't use the scan's token meanwhile.
         ticket.built = True
         starting.add(id(ticket))
     mark = BUILD_PAYMENT.set(payment)  # the build's task (created in _start_build) takes it along
@@ -1683,6 +1695,7 @@ async def start_build(bot: BaseBot, interaction: discord.Interaction, layout: La
         ticket.built = True
         if ticket.user is None and charged:
             ticket.user = user.id
+        getattr(bot, "open_tickets", {}).pop(ticket.id, None)
         build_ledger(bot).note_tickets(ticket)
     if ok and charged:
         try:
@@ -2892,11 +2905,17 @@ async def report_share_failure(bot: BaseBot, svc: BuildService) -> None:
 
 
 def restore_tickets(bot: BaseBot) -> dict[str, Ticket]:
-    """After a restart: paid scans that were never built still count, so their token covers the
-    member's next /scan (or Build it on that scan), however long ago it was. Returns them by id."""
-    tickets = {id_: Ticket(uid, id=id_) for id_, uid in build_ledger(bot).tickets.items()}
-    for t in tickets.values():  # oldest first: the newest is the one that carries over
-        bot.open_tickets[t.user] = t
+    """After a restart: paid scans that were never built are still paid for, as long as their
+    buttons work (``bot.scans``). One that can't be built any more because the bot was off (it
+    stopped before it had replied, or the buttons ran out meanwhile) gets its token back.
+    Returns the others by id."""
+    ledger = build_ledger(bot)
+    kept = {s.ticket for s in bot.scans.all() if s.used_at + BUTTON_SECONDS > time.time()}
+    tickets = {id_: Ticket(uid, id=id_) for id_, uid in ledger.tickets.items()}
+    for t in [t for t in tickets.values() if t.id not in kept]:
+        log.info("%s's scan was lost in a restart: its token is given back", t.user)
+        refund_ticket(bot, tickets.pop(t.id), "scan lost in a restart")
+    bot.open_tickets.update(tickets)
     return tickets
 
 
@@ -2904,6 +2923,9 @@ def restore_scans(bot: BaseBot, tickets: dict[str, Ticket]) -> None:
     """After a restart: the buttons under earlier scans work again for what's left of their time,
     and those whose time ran out meanwhile are greyed out. ``tickets``: the ones still paid for; a
     scan whose ticket isn't among them needs a new token to build, as it did before."""
+    for s in bot.scans.all():
+        if s.building and s.owner is not None:  # its token is used: rescans stay free, another build isn't
+            tickets[s.ticket] = Ticket(s.owner, built=True, id=s.ticket)
     for s in bot.scans.all():
         images = [CapturedImage(p.data, p.filename) if p.data is not None else UploadedImage(bot, p) for p in s.shots]
         saved = Saved(0, s.layout, s.link, s.title, None, 0) if s.link is not None else None
@@ -3102,10 +3124,8 @@ def help_embed(bot: BaseBot, user: discord.abc.User) -> discord.Embed:
     if pays(bot, user):
         n = bot.tokens.balance(user.id)
         e.add_field(name=f"\N{ADMISSION TICKETS} Tokens: you have {n} · /tokens balance", inline=False, value=(
-            ("One token = one base built: screenshot scans are free, **Build it** takes the token. Rescans, "
-             "`/resume` and sharing are free, and a build that fails gives the token back. " if free_mode(bot) else
-             "One token = one `/scan` + one **Build it** of it. Rescans, `/resume` and sharing are free, and a scan "
-             "or build that fails gives the token back. ")
+            "One token = one `/scan` + one **Build it** of it. The scan takes the token, built or not. Rescans, "
+            "`/resume` and sharing are free, and a scan or build that fails gives the token back. "
             + (f"Buy more in <#{bot.shop.buy_channel_id}>." if bot.shop is not None
                else "Ask an admin for more.")))
         e.set_footer(text="You can cancel, resume, save and share your own builds." + MORE_HELP)
@@ -3809,13 +3829,8 @@ def balance_text(bot: BaseBot, user: discord.abc.User, asker: discord.abc.User) 
         return f"{who} {has} no tokens. {get_more}: {token_meaning(bot)}." if you else \
             f"{who} {has} no tokens."
     n = bot.tokens.balance(user.id)
-    if free_mode(bot):
-        how = ("One token builds one base. Screenshot scans and rescans are free; a replay link scan takes the "
-               "token (and covers its build). `/resume` and Save & share are free.")
-    else:
-        how = ("One token is one `/scan` and one build of it (rescans are free until it builds; an unbuilt scan's "
-               "token carries over to your next `/scan`). `/build` from a layout.json costs one too; "
-               "`/resume` and Save & share are free.")
+    how = ("One token is one `/scan` and one build of it: the scan takes it, whether you build it or not. Rescans "
+           "are free. `/build` from a layout.json costs one too; `/resume` and Save & share are free.")
     text = f"\N{ADMISSION TICKETS} {who} {has} **{n}** token{'s' if n != 1 else ''}. {how}"
     record = bot.members.record(user.id)
     if you and record.bases:
@@ -3825,8 +3840,7 @@ def balance_text(bot: BaseBot, user: discord.abc.User, asker: discord.abc.User) 
 
 def token_meaning(bot) -> str:
     """What one token buys, in a few words."""
-    return ("one token builds one base (screenshot scans are free)" if free_mode(bot)
-            else "one token is one scan + build")
+    return "one token is one scan + build"
 
 
 BASES_PER_PAGE = 6  # bases on one page of /bases (a 3 x 2 picture grid)
@@ -4629,7 +4643,7 @@ def main() -> None:
     bot.referral_tokens = cfg.referral_tokens if shop_on else 0
     log.info("%d saved layout(s) with links", len(bot.library))
     if bot.free_scans:
-        log.info("screenshot scans are free (Build it takes the token); %d free scan(s) a day without tokens%s",
+        log.info("%d free screenshot scan(s) a day for members without tokens%s",
                  bot.free_scans, f", in channel {bot.try_channel_id}" if bot.try_channel_id else "")
     if tokens.balances:
         log.info("%d member(s) with tokens, %d token(s) in all", len(tokens.balances), sum(tokens.balances.values()))

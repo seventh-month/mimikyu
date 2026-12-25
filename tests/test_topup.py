@@ -136,11 +136,12 @@ def test_last_build_done_thanks_them_and_closes_the_channel_later(tmp_path):
     bot, shop, api, guild, ch = paid_customer(tmp_path)
     people = with_inboxes(bot)
     bot.tokens.set(ALICE, 0)
-    bot.open_tickets[ALICE] = Ticket(ALICE)  # her last token paid for a scan she hasn't built yet
+    ticket = Ticket(ALICE)
+    bot.open_tickets[ticket.id] = ticket  # her last token paid for a scan she hasn't built yet
     assert not run(shop.wind_down(ALICE, now=1000))
     assert not people.get(ALICE, Inbox(ALICE)).dms and ALICE not in shop.store.closing
 
-    bot.open_tickets[ALICE].built = True  # built it: that was the last of it
+    ticket.built = True  # built it: that was the last of it
     assert run(shop.wind_down(ALICE, now=1000))
     [(text, kw)] = people[ALICE].dms
     assert "Thanks for using Mimikyu" in text and "/bases" in text and "any time" in text

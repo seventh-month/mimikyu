@@ -117,7 +117,7 @@ def test_a_scan_takes_a_token_and_covers_its_build(tmp_path, monkeypatch):
     scanner = Scanner()
     bot, main = make_bot(tmp_path, scanner)
     monkeypatch.setattr(botmod, "render_png_bytes", lambda layout: b"png")
-    bot.tokens.give(ALICE, 1)
+    bot.tokens.give(ALICE, 2)
 
     def scan(u, ticket=None):
         i = interaction(u)
@@ -129,19 +129,16 @@ def test_a_scan_takes_a_token_and_covers_its_build(tmp_path, monkeypatch):
 
     scanner.fail = True
     i, ticket = scan(user(ALICE))
-    assert bot.tokens.balance(ALICE) == 1 and "Your token was given back." in i.response.sent  # couldn't read it
+    assert bot.tokens.balance(ALICE) == 2 and "Your token was given back." in i.response.sent  # couldn't read it
     scanner.fail = False
     i, ticket = scan(user(ALICE))
-    assert bot.tokens.balance(ALICE) == 0 and ticket.user == ALICE and any("Used 1 token" in (t or "") for t in i.response.sent)
+    assert bot.tokens.balance(ALICE) == 1 and ticket.user == ALICE and any("Used 1 token" in (t or "") for t in i.response.sent)
     i, again = scan(user(ALICE), ticket)  # a rescan of it: free
-    assert again is ticket and bot.tokens.balance(ALICE) == 0
+    assert again is ticket and bot.tokens.balance(ALICE) == 1
     first = ticket
-    i, ticket = scan(user(ALICE))  # a new scan before building the last: its unused token moves over
+    i, ticket = scan(user(ALICE))  # a new scan before building the last: takes a token of its own
     assert ticket is not first and ticket.user == ALICE and bot.tokens.balance(ALICE) == 0
-    assert any("No new token used" in (t or "") for t in i.response.sent)
-    assert first.user is None  # the old scan's Build it isn't covered any more
-    i, again = scan(user(ALICE), ticket)  # its rescans stay free, without repeating the note
-    assert again is ticket and not any("No new token used" in (t or "") for t in i.response.sent)
+    assert first.user == ALICE and not first.built  # the old scan's Build it is still paid for
     i, free = scan(user(WL))  # whitelisted: never pays
     assert free is not None and not free.paid
 
@@ -159,16 +156,38 @@ def test_a_scan_takes_a_token_and_covers_its_build(tmp_path, monkeypatch):
     i = interaction(user(ALICE))  # Build again: the ticket's used, and she has none left
     assert not asyncio.run(botmod.start_build(bot, i, base(), "t", ticket=ticket))
     assert "out of tokens" in i.response.sent[-1] and started == [ALICE]
-    i, t2 = scan(user(ALICE), ticket)  # rescanning a built scan costs a new token too
-    assert t2 is None
-    i, t3 = scan(user(ALICE))  # and so does a new scan once the last one built
+    i, t2 = scan(user(ALICE), ticket)  # rescanning a built scan is still free, but building it again isn't
+    assert t2 is ticket and ticket.built and bot.tokens.balance(ALICE) == 0
+    i, t3 = scan(user(ALICE))  # and a new scan takes one
     assert t3 is None and "out of tokens" in i.response.sent[-1]
-    i = interaction(user(ALICE))  # the scan whose token moved on can't build for free
-    assert not asyncio.run(botmod.start_build(bot, i, base(), "t", ticket=first))
-    assert "out of tokens" in i.response.sent[-1]
+    assert asyncio.run(botmod.start_build(bot, interaction(user(ALICE)), base(), "t", ticket=first))
+    assert started == [ALICE, ALICE] and not bot.open_tickets  # the first scan's own token paid for this one
 
 
-def test_a_refunded_scan_isnt_carried_over(tmp_path, monkeypatch):
+def test_take_token_and_refund_for_other_commands(tmp_path):
+    from basebot.bot import refund_ticket, take_token
+
+    bot, main = make_bot(tmp_path)
+    bot.tokens.give(ALICE, 2)
+
+    def take(uid):
+        i = interaction(user(uid))
+        return i, asyncio.run(take_token(bot, i, "leak"))
+
+    (_, one), (_, two) = take(ALICE), take(ALICE)  # never reuses the first one's token
+    assert one.paid and two.paid and one is not two and bot.tokens.balance(ALICE) == 0
+    assert bot.tokens.history[-1]["why"] == "leak"
+    i, none = take(ALICE)
+    assert none is None and "out of tokens" in i.response.sent[-1]
+    assert refund_ticket(bot, one, "leak failed") and not refund_ticket(bot, one, "leak failed")  # once
+    assert bot.tokens.balance(ALICE) == 1 and list(bot.open_tickets) == [two.id]
+    two.built = True
+    assert not refund_ticket(bot, two, "leak failed") and bot.tokens.balance(ALICE) == 1
+    _, free = take(WL)  # whitelisted: nothing taken, nothing to give back
+    assert not free.paid and not refund_ticket(bot, free, "leak failed")
+
+
+def test_a_refunded_scan_isnt_paid_for(tmp_path, monkeypatch):
     import basebot.bot as botmod
 
     scanner = Scanner()
@@ -179,7 +198,7 @@ def test_a_refunded_scan_isnt_carried_over(tmp_path, monkeypatch):
     i = interaction(user(ALICE))
     ticket, charged = asyncio.run(botmod.pay_for_scan(bot, i))
     asyncio.run(botmod.send_scan(bot, i, Attachment(), "t", None, ticket, charged))
-    assert bot.tokens.balance(ALICE) == 1 and not ticket.paid and ALICE not in bot.open_tickets
+    assert bot.tokens.balance(ALICE) == 1 and not ticket.paid and not bot.open_tickets
     scanner.fail = False
     i = interaction(user(ALICE))
     ticket, charged = asyncio.run(botmod.pay_for_scan(bot, i))  # the next scan pays normally
@@ -281,7 +300,7 @@ def test_a_scans_token_comes_back_if_its_build_cant_start(tmp_path, monkeypatch)
     i = interaction(user(ALICE))
     assert not asyncio.run(botmod.start_build(bot, i, base(), "t", ticket=ticket))
     assert bot.tokens.balance(ALICE) == 1 and i.response.sent[-1] == "Your token was given back."
-    assert not ticket.paid and ALICE not in bot.open_tickets  # the token's back in her balance instead
+    assert not ticket.paid and not bot.open_tickets  # the token's back in her balance instead
 
 
 def test_a_build_that_fails_before_placing_anything_gives_the_token_back(tmp_path, monkeypatch):

@@ -1,12 +1,12 @@
 """Build tokens: how many scan + build goes each member has left, managed from Discord with
 /tokens and kept in a JSON file.
 
-One token pays for one /scan and one build of what it read: rescans of that scan are free
-until its build starts, and a new /scan while the last paid one was never built moves that
-unused token over to the new scan (the old one's Build it then needs a new token), and a base that was already built (the scan shows its saved link)
-still takes the token. /build from a layout.json takes one too; /resume and Save & share are
-free. A token is only kept when the scan reads a base or the build starts; otherwise it's
-given back.
+One token pays for one /scan and one build of what it read. The scan takes it, and nothing is
+built until Build it is pressed; a scan that's never built has still used its token, and the
+next /scan takes another. Rescans are free. A scan of a base that was already built (it shows
+the saved link) gives the token back. /build from a layout.json takes one too; /resume and
+Save & share are free. A token is only kept when the scan reads a base or the build starts;
+otherwise it's given back.
 
 Being given tokens (even if they run out) is what lets a member use the bot: members without
 a /whitelist grant or a .env entry need them. Whitelisted members, BUILD_USER_IDS,
@@ -143,7 +143,6 @@ class Ticket:
     its rescans."""
     user: int | None = None  # who paid (None: nobody paid yet)
     built: bool = False  # its build has started: the next one costs a new token
-    carried: bool = False  # paid with the unused token of the member's previous scan (not yet told)
     id: str = field(default_factory=lambda: secrets.token_hex(8))  # names it on disk (BuildLedger, ScanStore)
 
     @property

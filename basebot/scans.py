@@ -114,6 +114,13 @@ class ScanStore:
             return None
         return row[0] if row else None
 
+    def has_ticket(self, ticket: str) -> bool:
+        """Some kept scan (the first one, or a rescan of it) goes on the ticket with this id."""
+        try:
+            return self.db.execute("SELECT 1 FROM scans WHERE ticket=?", (ticket,)).fetchone() is not None
+        except sqlite3.Error:
+            return False
+
     def all(self) -> list[KeptScan]:
         """Every scan kept, oldest first. One that can't be read is left out."""
         out = []

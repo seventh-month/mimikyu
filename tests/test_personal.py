@@ -75,7 +75,7 @@ def test_track_record_reads_well():
     assert voice.scanned(lambda lines: lines[0]) == voice.SCANNED[0]
 
 
-# --- free scans: a token builds ------------------------------------------------------------
+# --- free scans, for members without tokens ------------------------------------------------------------
 
 def free_bot(tmp_path, monkeypatch, per_day=2):
     import basebot.bot as botmod
@@ -95,15 +95,17 @@ def scan(bot, u):
     return i
 
 
-def test_screenshot_scans_are_free_and_build_it_takes_the_token(tmp_path, monkeypatch):
+def test_every_scan_takes_a_token_even_with_free_scans_on(tmp_path, monkeypatch):
     import basebot.bot as botmod
 
     bot, main, scanner = free_bot(tmp_path, monkeypatch)
-    bot.tokens.give(ALICE, 1)
+    bot.tokens.give(ALICE, 3)
     assert not botmod.on_trial(bot, user(ALICE))
-    for _ in range(3):  # as many as she likes, no token taken
-        scan(bot, user(ALICE))
-    assert bot.tokens.balance(ALICE) == 1
+    for left in (2, 1):  # built or not, each new scan takes one
+        i = scan(bot, user(ALICE))
+        assert bot.tokens.balance(ALICE) == left and f"**{left}** left" in i.response.sent[-1]
+        assert "Build it" in i.response.sent[-1]
+    assert bot.members.free_used(ALICE) == 0
 
     async def fake_start(bot_, interaction_, layout, title, resume=None, service=None):
         bot_.started_by[main] = interaction_.user.id
@@ -114,15 +116,23 @@ def test_screenshot_scans_are_free_and_build_it_takes_the_token(tmp_path, monkey
     assert run(botmod.start_build(bot, i, base(), "t", ticket=None))
     assert bot.tokens.balance(ALICE) == 0 and "Used 1 token" in i.response.sent[-1]
 
-    # a replay link scan opens the game, so it still takes a token
+    # a replay link scan takes one too
     bot.tokens.give(ALICE, 1)
     ticket, charged = run(botmod.pay_for_scan(bot, interaction(user(ALICE)), replay=True))
     assert charged and ticket.user == ALICE and bot.tokens.balance(ALICE) == 0
     again, charged = run(botmod.pay_for_scan(bot, interaction(user(ALICE)), ticket))  # its rescan: still covered
     assert again is ticket and not charged
 
-    bot.free_scans = 0  # off: scans cost a token again
-    ticket.built = True  # (an unbuilt paid scan's token would carry over to the next one)
+    # out of tokens now, new screenshots in her Rescan are free and aren't one of today's free scans
+    async def new_shots():
+        modal = botmod.RescanModal(bot, Attachment(), "t", ALICE, ticket)
+        modal.upload = SimpleNamespace(values=[Attachment()])
+        modal.name = SimpleNamespace(value="t")
+        await modal.on_submit(interaction(user(ALICE)))
+    run(new_shots())
+    assert bot.members.free_used(ALICE) == 0 and bot.tokens.balance(ALICE) == 0
+
+    bot.free_scans = 0  # off: the same for members with tokens
     bot.tokens.give(ALICE, 1)
     _, charged = run(botmod.pay_for_scan(bot, interaction(user(ALICE))))
     assert charged

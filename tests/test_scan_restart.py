@@ -108,12 +108,12 @@ def test_scan_buttons_work_after_a_restart(tmp_path, monkeypatch):
         i = await press(bot, mid, ids["layout.json"], who=BOB)  # still only for whoever scanned it
         assert i.files == [None] and "Only whoever ran this scan" in i.response.sent[-1]
         i = await press(bot, mid, ids["Rescan"])
-        assert i.modals[0].name.default == "Mine" and i.modals[0].ticket is bot.open_tickets[ALICE]
+        assert i.modals[0].name.default == "Mine" and i.modals[0].ticket is next(iter(bot.open_tickets.values()))
 
         await press(bot, mid, ids["Build it"])
         [(layout, title, ticket)] = started
         assert layout == base() and title == "Mine"
-        assert ticket is bot.open_tickets[ALICE] and ticket.user == ALICE  # the scan's own token pays for it
+        assert ticket is next(iter(bot.open_tickets.values())) and ticket.user == ALICE  # the scan's own token pays for it
 
         again = start(tmp_path)  # and after another restart it still shows it was built
         restore(again)
@@ -122,22 +122,67 @@ def test_scan_buttons_work_after_a_restart(tmp_path, monkeypatch):
     asyncio.run(go())
 
 
-def test_a_scan_whose_token_moved_on_isnt_paid_for_after_a_restart(tmp_path):
+def test_each_unbuilt_scan_keeps_its_own_token_after_a_restart(tmp_path):
     async def go():
         bot = start(tmp_path)
-        first = await scan(bot)
-        second = await scan(bot)  # her unused token moved here
-        first.message.id, second.message.id = 1, 2
-        with bot.scans.db as db:
-            db.execute("UPDATE scans SET message=2 WHERE id=?", (second.scan_id,))
-
+        bot.tokens.give(ALICE, 1)
+        first, second = await scan(bot), await scan(bot)
         bot = start(tmp_path)
         restore(bot)
-        views = {v.message.id: v for v in bot.persistent_views if isinstance(v, botmod.ScanView)}
-        assert not views[1].ticket.paid and views[2].ticket.user == ALICE
+        assert set(bot.open_tickets) == {first.ticket.id, second.ticket.id} and bot.tokens.balance(ALICE) == 0
+        assert botmod.has_build_left(bot, ALICE)  # so her channel isn't closed
+    asyncio.run(go())
+
+
+def test_an_unbuilt_scans_token_is_used_up_when_its_buttons_stop(tmp_path):
+    async def go():
+        bot = start(tmp_path)
+        view = await scan(bot)
         i = interaction(user(ALICE))
-        assert not await botmod.start_build(bot, i, base(), "t", ticket=views[1].ticket)
-        assert bot.tokens.balance(ALICE) == 0 and views[2].ticket.paid  # out of tokens; the other scan keeps its own
+        await botmod.send_scan(bot, i, Upload(), "Mine", None, view.ticket, False)  # a rescan of it
+        rescan = next(v for v in i.response.views if v is not None)
+        await view.on_timeout()
+        assert botmod.has_build_left(bot, ALICE)  # the rescan's Build it still works
+        await rescan.on_timeout()
+        assert not botmod.has_build_left(bot, ALICE) and not bot.build_state.tickets
+        bot = start(tmp_path)
+        restore(bot)
+        assert bot.tokens.balance(ALICE) == 0
+    asyncio.run(go())
+
+
+def test_a_scan_that_ran_out_while_the_bot_was_off_gives_its_token_back(tmp_path):
+    async def go():
+        bot = start(tmp_path)
+        old = await scan(bot)
+        bot.scans.used(old.scan_id, time.time() - BUTTON_SECONDS - 1)
+        for _ in range(2):  # once only
+            bot = start(tmp_path)
+            restore(bot)
+            await asyncio.sleep(0.05)
+            assert bot.tokens.balance(ALICE) == 1 and not bot.open_tickets
+    asyncio.run(go())
+
+
+def test_a_base_without_screenshots_builds_after_a_restart_too(tmp_path, monkeypatch):
+    started = []
+
+    async def start_build(bot, i, layout, title, ticket=None):
+        started.append((title, ticket.user))
+        return True
+    monkeypatch.setattr(botmod, "start_build", start_build)
+
+    async def go():
+        bot = start(tmp_path)
+        i = interaction(user(ALICE))
+        ticket = await botmod.take_token(bot, i, "leak")
+        view = botmod.ScanView(bot, [], "", base(), ALICE, None, ticket)
+        assert [c.label for c in view.children] == ["Build it", "layout.json"]  # nothing to rescan
+        view.sent(await i.followup.send("base", view=view))
+        bot = start(tmp_path)
+        restore(bot)
+        await press(bot, view.message.id, view.build_it.custom_id)
+        assert started == [("Base", ALICE)]
     asyncio.run(go())
 
 
@@ -175,6 +220,7 @@ def test_a_replays_own_screenshot_is_kept(tmp_path):
 def test_buttons_still_stop_after_six_hours(tmp_path, monkeypatch):
     async def go():
         bot = start(tmp_path)
+        bot.tokens.give(ALICE, 1)
         old, recent = await scan(bot), await scan(bot)
         bot.scans.used(old.scan_id, time.time() - BUTTON_SECONDS - 1)  # ran out while the bot was off
         bot.scans.used(recent.scan_id, time.time() - BUTTON_SECONDS + 0.5)
@@ -205,7 +251,7 @@ def test_the_bot_restores_them_as_it_starts(tmp_path, monkeypatch):
         bot._connection.application_id = 1
         await bot.setup_hook()
         assert old.scan_id in [getattr(v, "scan_id", None) for v in bot.persistent_views]
-        assert bot.open_tickets[ALICE].id == old.ticket.id
+        assert list(bot.open_tickets) == [old.ticket.id]
         for t in (bot._pump_task, bot._watch_task, *bot._scan_timers):
             t.cancel()
     asyncio.run(go())
