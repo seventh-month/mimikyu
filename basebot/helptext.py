@@ -381,7 +381,7 @@ TOPICS: list[Topic] = [
           "make a new base", _admin, _generate),
     Topic("bases", "\N{BOOKS} /bases `[th]` `[every]`", "browse the saved bases and their links", lambda v: True,
           _bases),
-    Topic("leak", "\N{GHOST} /leak", "a random base from the library, with its link", lambda v: True, _leak),
+    Topic("leak", "\N{GHOST} /leak", "a random base from the library, with its link", _building, _leak),
     Topic("mybases", "\N{GHOST} /mybases", "every base built for you, and the share card", _building, _mybases),
     Topic("townhall", "\N{CROWN} /townhall `[level]` `[alerts]`", "your Town Hall: bases for it, and alerts",
           lambda v: True, _townhall),
