@@ -221,15 +221,16 @@ These are on by default once the Stripe shop is (they're the shop's pitch); each
   reads nothing doesn't count. **Build it** on a free scan points them at the shop, with the spots left.
 * **The shop message** says what the bot does and that the buyer's own account is never touched (it
   builds on its own accounts and sends a link), shows the numbers from `/stats` once there are 10 builds
-  (bases built, % on target, minutes each, re-counted hourly), the size of the `/bases` library, the
-  try-it channel, and a picture: `SHOP_IMAGE`, a link or a file (default `samples/demo_render.png`).
+  (bases built, % on target, minutes each, re-counted hourly), the try-it channel, and a
+  picture: `SHOP_IMAGE`, a link or a file (default `samples/demo_render.png`).
 * **`/mybases`**: every base built for the member, with its link and how the build went, and their
   track record ("6 bases copied · 1 h 35 min of building done for you · 97% of pieces on target").
   Kept in `data/members.json`, so it outlives their channel. The welcome message greets returning
   buyers with it, and so do the top-up thanks, `/tokens balance` and the last-token goodbye.
-* **`/townhall level:16 [alerts:True]`**: `/bases` opens on that level (`th` picks another,
-  `every:True` shows all), and with alerts on they get a DM when `/addbase` adds a base at that level
-  (read from the link's `id=TH16:...`, else the scan or the name).
+* **`/townhall level:16 [alerts:True]`**: the member's level; with alerts on they get a DM when
+  `/addbase` adds a base at that level (read from the link's `id=TH16:...`, else the scan or the name).
+* **`/bases [th] [every]`** (`WHITELIST_ADMINS` only): browse the saved bases and their links. It opens on
+  the admin's own `/townhall` level; `th` picks another, `every:True` shows all.
 * **`/refer member`** (`REFERRAL_TOKENS`, default 1; 0 turns it off): before their first purchase a
   member names who sent them; when they buy, that member (who must have bought before) gets the tokens,
   once, with a ping in their channel (reopened if it had closed).

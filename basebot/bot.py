@@ -24,8 +24,8 @@ Slash commands:
   /whitelist add|remove|list
                          (WHITELIST_ADMINS only) lets servers, members or roles build, on one
                          account or any; kept in data/whitelist.json (basebot/whitelist.py)
-  /bases                 (everyone, in BASES_GUILD_IDS; admins anywhere) the saved bases: numbers, six a page as a picture
-                         grid, and any one full size with its screenshot (or blueprint) and link
+  /bases                 (WHITELIST_ADMINS only) the saved bases: numbers, six a page as
+                         a picture grid, and any one full size with its screenshot (or blueprint) and link
   /addbase, /removebase  (WHITELIST_ADMINS only) add layout links to the library (up to 20 at once;
                          the bot opens each in the game on a free account and screenshots it,
                          basebot/layout_link.py, or takes your own screenshot for one link). The
@@ -79,7 +79,7 @@ from .activity import MAX_BODY, ActivityServer, EditSession
 from .autobuild import BuildCancelled, StepResult
 from .catalogue import get_type
 from .build_queue import BUSY_SECONDS, BuildLedger, BuildQueue, Waiting, job_seconds, plan
-from .config import BASES_GUILD_DEFAULT, STATUS_DM_DEFAULT, load_config
+from .config import STATUS_DM_DEFAULT, load_config
 from .frames import FILE_TYPES, IMAGE_EXTS, VIDEO_EXTS
 from .generate import Generated, generate_from_library
 from .grid import GridNotFound
@@ -129,7 +129,7 @@ BUILD_PAYMENT: contextvars.ContextVar[Payment | None] = contextvars.ContextVar("
 GAVE_BACK = "Your token was given back."
 MAX_UPLOAD = 50 * 1024 * 1024
 SHOP_COMMANDS = ("help", "tokens", "season", "waitlist", "spots", "refer")  # these also work in the buy channel
-GLOBAL_COMMANDS = ("status", "bases", "mybases", "townhall", "report")  # these work in every channel, for everyone
+GLOBAL_COMMANDS = ("status", "mybases", "townhall", "report")  # these work in every channel, for everyone
 TRY_COMMANDS = ("scan", "help", "refer")  # these also work in TRY_CHANNEL_ID, for everyone
 PUMP_EVERY = 10  # seconds between checks for a free account for the queue
 
@@ -240,7 +240,6 @@ class BaseBot(discord.Client):
         self.build_user_ids = build_user_ids
         self.build_role_ids = build_role_ids
         self.admin_ids = admin_ids
-        self.bases_guild_ids = BASES_GUILD_DEFAULT  # servers where every member may use /bases
         _register_commands(self)
 
     def may_build(self, user: discord.abc.User) -> bool:
@@ -3073,9 +3072,8 @@ def help_embed(bot: BaseBot, user: discord.abc.User) -> discord.Embed:
                     "`/resume`: carry on with a build that stopped part way",
                     "`/share`: post your latest build's link again",
                     "`/status`: the queue and how long until your build starts",
-                    "`/bases`: browse the saved bases and their layout links (free, even with no tokens)",
                     "`/mybases`: every base built for you, with its link",
-                    "`/townhall`: your Town Hall level, for `/bases` and new-base alerts",
+                    "`/townhall`: your Town Hall level, for new-base alerts",
                     "`/report`: tell the bot's owner about a problem",
                 ] + (["`/refer`: who sent you here (they get a free token when you first buy)"]
                      if getattr(bot, "referral_tokens", 0) and getattr(bot, "shop", None) is not None else [])))
@@ -3342,8 +3340,7 @@ def _register_commands(bot: BaseBot) -> None:
     async def mybases(interaction: discord.Interaction):
         await interaction.response.send_message(embed=mybases_embed(bot, interaction.user), ephemeral=True)
 
-    @bot.tree.command(name="townhall", description="Your Town Hall level: /bases opens on it, and you can hear "
-                                                   "about new bases for it")
+    @bot.tree.command(name="townhall", description="Your Town Hall level, and DMs about new bases for it")
     @app_commands.describe(level="Your Town Hall level (leave out to see what's set)",
                            alerts="DM me when a base for this level is added to the library",
                            clear="Forget my Town Hall level (and stop the alerts)")
@@ -3557,7 +3554,7 @@ def mybases_embed(bot: BaseBot, user: discord.abc.User, shown: int = 10) -> disc
     extra = []
     th = bot.members.th(user.id)
     extra.append(f"\N{CROWN} Town Hall **{th}**" + (" · new-base alerts on" if bot.members.alerts(user.id) else "")
-                 if th else "\N{CROWN} Set your Town Hall with `/townhall` to see bases for it first")
+                 if th else "\N{CROWN} Set your Town Hall with `/townhall` to hear about new bases for it")
     if getattr(bot, "referral_tokens", 0) > 0 and getattr(bot, "shop", None) is not None:
         n = bot.members.referrals(user.id)
         extra.append(f"\N{WRAPPED PRESENT} Bring a friend: when they `/refer` you and buy, you get "
@@ -3574,18 +3571,19 @@ def townhall_text(bot: BaseBot, uid: int, level: int | None, alerts: bool | None
     m = bot.members
     if clear:
         m.set_th(uid, None)
-        return "Forgotten: `/bases` shows every level again, and there are no alerts."
+        return "Forgotten: your Town Hall level is cleared, and there are no alerts."
     if level is None and alerts is None:
         th = m.th(uid)
         if th is None:
-            return "No Town Hall level set. `/townhall level:16` (say) and `/bases` opens on TH16 bases."
+            return ("No Town Hall level set. `/townhall level:16 alerts:True` (say) gets you a DM when a TH16 base "
+                    "is added.")
         return f"\N{CROWN} Town Hall **{th}**, alerts **{'on' if m.alerts(uid) else 'off'}**."
     if level is None:
         level = m.th(uid)
         if level is None:
             return "Set your level first, e.g. `/townhall level:16 alerts:True`."
     m.set_th(uid, level, alerts)
-    text = f"\N{CROWN} Town Hall **{level}** set: `/bases` opens on TH{level} bases."
+    text = f"\N{CROWN} Town Hall **{level}** set."
     if m.alerts(uid):
         text += f" I'll DM you when a new TH{level} base is added (keep DMs from server members on)."
     elif alerts is None:
@@ -4036,7 +4034,7 @@ async def alert_new_bases(bot: BaseBot, added: list[Saved]) -> int:
                                                      if s.link.startswith(("http://", "https://")) else "")
                  for s in bases[:10]]
         text = (f"\N{GHOST} New TH{th} base{'s' if len(bases) != 1 else ''} in the library:\n" + "\n".join(lines)
-                + "\n\n`/bases` shows them with pictures. `/townhall alerts:False` stops these.")
+                + "\n\n`/townhall alerts:False` stops these.")
         for uid in bot.members.watching(th):
             try:
                 user = bot.get_user(uid) or await bot.fetch_user(uid)
@@ -4268,11 +4266,6 @@ def bases_for(bot: BaseBot, uid: int, everything: list[Saved], th: int | None = 
     return everything, f"No TH{level} bases yet, so here's every level."
 
 
-def may_see_bases(bot: BaseBot, interaction: discord.Interaction) -> bool:
-    """/bases: everyone in BASES_GUILD_IDS, bot admins anywhere."""
-    return bot.is_admin(interaction.user) or interaction.guild_id in getattr(bot, "bases_guild_ids", ())
-
-
 def _register_bases(bot: BaseBot) -> None:
     @app_commands.default_permissions(administrator=True)  # hidden from members
     @bot.tree.command(name="addbase", description="Add bases to the library from layout links; the bot screenshots "
@@ -4295,13 +4288,14 @@ def _register_bases(bot: BaseBot) -> None:
         await remove_base(bot, interaction, number)
 
     @app_commands.guild_only()
-    @bot.tree.command(name="bases", description="Browse the saved bases: pictures and layout links")
+    @app_commands.default_permissions(administrator=True)  # hidden from members
+    @bot.tree.command(name="bases", description="Browse the saved bases: pictures and layout links (bot admins only)")
     @app_commands.describe(th="Only this Town Hall level (default: yours, from /townhall)",
                            every="Show every Town Hall level")
     async def bases(interaction: discord.Interaction, th: app_commands.Range[int, TH_MIN, TH_MAX] | None = None,
                     every: bool = False):
-        if not may_see_bases(bot, interaction):
-            await interaction.response.send_message("`/bases` isn't available in this server.", ephemeral=True)
+        if not bot.is_admin(interaction.user):
+            await interaction.response.send_message("Only bot admins can browse the saved bases.", ephemeral=True)
             return
         everything = await asyncio.to_thread(bot.library.all)
         if not everything:
@@ -4656,7 +4650,6 @@ def main() -> None:
     bot.activity_port = cfg.activity_port
     bot.client_secret = cfg.discord_client_secret
     bot.status_dm_ids = cfg.status_dm_ids
-    bot.bases_guild_ids = cfg.bases_guild_ids
     bot.usage = usage.UsageLog()
     if cfg.activity_port and not cfg.discord_client_secret:
         log.error("ACTIVITY_PORT is set but DISCORD_CLIENT_SECRET isn't: the editor Activity is off")

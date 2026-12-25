@@ -298,11 +298,10 @@ def test_shop_message_sells_it(tmp_path):
     t = time.time()
     shop.proof = stats.Stats(builds=1234, minutes=[60.0, 12.0, 14.0, 13.0], on_target=970, pieces=1000,
                              timed=[(t - 30 * 86400, 60.0, 440), (t, 12.0, 440), (t, 14.0, 440), (t, 13.0, 440)])
-    shop.library_size = 40
     bot.free_scans, bot.try_channel_id, bot.referral_tokens = 3, 777, 1
     text = str(shopmod.front_embed(shop).to_dict())
     assert "**1,234** bases built" in text and "**97%**" in text and "about **13 min**" in text
-    assert "<#777>" in text and "3 free scans a day" in text and "/refer" in text and "**40**" in text
+    assert "<#777>" in text and "3 free scans a day" in text and "/refer" in text and "/bases" not in text
     assert "image" not in shopmod.front_embed(shop).to_dict()
     picture = tmp_path / "demo.png"
     picture.write_bytes(png())
