@@ -81,7 +81,8 @@ def _scan(v: Viewer) -> str:
            "Teslas can't be seen in a screenshot: a build puts them in free space.")
         + ("\nIf the base was built before, the card says **Already built** with its link, so you needn't "
            "build it again" + (" (and the scan is free)." if v.pays else ".") if v.building else "")
-        + ("\n\nA scan takes a token, which also covers building it: press **Build it** to use it. Rescans are free, "
+        + ("\n\nA scan takes a token, which also covers building it: press **Build it** to use it. Rescans of the "
+           "same base are free, "
            "and a scan that can't read the base gives the token back." if v.pays else "")
         + (f"\n\n**No tokens yet?** You get {v.free_scans} free screenshot scan{'s' if v.free_scans != 1 else ''} a "
            "day to try it" + (f", in <#{v.try_channel_id}>" if v.try_channel_id else "")
@@ -175,7 +176,7 @@ def _tokens(v: Viewer) -> str:
         "already paid for.\n"
         "\N{BULLET} A scan you never build has still used its token. Its buttons stop working 6 hours after you "
         "last press one.\n"
-        "\N{BULLET} Rescans are free. Building the same scan a second time takes a new token.\n"
+        "\N{BULLET} Rescans of the same base are free; another base needs its own `/scan`. Building the same scan a second time takes a new token.\n"
         "\N{BULLET} `/generate` takes a token too, and covers **Build it** on the base it makes.\n"
         "\N{BULLET} `/leak` takes a token.\n"
         "\N{BULLET} `/build` from a code or layout.json takes a token.\n"
