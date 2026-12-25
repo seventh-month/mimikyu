@@ -176,6 +176,7 @@ def _tokens(v: Viewer) -> str:
         "\N{BULLET} A scan you never build has still used its token. Its buttons stop working 6 hours after you "
         "last press one.\n"
         "\N{BULLET} Rescans are free. Building the same scan a second time takes a new token.\n"
+        "\N{BULLET} `/generate` takes a token too, and covers **Build it** on the base it makes.\n"
         "\N{BULLET} `/build` from a code or layout.json takes a token.\n"
         "\N{BULLET} `/resume` and sharing are free.\n"
         "\N{BULLET} A scan that can't read the base, or a build that can't start, gives the token back.\n\n"

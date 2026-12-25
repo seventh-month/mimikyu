@@ -318,3 +318,33 @@ def test_the_base_is_random_and_its_title_stays_private():
     e = tweaked_embed(made, number, True)
     assert "secret" not in str(e.to_dict()) and "https://link" not in str(e.to_dict())
     assert random_tweak(lib, "Mine now")[0].layout.title == "Mine now"
+
+
+def test_the_token_covers_build_it_also_after_a_restart(tmp_path):
+    from basebot.bot import ScanView
+    from basebot.scans import ScanStore
+
+    lib = LayoutLibrary(None)
+    lib.save(_saved_like_base(), "https://link/1", "", 77)
+    bot = make_bot(lib, tokens=1)
+    bot.scans = ScanStore(tmp_path / "scans.db")
+    shown = []
+
+    async def go():
+        a = interaction(ALICE)
+
+        async def send(text=None, view=None, **kw):
+            if view is not None:
+                shown.append(view)
+            return SimpleNamespace(id=5, channel=SimpleNamespace(id=6))
+
+        a.followup = SimpleNamespace(send=send)
+        await bot.tree.get_command("generate").callback(a, title="New one")
+
+    asyncio.run(go())
+    view, = shown
+    assert isinstance(view, ScanView) and view.owner == ALICE and view.rescan not in view.children
+    assert view.ticket.paid and not view.ticket.built and bot.tokens.balance(ALICE) == 0
+    kept, = ScanStore(tmp_path / "scans.db").all()
+    assert kept.ticket == view.ticket.id and kept.title == "New one"
+    assert _where(kept.layout) == _where(view.layout)

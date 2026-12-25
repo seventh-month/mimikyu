@@ -904,7 +904,7 @@ async def generate_tweak(bot: BaseBot, interaction: discord.Interaction, title: 
     except ValueError as e:
         await interaction.response.send_message(str(e), ephemeral=True)
         return
-    ticket = await CHARGE(bot, interaction, "generate")
+    ticket = await take_token(bot, interaction, "generate")
     if ticket is None:
         return
     try:
@@ -915,8 +915,13 @@ async def generate_tweak(bot: BaseBot, interaction: discord.Interaction, title: 
             embed=tweaked_embed(made, number, bot.builder is not None),
             file=discord.File(io.BytesIO(png), filename="blueprint.png"), view=view))
     except BaseException:
-        REFUND(bot, ticket)
+        if refund_ticket(bot, ticket, "generate failed"):
+            try:
+                await interaction.followup.send("Your token was given back.", ephemeral=True)
+            except discord.HTTPException:
+                pass
         raise
+    await say_token_used(bot, interaction, ticket)
 
 
 def out_of_tokens(bot: BaseBot, top_up: bool = False) -> str:
