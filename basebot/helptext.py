@@ -178,6 +178,7 @@ def _tokens(v: Viewer) -> str:
             "\N{BULLET} Screenshot scans and rescans are free: **Build it** takes the token.\n"
             "\N{BULLET} A replay link scan takes a token, which also covers building it.\n"
             "\N{BULLET} `/build` from a code or layout.json takes a token.\n"
+            "\N{BULLET} `/leak` takes a token.\n"
             "\N{BULLET} `/resume` and sharing are free.\n"
             "\N{BULLET} A build that fails before placing anything gives the token back.\n\n"
             "`/tokens balance` shows how many you have."
@@ -188,6 +189,7 @@ def _tokens(v: Viewer) -> str:
             "\N{BULLET} Rescans are free until the scan is built.\n"
             "\N{BULLET} If you never build a scan, your next `/scan` reuses its token.\n"
             "\N{BULLET} `/build` from a layout.json takes a token.\n"
+            "\N{BULLET} `/leak` takes a token.\n"
             "\N{BULLET} `/resume` and sharing are free.\n"
             "\N{BULLET} A scan that can't read the base, or a build that can't start, gives the token back.\n\n"
             "`/tokens balance` shows how many you have."
@@ -246,6 +248,15 @@ def _bases(v: Viewer) -> str:
             "\N{BULLET} `/addbase links`: add bases from layout links (up to several at once); the bot "
             "opens each one in the game and screenshots it, or give your own `screenshot` for a single link.\n"
             "\N{BULLET} `/removebase number`: take one out (the # on its page in `/bases`).")
+
+
+def _leak(v: Viewer) -> str:
+    return (
+        "Posts a random base from the library in the channel, with its picture and the link that copies it into "
+        "your game: nothing to build. It can be a base of any Town Hall level."
+        + ("\n\nEach `/leak` takes a token. It never picks a base the bot built for you: `/mybases` has those."
+           if v.pays else "")
+    )
 
 
 def _mybases(v: Viewer) -> str:
@@ -357,6 +368,7 @@ TOPICS: list[Topic] = [
           "make a new base", _admin, _generate),
     Topic("bases", "\N{BOOKS} /bases `[th]` (admins)", "browse the saved bases and their links", _admin,
           _bases),
+    Topic("leak", "\N{GHOST} /leak", "a random base from the library, with its link", _building, _leak),
     Topic("mybases", "\N{GHOST} /mybases", "every base built for you, and the share card", _building, _mybases),
     Topic("refer", "\N{WRAPPED PRESENT} /refer `member`", "free tokens for bringing friends",
           lambda v: v.shop and v.referrals > 0, _refer),

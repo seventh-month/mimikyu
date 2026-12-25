@@ -31,6 +31,7 @@ Slash commands:
                          basebot/layout_link.py, or takes your own screenshot for one link). The
                          screenshot is scanned, so later scans of that base show the link. Or take
                          one out by its #
+  /leak                  posts a random saved base with its link in the channel; takes a token
   /generate [seed] [title] [style]
                          (WHITELIST_ADMINS only) makes a new TH19 base on its own (basebot/generate.py):
                          a saved base's walls and building spots with the buildings rearranged, or
@@ -64,6 +65,7 @@ import contextvars
 import io
 import json
 import logging
+import random
 import secrets
 import tempfile
 import time
@@ -3070,6 +3072,7 @@ def help_embed(bot: BaseBot, user: discord.abc.User) -> discord.Embed:
     e.add_field(name="\N{CLOCKWISE RIGHTWARDS AND LEFTWARDS OPEN CIRCLE ARROWS} Other commands", inline=False,
                 value="\n".join([
                     "`/resume`: carry on with a build that stopped part way",
+                    "`/leak`: a random base from the library, with its link",
                     "`/share`: post your latest build's link again",
                     "`/status`: the queue and how long until your build starts",
                     "`/mybases`: every base built for you, with its link",
@@ -3404,6 +3407,10 @@ def _register_commands(bot: BaseBot) -> None:
         svc = await pick_account(bot, interaction, account.strip())
         if svc is not False:
             await share_layout(bot, interaction, save=False, service=svc)
+
+    @bot.tree.command(name="leak", description="Get a random base from the library, with its link (takes a token)")
+    async def leak(interaction: discord.Interaction):
+        await leak_base(bot, interaction)
 
     @app_commands.default_permissions(administrator=True)  # hidden from members
     @bot.tree.command(name="accounts", description="The game accounts the bot builds on, and what each is doing "
@@ -3878,6 +3885,55 @@ async def base_page(bot: BaseBot, saved: list[Saved], i: int) -> dict:
     e.set_footer(text=f"Base {i + 1} of {len(saved)} · #{s.id}" + ("" if real else " · no screenshot kept, "
                                                                                     "showing the blueprint"))
     return {"embed": e, "attachments": [discord.File(io.BytesIO(shot), filename=name)]}
+
+
+def leakable(bot: BaseBot, user: discord.abc.User) -> list[Saved]:
+    """The saved bases /leak picks from: those with a link that opens, at any Town Hall level. Someone who
+    pays never gets one built for them: they have its link already (/mybases)."""
+    return [s for s in bot.library.all() if s.link.startswith(("http://", "https://"))
+             and not (pays(bot, user) and s.saved_by == user.id)]
+
+
+async def leak_base(bot: BaseBot, interaction: discord.Interaction) -> None:
+    """/leak: post a random saved base with its link. It takes a token from members who pay (``pays``), but
+    only once there's a base to show, and gives it back if the post doesn't go out. The base's title isn't
+    shown: it's whatever the member it was built for typed."""
+    user = interaction.user
+    if not bot.may_scan(user):
+        await say_no_access(bot, interaction, "get")
+        return
+    if pays(bot, user) and bot.tokens.balance(user.id) <= 0:
+        await say_out_of_tokens(bot, interaction)
+        return
+    saved = await asyncio.to_thread(leakable, bot, user)
+    if not saved:
+        await interaction.response.send_message("There's no base to leak right now. No token was used.",
+                                                ephemeral=True)
+        return
+    await interaction.response.defer(thinking=True)  # drawing a blueprint takes a moment
+    s = random.choice(saved)
+    page = await base_page(bot, [s], 0)
+    page["embed"].title = f"\N{GHOST} Leaked base #{s.id}"
+    page["embed"].remove_footer()
+    charged = pays(bot, user)
+    if charged and not bot.tokens.spend(user.id, "leak"):  # spent on something else meanwhile
+        await interaction.followup.send(out_of_tokens(bot), ephemeral=True)
+        return
+    try:
+        await interaction.followup.send(embed=page["embed"], files=page["attachments"], view=link_view(s.link))
+    except BaseException:
+        if charged:
+            bot.tokens.refund(user.id, "leak failed")
+        raise
+    if not charged:
+        return
+    remind_if_low(bot, user.id)
+    try:
+        await interaction.followup.send(f"\N{ADMISSION TICKETS} Used 1 token: **{bot.tokens.balance(user.id)}** left.",
+                                        ephemeral=True)
+    except discord.HTTPException:
+        pass
+    await wind_down(bot, user.id)
 
 
 class BasesView(discord.ui.View):
