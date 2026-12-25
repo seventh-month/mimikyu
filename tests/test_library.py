@@ -253,3 +253,53 @@ def test_admins_add_and_remove_bases(monkeypatch):
     assert "Only bot admins" in run(botmod.remove_base, 2, added.id)
     assert "Removed **Ring base**" in run(botmod.remove_base, 1, added.id)
     assert "no base #" in run(botmod.remove_base, 1, added.id) and len(lib) == 2
+
+
+def test_random_reaches_every_kept_layout_and_no_expired_one():
+    lib = LayoutLibrary(None)
+    assert lib.random() is None
+    now = time.time()
+    lib.save(base(), "https://link/1", now=now)
+    lib.save(base(shift=10), "https://link/2", now=now)
+    lib.save(base(walls=5), "https://link/old", now=now)
+    lib.db.execute("UPDATE saved SET saved_at=? WHERE link='https://link/old'", (now - KEEP_SECONDS - 1,))
+    assert {lib.random(now).link for _ in range(100)} == {"https://link/1", "https://link/2"}
+
+
+def test_leak_posts_a_saved_base_for_everyone_but_only_for_admins():
+    from basebot.bot import BaseBot
+
+    ADMIN, MEMBER, SAVER = 1, 2, 424242
+    lib = LayoutLibrary(None)
+    bot = BaseBot(None, None, library=lib, admin_ids=frozenset({ADMIN}))
+    leak = bot.tree.get_command("leak").callback
+
+    def run(uid):
+        calls = []
+
+        def note(what):
+            async def call(*args, **kw):
+                calls.append((what, args, kw))
+            return call
+
+        asyncio.run(leak(SimpleNamespace(
+            user=SimpleNamespace(id=uid), response=SimpleNamespace(send_message=note("reply"), defer=note("defer")),
+            followup=SimpleNamespace(send=note("post")))))
+        return calls
+
+    [(what, args, kw)] = run(ADMIN)  # nothing saved yet
+    assert what == "reply" and "No bases saved" in args[0] and kw["ephemeral"]
+
+    lib.save(base(), "https://link/1", "War base", SAVER)
+    [(what, args, kw)] = run(MEMBER)
+    assert what == "reply" and "admins" in args[0] and kw["ephemeral"]
+
+    (first, _, deferred), (second, _, post) = run(ADMIN)
+    assert (first, second) == ("defer", "post")
+    assert not deferred.get("ephemeral") and not post.get("ephemeral")  # the whole channel sees it
+    embed = post["embed"]
+    assert "War base" in embed.title and "https://link/1" in embed.description
+    assert str(SAVER) not in str(embed.to_dict())  # not whose it is
+    [picture] = post["files"]
+    assert embed.image.url == f"attachment://{picture.filename}"
+    assert [b.url for b in post["view"].children] == ["https://link/1"]
