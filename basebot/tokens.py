@@ -4,8 +4,8 @@
 One token pays for one /scan and one build of what it read. The scan takes it, and nothing is
 built until Build it is pressed; a scan that's never built has still used its token, and the
 next /scan takes another. Rescans are free, but only of
-the same base. A scan of a base that was already built (it shows
-the saved link) gives the token back. /build from a layout.json takes one too; /resume and
+the same base. A scan of a base that was already built takes one too: it pays for the saved
+link it shows. /build from a layout.json takes one too; /resume and
 Save & share are free. A token is only kept when the scan reads a base or the build starts;
 otherwise it's given back.
 

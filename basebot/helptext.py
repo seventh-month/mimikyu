@@ -80,7 +80,7 @@ def _scan(v: Viewer) -> str:
            "building**, buildings the scan didn't find under **Missing**, and pieces the scan wasn't sure of are outlined in yellow. Traps and Hidden "
            "Teslas can't be seen in a screenshot: a build puts them in free space.")
         + ("\nIf the base was built before, the card says **Already built** with its link, so you needn't "
-           "build it again" + (" (and the scan is free)." if v.pays else ".") if v.building else "")
+           "build it again" + (" (the scan still takes a token)." if v.pays else ".") if v.building else "")
         + ("\n\nA scan takes a token, which also covers building it: press **Build it** to use it. Rescans of the "
            "same base are free, "
            "and a scan that can't read the base gives the token back." if v.pays else "")

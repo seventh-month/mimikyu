@@ -12,7 +12,7 @@ import pytest
 from basebot import checks, layoutcode, looks
 from basebot.layout import Building, Layout
 
-from test_tokens import ALICE, Attachment, Scanner, interaction, make_bot, user
+from test_tokens import ALICE, BOB, Attachment, Scanner, interaction, make_bot, user
 
 
 # ---- layout check ---------------------------------------------------------
@@ -163,7 +163,25 @@ def test_unsure_pieces_get_a_dashed_outline():
     assert render_png_bytes(sure) != render_png_bytes(unsure)
 
 
-def test_a_scan_of_a_base_built_before_is_free(tmp_path, monkeypatch):
+def keep_replies(i):
+    """What went out with each reply (its card and buttons), as well as its text."""
+    sent, send = [], i.followup.send
+
+    async def keep(*a, **kw):
+        sent.append(kw)
+        return await send(*a, **kw)
+    i.followup = SimpleNamespace(send=keep)
+    return sent
+
+
+def link_shown(sent):
+    cards = [e for kw in sent for e in (kw.get("embed"), *kw.get("embeds", [])) if e is not None]
+    buttons = [getattr(c, "url", None) for kw in sent if hasattr(kw.get("view"), "children") for c in kw["view"].children]
+    assert cards and buttons
+    return any("link.example" in str(e.to_dict()) for e in cards), "https://link.example/x" in buttons
+
+
+def test_a_scan_of_a_base_built_before_takes_a_token_too(tmp_path, monkeypatch):
     import basebot.bot as botmod
 
     bot, main = make_bot(tmp_path, Scanner())
@@ -172,10 +190,27 @@ def test_a_scan_of_a_base_built_before_is_free(tmp_path, monkeypatch):
     monkeypatch.setattr(bot.library, "find", lambda layout: saved)
     bot.tokens.give(ALICE, 1)
     i = interaction(user(ALICE))
+    sent = keep_replies(i)
     paid = asyncio.run(botmod.pay_for_scan(bot, i))
     asyncio.run(botmod.send_scan(bot, i, Attachment(), "t", None, *paid))
-    assert bot.tokens.balance(ALICE) == 1 and paid[0].user is None
-    assert any("built before" in (t or "") for t in i.response.sent)
+    assert bot.tokens.balance(ALICE) == 0 and paid[0].user == ALICE and not paid[0].built  # Build again is covered
+    assert "Used 1 token: **0** left. It paid for the saved link" in i.response.sent[-1]
+    assert link_shown(sent) == (True, True)
+
+
+def test_a_free_scan_doesnt_give_away_a_saved_link(tmp_path, monkeypatch):
+    import basebot.bot as botmod
+
+    bot, main = make_bot(tmp_path, Scanner())
+    bot.free_scans = 2
+    monkeypatch.setattr(botmod, "render_png_bytes", lambda layout: b"png")
+    monkeypatch.setattr(bot.library, "find",
+                        lambda layout: SimpleNamespace(link="https://link.example/x", saved_at=0, score=0.97))
+    i = interaction(user(BOB))  # no tokens
+    sent = keep_replies(i)
+    asyncio.run(botmod.scan_command(bot, i, Attachment()))
+    assert link_shown(sent) == (False, False)
+    assert "its link is ready" in i.response.sent[-1] and bot.members.free_used(BOB) == 1
 
 
 # ---- builder ---------------------------------------------------------------
