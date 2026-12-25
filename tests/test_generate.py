@@ -6,12 +6,13 @@ from collections import Counter
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 
 from basebot.catalogue import DEFENCES, GRID_SIZE, TH19_MAX, WALL_MAX, get_type
 from basebot.generate import (close_gaps, depth_rank, generate, generate_from_library, learn_profile, remix_plan,
-                              ring_walls, wall_depth)
+                              ring_walls, tweak, tweakable, wall_depth)
 from basebot.layout import Building, Layout
-from basebot.library import LayoutLibrary
+from basebot.library import SAME_SWAPPED, LayoutLibrary, swapped
 
 ADMIN, ALICE = 1, 2
 
@@ -142,6 +143,61 @@ def test_remix_pads_a_scan_that_missed_walls():
     assert len(got) == WALL_MAX
 
 
+# ---- tweaking a saved base ---------------------------------------------------------------
+
+def _where(layout, only=lambda b: True):
+    return sorted((b.type, b.x, b.y) for b in layout.buildings if only(b))
+
+
+def test_a_tweak_keeps_the_base_and_only_trades_places():
+    saved = generate(seed=9, iterations=300).layout
+    before = _where(saved)
+    for seed in range(5):
+        made = tweak(saved, seed)
+        assert _where(saved) == before  # the saved base itself isn't touched
+        fixed = lambda b: b.type in ("wall", "town_hall")  # noqa: E731
+        assert _where(made.layout, fixed) == _where(saved, fixed)
+        assert sorted((b.size, b.x, b.y) for b in made.layout.buildings) == sorted(
+            (b.size, b.x, b.y) for b in saved.buildings)
+        assert Counter(b.type for b in made.layout.buildings) == Counter(b.type for b in saved.buildings)
+        moved = [id(b) for pair in made.swaps for b in pair]
+        assert len(moved) == len(set(moved)) and swapped(made.layout, saved) > SAME_SWAPPED
+        assert all(a.type in DEFENCES or b.type in DEFENCES for a, b in made.swaps)
+        assert made.after.total >= made.before.total and made.after.exposed <= made.before.exposed
+        assert made.after.ground >= made.before.ground and made.after.air >= made.before.air
+    assert _where(tweak(saved, 3).layout) == _where(tweak(saved, 3).layout) != _where(tweak(saved, 4).layout)
+
+
+def test_only_whole_buildable_bases_are_tweaked():
+    saved = _saved_like_base()
+    assert tweakable(saved)
+    assert not tweakable(Layout())
+    assert not tweakable(Layout([b for b in saved.buildings if b.type != "town_hall"]))
+    assert not tweakable(Layout([b for b in saved.buildings if b.type != "wall"]))
+    th = next(b for b in saved.buildings if b.type == "town_hall")
+    assert not tweakable(Layout(saved.buildings + [Building("wall", th.x, th.y)]))  # overlaps
+    few = [b for b in saved.buildings if b.type in ("wall", "town_hall", "army_camp")]
+    with pytest.raises(ValueError):
+        tweak(Layout(few), 1)
+
+
+def test_the_library_keeps_a_tweak_beside_the_original():
+    lib = LayoutLibrary(None)
+    saved = _saved_like_base()
+    first = lib.save(saved, "https://link/original", "Mine", ALICE)
+    made = tweak(saved, 1).layout
+    assert lib.find(made) is None  # a scan of the tweak isn't told it's the original
+    second = lib.save(made, "https://link/tweak", "Tweak", ALICE)
+    assert second.id != first.id and lib.get(first.id).link == "https://link/original"
+    assert lib.find(saved).id == first.id and lib.find(made).id == second.id
+    # the same base again, a few types misread: still the same one
+    again = Layout([Building(b.type, b.x, b.y) for b in saved.buildings])
+    for b in [b for b in again.buildings if b.type == "wizard_tower"][:3]:
+        b.type = "bomb_tower"
+    assert lib.find(again).id == first.id
+    assert sorted(lib.ids()) == [first.id, second.id]
+
+
 # ---- the Discord command ---------------------------------------------------------------
 
 class Replies:
@@ -164,24 +220,35 @@ def interaction(uid):
                            guild_id=None, response=r, followup=r)
 
 
-def test_generate_command_is_for_admins_only(monkeypatch):
-    from basebot import bot as botmod
-    from basebot.bot import BaseBot, GenerateView
+def make_bot(library=None, tokens=0):
+    from basebot.bot import BaseBot
+    from basebot.tokens import Tokens
 
-    bot = BaseBot(None, None, None, admin_ids=frozenset({ADMIN}))
+    t = Tokens(None)
+    t.give(ALICE, tokens or 1)
+    if not tokens:
+        t.spend(ALICE, "test")  # known, but out of tokens
+    return BaseBot(None, None, None, admin_ids=frozenset({ADMIN}), library=library, tokens=t)
+
+
+def test_a_completely_new_base_is_for_admins_only(monkeypatch):
+    from basebot import bot as botmod
+    from basebot.bot import GenerateView
+
+    bot = make_bot()
     cmd = bot.tree.get_command("generate")
-    assert cmd is not None
+    assert cmd.default_permissions is None  # members see the command
 
     made = generate(seed=2, iterations=20)
     monkeypatch.setattr(botmod, "generate_from_library", lambda lib, seed, title="", style="saved": made)
 
     async def go():
         stranger = interaction(ALICE)
-        await cmd.callback(stranger, None, "")
-        assert stranger.response.sent == ["Only bot admins can use /generate."]
+        await cmd.callback(stranger, style="rings")
+        assert len(stranger.response.sent) == 1 and "Only bot admins" in stranger.response.sent[0]
 
         admin = interaction(ADMIN)
-        await cmd.callback(admin, 5, "")
+        await cmd.callback(admin, seed=5, style="saved")
         assert admin.response.sent[0] == "deferred" and "Generated base" in admin.response.sent[1]
 
         view = GenerateView(bot, made)
@@ -191,3 +258,93 @@ def test_generate_command_is_for_admins_only(monkeypatch):
         assert await view.interaction_check(interaction(ADMIN))
 
     asyncio.run(go())
+
+
+def test_members_get_a_tweak_of_a_random_saved_base_for_one_token():
+    lib = LayoutLibrary(None)
+    saved = lib.save(_saved_like_base(), "https://link/1", "Bob's secret war base", 77)
+    bot = make_bot(lib, tokens=2)
+    cmd = bot.tree.get_command("generate")
+
+    async def go():
+        a = interaction(ALICE)
+        await cmd.callback(a, title="")
+        assert a.response.sent[0] == "deferred" and f"Tweak of base #{saved.id}" in a.response.sent[1]
+        assert bot.tokens.balance(ALICE) == 1
+        await cmd.callback(interaction(ALICE))  # the unused token isn't carried over
+        assert bot.tokens.balance(ALICE) == 0
+        broke = interaction(ALICE)
+        await cmd.callback(broke)
+        assert "out of tokens" in broke.response.sent[0] and bot.tokens.balance(ALICE) == 0
+
+    asyncio.run(go())
+
+
+def test_nobody_pays_when_there_is_no_tweak_to_give(monkeypatch):
+    from basebot import bot as botmod
+
+    lib = LayoutLibrary(None)
+    bot = make_bot(lib, tokens=1)
+    cmd = bot.tree.get_command("generate")
+
+    async def go():
+        lib.save(Layout([Building("wall", i, 0) for i in range(40)]), "https://link/2", "Half", ALICE)
+        a = interaction(ALICE)
+        await cmd.callback(a)  # nothing whole enough to tweak
+        assert len(a.response.sent) == 1 and "no saved base to tweak" in a.response.sent[0]
+        assert bot.tokens.balance(ALICE) == 1
+
+        lib.save(_saved_like_base(), "https://link/1", "", ADMIN)
+
+        def broken(*a, **kw):
+            raise RuntimeError("no picture")
+
+        monkeypatch.setattr(botmod, "render_png_bytes", broken)
+        with pytest.raises(RuntimeError):
+            await cmd.callback(interaction(ALICE))
+        assert bot.tokens.balance(ALICE) == 1  # given back
+
+    asyncio.run(go())
+
+
+def test_the_base_is_random_and_its_title_stays_private():
+    from basebot.bot import random_tweak, tweaked_embed
+
+    lib = LayoutLibrary(None)
+    for seed in (9, 10):
+        lib.save(generate(seed=seed, iterations=0).layout, f"https://link/{seed}", "Bob's secret war base", 77)
+    assert {random_tweak(lib)[1] for _ in range(40)} == set(lib.ids())
+    made, number = random_tweak(lib)
+    e = tweaked_embed(made, number, True)
+    assert "secret" not in str(e.to_dict()) and "https://link" not in str(e.to_dict())
+    assert random_tweak(lib, "Mine now")[0].layout.title == "Mine now"
+
+
+def test_the_token_covers_build_it_also_after_a_restart(tmp_path):
+    from basebot.bot import ScanView
+    from basebot.scans import ScanStore
+
+    lib = LayoutLibrary(None)
+    lib.save(_saved_like_base(), "https://link/1", "", 77)
+    bot = make_bot(lib, tokens=1)
+    bot.scans = ScanStore(tmp_path / "scans.db")
+    shown = []
+
+    async def go():
+        a = interaction(ALICE)
+
+        async def send(text=None, view=None, **kw):
+            if view is not None:
+                shown.append(view)
+            return SimpleNamespace(id=5, channel=SimpleNamespace(id=6))
+
+        a.followup = SimpleNamespace(send=send)
+        await bot.tree.get_command("generate").callback(a, title="New one")
+
+    asyncio.run(go())
+    view, = shown
+    assert isinstance(view, ScanView) and view.owner == ALICE and view.rescan not in view.children
+    assert view.ticket.paid and not view.ticket.built and bot.tokens.balance(ALICE) == 0
+    kept, = ScanStore(tmp_path / "scans.db").all()
+    assert kept.ticket == view.ticket.id and kept.title == "New one"
+    assert _where(kept.layout) == _where(view.layout)

@@ -242,6 +242,11 @@ class BuildLedger:
         if self.tickets != before:
             self._save()
 
+    def forget_ticket(self, id_: str) -> None:
+        """A paid scan whose buttons stopped working before it was built: its token is used up."""
+        if self.tickets.pop(id_, None) is not None:
+            self._save()
+
     def take_pending(self) -> list[dict]:
         """Every build paid for and never started (and forget them): refund these on startup."""
         out = list(self.pending.values())

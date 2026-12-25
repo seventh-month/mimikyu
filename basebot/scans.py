@@ -45,6 +45,7 @@ class KeptScan:
     link: str | None = None  # the saved layout's link, if the base was built before
     building: bool = False  # Build it was used
     used_at: float = field(default_factory=time.time)
+    base: Layout | None = None  # the ticket's: what a rescan must be of (also under a rescan that failed)
 
 
 class ScanStore:
@@ -75,7 +76,10 @@ class ScanStore:
                 layout_json TEXT,
                 link TEXT,
                 building INTEGER NOT NULL DEFAULT 0,
-                used_at REAL NOT NULL)""")
+                used_at REAL NOT NULL,
+                base_json TEXT)""")
+            if "base_json" not in {row[1] for row in db.execute("PRAGMA table_info(scans)")}:  # an older file
+                db.execute("ALTER TABLE scans ADD COLUMN base_json TEXT")
             db.execute("CREATE TABLE IF NOT EXISTS pictures (scan TEXT, n INTEGER, data BLOB, PRIMARY KEY (scan, n))")
         return db
 
@@ -90,9 +94,10 @@ class ScanStore:
     def keep(self, s: KeptScan) -> None:
         shots = json.dumps([{"filename": p.filename, "size": p.size, "url": p.url} for p in s.shots])
         self._write(
-            ("INSERT OR REPLACE INTO scans VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            ("INSERT OR REPLACE INTO scans VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
              (s.id, s.channel, s.message, s.owner, s.title, s.ticket, shots,
-              s.layout.to_json(indent=None) if s.layout is not None else None, s.link, int(s.building), s.used_at)),
+              s.layout.to_json(indent=None) if s.layout is not None else None, s.link, int(s.building), s.used_at,
+              s.base.to_json(indent=None) if s.base is not None else None)),
             *(("INSERT OR REPLACE INTO pictures VALUES (?,?,?)", (s.id, n, p.data))
               for n, p in enumerate(s.shots) if p.data is not None))
 
@@ -114,19 +119,27 @@ class ScanStore:
             return None
         return row[0] if row else None
 
+    def has_ticket(self, ticket: str) -> bool:
+        """Some kept scan (the first one, or a rescan of it) goes on the ticket with this id."""
+        try:
+            return self.db.execute("SELECT 1 FROM scans WHERE ticket=?", (ticket,)).fetchone() is not None
+        except sqlite3.Error:
+            return False
+
     def all(self) -> list[KeptScan]:
         """Every scan kept, oldest first. One that can't be read is left out."""
         out = []
         try:
             rows = self.db.execute("SELECT id, channel, message, owner, title, ticket, shots, layout_json, link, "
-                                   "building, used_at FROM scans ORDER BY used_at").fetchall()
-            for id_, channel, message, owner, title, ticket, shots, layout, link, building, used_at in rows:
+                                   "building, used_at, base_json FROM scans ORDER BY used_at").fetchall()
+            for id_, channel, message, owner, title, ticket, shots, layout, link, building, used_at, base in rows:
                 data = dict(self.db.execute("SELECT n, data FROM pictures WHERE scan=?", (id_,)))
                 try:
                     out.append(KeptScan(id_, channel, message, owner, title, ticket,
                                         [Shot(**p, data=data.get(n)) for n, p in enumerate(json.loads(shots))],
                                         Layout.from_json(layout) if layout is not None else None, link,
-                                        bool(building), used_at))
+                                        bool(building), used_at,
+                                        Layout.from_json(base) if base is not None else None))
                 except (ValueError, TypeError) as e:
                     log.warning("a kept scan can't be read (%s): its buttons stay off", e)
                     self.forget(id_)

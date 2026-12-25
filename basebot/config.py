@@ -54,8 +54,8 @@ class Config:
     discord_client_secret: str = ""
     # Who gets the bot's status DMs (an emulator going offline, and back): these user IDs only.
     status_dm_ids: frozenset[int] = field(default_factory=lambda: STATUS_DM_DEFAULT)
-    # Screenshot scans are free (a token is spent on Build it), and members without tokens get
-    # this many free scans a day to try the bot. 0: scans cost a token, as before.
+    # Members without tokens get this many free screenshot scans a day to try the bot (0: none).
+    # For everyone else who pays, a scan takes a token, which covers its build.
     free_scans_per_day: int = 3
     # A public channel in the shop's server where anyone may /scan (their free scans).
     try_channel_id: int | None = None

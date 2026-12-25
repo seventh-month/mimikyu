@@ -216,9 +216,9 @@ the bot logs each server's channel, and warns about IDs it can't see.
 
 These are on by default once the Stripe shop is (they're the shop's pitch); each has a `.env` switch.
 
-* **Free screenshot scans** (`FREE_SCANS_PER_DAY`, default 3; 0 turns it off): a `/scan` of a
-  screenshot never takes a token; **Build it** (or `/build`) does. A replay link scan still takes one,
-  as it opens the game on an account, and covers its build. Members with no tokens get that many free
+* **Free screenshot scans** (`FREE_SCANS_PER_DAY`, default 3; 0 turns it off): a `/scan` takes a token,
+  which covers one **Build it** of it, and is used up even if they never press it (the buttons stop 6
+  hours after the last press). Rescans are free, for the same base only. Members with no tokens get that many free
   screenshot scans a day to see the blueprint first, wherever they may use the bot and in
   `TRY_CHANNEL_ID` (a public channel in the shop's server where anyone may `/scan`). A free scan that
   reads nothing doesn't count. **Build it** on a free scan points them at the shop, with the spots left.
@@ -243,13 +243,20 @@ These are on by default once the Stripe shop is (they're the shop's pitch); each
 
 ### Generating a base
 
-`/generate [seed] [title] [style]` (`WHITELIST_ADMINS` only) makes a new maxed TH19 base on its own
-(`basebot/generate.py`) and replies like a scan, with **Build it**, **layout.json** and **Another one**.
+`/generate [title]` gives anyone who can scan a **tweak** of a random saved Town Hall 19 base
+(`tweak` in `basebot/generate.py`): the walls and the Town Hall stay where they are, and 12 pairs of
+same-sized buildings trade places, each pair with a defence in it. The base never scores lower than it did (see
+below). Only the saved base's number is shown, never its title. It takes a token, which covers **Build it**.
+The library keeps a tweak as a base of its own (`SAME_SWAPPED`, `basebot/library.py`): building one doesn't replace
+the original's link.
 
-By default it takes the walls and building spots of one of the saved bases (picked by the seed,
+With `style` or `seed` (`WHITELIST_ADMINS` only, free) it makes a new maxed TH19 base on its own and replies with **Build it**,
+**layout.json** and **Another one**.
+
+**New, on a saved base's spots** takes the walls and building spots of one of the saved bases (picked by the seed,
 always turned or mirrored) and decides which building goes on which spot. The spots are kept
 because real bases end wall lines at buildings and let the buildings close the gap. With
-`style: Rings` it lays out 350 walls as three rings with spokes instead and places buildings freely.
+**New, in rings** it lays out 350 walls as three rings with spokes instead and places buildings freely.
 Either way it moves pieces around to score better on:
 
 * ground and air cover of every building by the defences in reach (rough reach numbers in

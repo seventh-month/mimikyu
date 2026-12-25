@@ -30,7 +30,7 @@ class Viewer:
     buy_channel_id: int | None = None
     editor: bool = False  # an editor is set up (the Activity, or EDITOR_URL): scans get an Edit button
     editor_in_discord: bool = False  # the editor opens inside Discord (the Activity)
-    free_scans: int = 0  # FREE_SCANS_PER_DAY: screenshot scans are free; this many a day without tokens
+    free_scans: int = 0  # FREE_SCANS_PER_DAY: this many screenshot scans a day without tokens
     try_channel_id: int | None = None  # where anyone may try a free scan
     referrals: int = 0  # tokens a referrer gets (0: no /refer)
 
@@ -81,10 +81,9 @@ def _scan(v: Viewer) -> str:
            "Teslas can't be seen in a screenshot: a build puts them in free space.")
         + ("\nIf the base was built before, the card says **Already built** with its link, so you needn't "
            "build it again" + (" (and the scan is free)." if v.pays else ".") if v.building else "")
-        + (("\n\n**Screenshot scans are free**: the token is taken when you press **Build it**. A replay link "
-            "scan takes a token (it covers building it), given back if the replay can't be read." if v.free_scans
-            else "\n\nA scan takes a token, which also covers building it. Rescans are free until it's built, "
-            "and a scan that can't read the base gives the token back.") if v.pays else "")
+        + ("\n\nA scan takes a token, which also covers building it: press **Build it** to use it. Rescans of the "
+           "same base are free, "
+           "and a scan that can't read the base gives the token back." if v.pays else "")
         + (f"\n\n**No tokens yet?** You get {v.free_scans} free screenshot scan{'s' if v.free_scans != 1 else ''} a "
            "day to try it" + (f", in <#{v.try_channel_id}>" if v.try_channel_id else "")
            + ". Building what you scanned takes a token." if v.free_scans and v.shop and not v.pays else "")
@@ -109,8 +108,7 @@ def _build(v: Viewer) -> str:
         "**Cancel build** on the progress card stops it after the piece being placed. Nothing is saved; "
         "`/resume` carries on from there.\n\n"
         "If the bot is busy, your build joins the queue and starts by itself; you're pinged."
-        + (("\n\n**Build it** and `/build` take a token each (screenshot scans are free)." if v.free_scans else
-            "\n\n`/build` from a code or layout.json takes a token; **Build it** under your scan is already paid for.")
+        + (("\n\n`/build` from a code or layout.json takes a token; **Build it** under your scan is already paid for.")
            if v.pays else "")
     )
 
@@ -172,28 +170,21 @@ def _accounts(v: Viewer) -> str:
 
 
 def _tokens(v: Viewer) -> str:
-    if v.free_scans:
-        text = (
-            "**One token = one base built.**\n"
-            "\N{BULLET} Screenshot scans and rescans are free: **Build it** takes the token.\n"
-            "\N{BULLET} A replay link scan takes a token, which also covers building it.\n"
-            "\N{BULLET} `/build` from a code or layout.json takes a token.\n"
-            "\N{BULLET} `/leak` takes a token.\n"
-            "\N{BULLET} `/resume` and sharing are free.\n"
-            "\N{BULLET} A build that fails before placing anything gives the token back.\n\n"
-            "`/tokens balance` shows how many you have."
-        )
-    else:
-        text = (
-            "**One token = one `/scan` + one Build it of that scan.**\n"
-            "\N{BULLET} Rescans are free until the scan is built.\n"
-            "\N{BULLET} If you never build a scan, your next `/scan` reuses its token.\n"
-            "\N{BULLET} `/build` from a layout.json takes a token.\n"
-            "\N{BULLET} `/leak` takes a token.\n"
-            "\N{BULLET} `/resume` and sharing are free.\n"
-            "\N{BULLET} A scan that can't read the base, or a build that can't start, gives the token back.\n\n"
-            "`/tokens balance` shows how many you have."
-        )
+    text = (
+        "**One token = one `/scan` + one Build it of that scan.**\n"
+        "\N{BULLET} The scan takes the token. Nothing is built until you press **Build it**, which is then "
+        "already paid for.\n"
+        "\N{BULLET} A scan you never build has still used its token. Its buttons stop working 6 hours after you "
+        "last press one.\n"
+        "\N{BULLET} Rescans of the same base are free; another base needs its own `/scan`. "
+        "Building the same scan a second time takes a new token.\n"
+        "\N{BULLET} `/generate` takes a token too, and covers **Build it** on the base it makes.\n"
+        "\N{BULLET} `/build` from a code or layout.json takes a token.\n"
+        "\N{BULLET} `/leak` takes a token.\n"
+        "\N{BULLET} `/resume` and sharing are free.\n"
+        "\N{BULLET} A scan that can't read the base, or a build that can't start, gives the token back.\n\n"
+        "`/tokens balance` shows how many you have."
+    )
     if v.shop:
         text += " Buy more" + (f" in <#{v.buy_channel_id}>." if v.buy_channel_id else " from the shop.")
     if v.admin:
@@ -230,12 +221,15 @@ def _buy(v: Viewer) -> str:
 
 def _generate(v: Viewer) -> str:
     return (
-        "Makes a new TH19 base on its own.\n"
-        "\N{BULLET} **Saved base** (default): the walls and building spots of one of the saved bases, turned "
-        "or mirrored, with the buildings rearranged so defences cover the base.\n"
-        "\N{BULLET} **Rings**: a new ring-shaped wall plan.\n\n"
-        "Replies with the blueprint, **Build it**, **layout.json** and **Another one**. The same `seed` "
-        "makes the same base again."
+        "Picks a random saved Town Hall 19 base and makes a new version of it: the walls and the Town Hall stay, and "
+        "about 24 other buildings trade places, so an attack planned on the original doesn't fit. It never scores lower than the "
+        "original on the bot's own estimate of its defences.\n\n"
+        "The blueprint shows what moved, outlined in pink."
+        + (" Like it? Press **Build it** (see `/help build`)." if v.building else "")
+        + ("\n\nEach `/generate` takes a token, which also covers building that base." if v.pays else "")
+        + ("\n\n**Bot admins**: `style` makes a completely new base instead, for free. **On a saved base's spots** "
+           "keeps a saved base's walls, turned or mirrored, and rearranges every building. **In rings** makes a new "
+           "ring-shaped wall plan." if v.admin else "")
     )
 
 
@@ -322,7 +316,7 @@ def _admin_commands(v: Viewer) -> str:
         "\N{BULLET} `/whitelist list`: who's on it",
         "",
         "**Bases**",
-        "\N{BULLET} `/generate`: a new TH19 base from the saved ones (`style: Rings` for a ring of walls)",
+        "\N{BULLET} `/generate style:`: a completely new TH19 base (without `style`: a tweak of a saved one, for everyone)",
         "\N{BULLET} `/bases`, `/addbase links`, `/removebase number`: the saved bases",
     ]
     if v.building:
@@ -364,8 +358,8 @@ TOPICS: list[Topic] = [
     Topic("tokens", "\N{ADMISSION TICKETS} Tokens · /tokens balance", "what a token buys",
           lambda v: v.pays or v.admin, _tokens),
     Topic("shop", "\N{SHOPPING TROLLEY} Buying tokens", "buy tokens", lambda v: v.shop, _buy),
-    Topic("generate", "\N{GAME DIE} /generate `[seed]` `[title]` `[style]` (admins)",
-          "make a new base", _admin, _generate),
+    Topic("generate", "\N{GAME DIE} /generate `[title]`",
+          "a tweaked version of a random saved base", _building, _generate),
     Topic("bases", "\N{BOOKS} /bases `[th]` (admins)", "browse the saved bases and their links", _admin,
           _bases),
     Topic("leak", "\N{GHOST} /leak", "a random base from the library, with its link", _building, _leak),
@@ -383,7 +377,7 @@ TOPICS: list[Topic] = [
 ALIASES = {"build it": "build", "cancel": "build", "save": "share", "save & share": "share", "link": "share",
            "queue": "status", "token": "tokens", "buy": "shop", "season": "shop", "refund": "shop",
            "waitlist": "shop", "spots": "shop", "replay": "scan", "free": "scan", "try": "scan",
-           "history": "mybases", "share card": "mybases", "card": "mybases",
+           "tweak": "generate", "history": "mybases", "share card": "mybases", "card": "mybases",
            "referral": "refer", "invite": "refer",
            "addbase": "bases", "removebase": "bases", "library": "bases", "announce": "updates",
            "servers": "updates",

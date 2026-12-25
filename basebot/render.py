@@ -60,6 +60,7 @@ def _font(size: int) -> ImageFont.ImageFont:
     return ImageFont.load_default(size=size)
 
 
+MARK_LINE = "#ff7aa8"  # cheek pink: what a tweak moved
 CELL, MARGIN = 40, 28  # pixels: a tile, and the space round the map
 HEADER = 40  # the title and the colour key, above the map
 KEY = (("defense", "Defences"), ("resource", "Resources"), ("army", "Army"), ("builder", "Builders"), ("wall", "Walls"))
@@ -137,7 +138,8 @@ def _draw_building(img: Image.Image, d: ImageDraw.ImageDraw, box, b, cell: int) 
         ty += line_h
 
 
-def render_layout(layout: Layout, cell: int = CELL, margin: int = MARGIN) -> Image.Image:
+def render_layout(layout: Layout, cell: int = CELL, margin: int = MARGIN, marked=()) -> Image.Image:
+    """The blueprint. ``marked``: buildings to outline (what a tweak moved)."""
     size = GRID_SIZE * cell + 2 * margin
     img = Image.new("RGB", (size, size + HEADER), BG)
     d = ImageDraw.Draw(img)
@@ -173,6 +175,11 @@ def render_layout(layout: Layout, cell: int = CELL, margin: int = MARGIN) -> Ima
             d.rectangle([x0 + 1, y0 + 1, x1 - 1, y1 - 1], fill=COLOURS["wall"])
         else:
             _draw_building(img, d, (x0, y0, x1, y1), b, cell)
+    for b in marked:
+        s = get_type(b.type).size
+        x0, y0 = ox + b.x * cell, oy + b.y * cell
+        d.rectangle((x0 - 2, y0 - 2, x0 + s * cell + 2, y0 + s * cell + 2), outline=BG, width=7)
+        d.rectangle((x0, y0, x0 + s * cell, y0 + s * cell), outline=MARK_LINE, width=4)
     # Unsure pieces last, so their outline is on top of everything.
     for b in layout.buildings:
         if unsure(b):
