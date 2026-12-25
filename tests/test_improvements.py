@@ -202,6 +202,21 @@ def test_drop_offsets_are_learnt_per_size():
     assert np.allclose(b.drop(2), [0.6, -0.6]) and np.allclose(b.drop(4), [0.0, 0.0])
 
 
+def test_walls_dont_teach_the_3x3s_their_offset():
+    from basebot.autobuild import DROP_OFFSET, AutoBuilder
+
+    b = AutoBuilder.__new__(AutoBuilder)
+    b.prior = {k: np.array(v) for k, v in DROP_OFFSET.items()}
+    b.seen, b.seen_size = {0: [], 1: []}, {}
+    for _ in range(20):  # walls go first, all on target
+        b.learn_drop(1, b.drop(1))
+    assert np.allclose(b.drop(3), DROP_OFFSET[3]) and np.allclose(b.drop(1), DROP_OFFSET[1])
+    for _ in range(20):  # a device that lifts pieces half a tile further: that still carries over
+        b.learn_drop(1, np.array(DROP_OFFSET[1]) - 0.5)
+    assert np.allclose(b.drop(3), np.array(DROP_OFFSET[3]) - 0.5)
+    assert np.allclose(b.drop(2), DROP_OFFSET[0]) and np.allclose(b.drop(4), DROP_OFFSET[0])
+
+
 def test_auto_label_only_when_its_clear(tmp_path):
     from basebot.autobuild import auto_label
     from basebot.tray import IconLibrary
@@ -367,6 +382,8 @@ def test_build_pace_can_go_back_to_the_old_pauses(monkeypatch):
 
     from basebot import pace
 
+    for k in pace.SAFE:  # whatever this machine's own .env says
+        monkeypatch.delenv(pace.MAIN_VAR + k.upper(), raising=False)
     monkeypatch.setenv("BUILD_PACE", "safe")
     monkeypatch.setenv("BUILD_PACE_PRESS", "0.3")
     p = pace.load()
@@ -377,6 +394,40 @@ def test_build_pace_can_go_back_to_the_old_pauses(monkeypatch):
     assert set(fast) == set(pace.SAFE)
     assert all(fast[k] <= pace.SAFE[k] for k in fast)
     importlib.reload(pace)
+
+
+def test_one_pause_trial_lines_changes_its_own_phase_only_and_is_logged(monkeypatch):
+    from types import SimpleNamespace
+
+    from basebot import pace
+    from basebot.pace import FAST, PACE, SAFE, trial_lines, slow
+
+    dev = SimpleNamespace(settle=FAST["settle"], press=FAST["press"], hold=FAST["hold"], gap=FAST["gap"])
+    for k in FAST:  # whatever this machine's own .env says
+        monkeypatch.delenv(pace.MAIN_VAR + k.upper(), raising=False)
+        monkeypatch.delenv(pace.FILL_VAR + k.upper(), raising=False)
+        monkeypatch.setitem(PACE, k, pace.usual()[k])
+        monkeypatch.setitem(pace.FILL, k, SAFE[k])
+    assert trial_lines() == []
+    with slow(dev):
+        assert trial_lines() == []
+
+    monkeypatch.setenv("BUILD_PACE_PRESS", "0.1")
+    monkeypatch.setitem(PACE, "press", pace.load()["press"])
+    assert trial_lines() == ["--- pauses on trial (build): press 0.1 s (usually 0.15)"]
+    with slow(dev):  # the main build's setting leaves the fill alone
+        assert trial_lines() == [] and dev.press == SAFE["press"] and PACE["press"] == SAFE["press"]
+
+    monkeypatch.setenv("BUILD_FILL_PACE_DROP_STEP", "0.08")
+    monkeypatch.setitem(pace.FILL, "drop_step", pace.load_fill()["drop_step"])
+    with slow(dev):
+        assert trial_lines() == ["--- pauses on trial (fill): drop_step 0.08 s (usually 0.12)"]
+        assert PACE["drop_step"] == 0.08 and dev.hold == SAFE["hold"]
+    assert pace.load()["drop_step"] == FAST["drop_step"]  # and the other way round
+
+    monkeypatch.setenv("BUILD_PACE_PRES", "0.1")  # a slip in the name or the number shows too
+    monkeypatch.setenv("BUILD_PACE_HOLD", "0,08")
+    assert [s.split(":")[0].strip() for s in trial_lines()[1:]] == ["BUILD_PACE_HOLD does nothing", "BUILD_PACE_PRES does nothing"]
 
 
 def test_the_fill_uses_the_old_pauses_and_the_build_the_quick_ones():

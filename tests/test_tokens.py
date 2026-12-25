@@ -349,7 +349,7 @@ def test_a_finished_build_is_saved_and_shared_without_a_button(tmp_path, monkeyp
     asyncio.run(botmod._run_build(bot, main, Status(), base(), "t", None, user(ALICE)))
     assert shares == [True]
     assert any("Saving & sharing" in t for t in edits)
-    assert link in sent[-1]["embed"].description
+    assert link in sent[-1]["embeds"][0].description
     assert [b.url for b in sent[-1]["view"].children] == [link]  # straight into the game, no Save & share
 
     # Saving fails: the result says why, with the button to try again.
@@ -361,7 +361,7 @@ def test_a_finished_build_is_saved_and_shared_without_a_button(tmp_path, monkeyp
     asyncio.run(botmod._run_build(bot, main, Status(), base(), "t", None, user(ALICE)))
     view = sent[-1]["view"]
     assert isinstance(view, botmod.SaveShareView) and view.save_share.label == "Try Save & share again"
-    assert "Not saved yet" in [f.name.split(" ", 1)[1] for f in sent[-1]["embed"].fields][0]
+    assert "Not saved yet" in [f.name.split(" ", 1)[1] for f in sent[-1]["embeds"][0].fields][0]
 
     # Switched off: the old button, and nothing saved.
     bot.auto_share = False

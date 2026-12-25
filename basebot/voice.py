@@ -25,8 +25,13 @@ BUILT = [
     "Copied! Nobody will be able to tell the difference.",
 ]
 
+BUILT_NEARLY = [  # some pieces aren't where they belong
+    "Built it! A few pieces still need you: they're listed below.",
+    "Nearly the same base. What's listed below needs moving.",
+]
+
 WELCOME = [
-    "Hi! I'm Mimikyu. Show me any base and I'll copy it for you.",
+    "Hi! I'm Mimikyu. Show me a base and I'll copy it for you.",
     "Hello! I'm Mimikyu: I copy bases, so you don't have to drag 300 walls about.",
 ]
 
@@ -50,8 +55,8 @@ def scanned(pick: Pick | None = None) -> str:
     return say(SCANNED, pick)
 
 
-def built(pick: Pick | None = None) -> str:
-    return say(BUILT, pick)
+def built(pick: Pick | None = None, nearly: bool = False) -> str:
+    return say(BUILT_NEARLY if nearly else BUILT, pick)
 
 
 def welcome(back: bool = False, pick: Pick | None = None) -> str:

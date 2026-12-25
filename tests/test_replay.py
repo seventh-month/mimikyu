@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 
 from basebot import replay
+from basebot.device import DeviceError
 from basebot.share import UI_DIR
 
 def _screen(*parts):
@@ -75,6 +76,19 @@ def no_waiting(monkeypatch):
     monkeypatch.setattr(time, "sleep", lambda s: None)
 
 
+class Clock:
+    """Time that passes only while something waits."""
+
+    def __init__(self, monkeypatch):
+        self.now = 1000.0
+        monkeypatch.setattr(time, "time", lambda: self.now)
+        monkeypatch.setattr(time, "sleep", self.sleep)
+
+    def sleep(self, s):
+        assert s >= 0
+        self.now += s
+
+
 def test_wont_leave_a_screen_it_doesnt_know():
     game = FakeGame()
     game.state = "paused"
@@ -137,7 +151,7 @@ def test_replay_scan_failures(tmp_path):
 
     stranger = _interaction(7)  # no whitelist, no tokens
     assert not asyncio.run(replay_scan(bot, stranger, LINK))
-    assert stranger.sent == ["You aren't on the whitelist for /scan, and have no tokens."]
+    assert stranger.sent == ["You can't scan bases yet: ask an admin for tokens."]
     assert len(game.intents) == 1
 
 
@@ -221,25 +235,261 @@ def test_opens_a_replay_link_in_the_game():
 def test_plays_6s_for_decorations_to_clear_then_pauses(monkeypatch):
     """Decorations confuse the scan and clear only while the replay plays: it plays 6s, then is
     paused for the screenshot."""
-    events = []
-    monkeypatch.setattr(time, "sleep", lambda s: events.append(("sleep", s, game.state)))
-    game = FakeGame()
-    shot, tap = game.screenshot, game.tap
+    clock, game, events = Clock(monkeypatch), FakeGame(), []
+    shell, tap = game.shell, game.tap
 
-    def screenshot():
-        events.append(("shot", game.state))
-        return shot()
+    def opened(*args):
+        if args[0].startswith("am start"):
+            events.append(("open", clock.now))
+        return shell(*args)
 
     def tapped(x, y):
-        events.append(("tap", game.state))
+        events.append((game.state, clock.now))
         tap(x, y)
 
-    game.screenshot, game.tap = screenshot, tapped
+    game.shell, game.tap = opened, tapped
     frame = replay.capture_replay_link(game, LINK, log=lambda m: None)
     assert replay.DECORATION_WAIT == 6
-    wait = events.index(("sleep", 6.0, "replay"))  # playing, not paused
-    assert events[wait + 1] == ("tap", "replay")  # then the pause
+    assert [what for what, _ in events] == ["open", "replay", "paused"]  # playing, then the pause, then Return Home
+    assert events[1][1] - events[0][1] == pytest.approx(6)
     assert replay._find(frame, "replay_play_button.png") is not None  # taken paused
+
+
+def test_screenshots_on_the_way_never_make_the_wait_longer(monkeypatch):
+    clock, game = Clock(monkeypatch), FakeGame()
+    game.state, shot, start = "replay", game.screenshot, clock.now
+    assert len(replay._watch(game, 6)) == 24 and clock.now == start + 6
+
+    def slow():
+        clock.now += 0.9
+        return shot()
+
+    game.screenshot, start = slow, clock.now
+    assert len(replay._watch(game, 6)) == 6 and clock.now == pytest.approx(start + 6)
+
+    def broken():
+        raise DeviceError("no screenshot")
+
+    game.screenshot, start = broken, clock.now
+    assert replay._watch(game, 6) == [] and clock.now == start + 6
+
+
+# ---- the replay's own text over the base --------------------------------------
+
+class TextOverBase(FakeGame):
+    """A replay whose text and troop cards stay put on the screen while the base under them moves
+    with a drag, as far as ``reach`` lets it: pixels to the left, to the right and up. By default as
+    far as the game let it go live on 2026-12-25 (to the right: taken to be the same as left)."""
+
+    def __init__(self, reach=(145, 145, 63)):
+        super().__init__()
+        rng = np.random.default_rng(5)
+        self.world = cv2.resize(rng.integers(0, 255, (100, 140, 3), np.uint8), (2800, 2000), interpolation=cv2.INTER_CUBIC)
+        self.world[..., 0] //= 3  # little blue, so nothing on it is purple like a hero's level bar
+        self.moved, self.reach, self.drags = (0, 0), reach, []
+
+    def base(self):
+        """The base as it is on screen, with nothing over it."""
+        x, y = 600 - self.moved[0], 300 - self.moved[1]
+        return self.world[y:y + 1200, x:x + 1600].copy()
+
+    def scene(self):
+        """The base with whatever stands on it."""
+        return self.base()
+
+    def screenshot(self):
+        if self.state not in ("replay", "paused"):
+            return super().screenshot()
+        img = self.scene()
+        cv2.putText(img, "Legend I", (735, 915), 0, 1, (0, 160, 255), 6)
+        cv2.putText(img, "Replay ends in:", (720, 946), 0, 0.7, (200, 190, 255), 4)
+        cv2.putText(img, "2m 19s", (712, 995), 0, 1.5, (255, 255, 255), 10)
+        img[1025:1200, 220:1330] = 90  # troop cards
+        for name, x, y in self._parts():
+            t = cv2.imread(str(UI_DIR / name))
+            img[y:y + t.shape[0], x:x + t.shape[1]] = t
+        return img
+
+    def drag_path(self, points, step=0.15):
+        self.drags.append((self.state, points))
+        dx, dy = points[-1] - points[0]
+        left, right, up = self.reach
+        self.moved = (int(np.clip(self.moved[0] + dx, -left, right)), int(np.clip(self.moved[1] + dy, -up, 0)))
+
+
+def _captured(game, about="uncovered"):
+    """(the first screenshot of the paused replay, the base on it with nothing over it, what the
+    capture gave, what it logged ``about`` the text or the heroes)"""
+    clean, paused, shot, said = game.base(), [], game.screenshot, []
+
+    def screenshot():
+        frame = shot()
+        if game.state == "paused" and not game.drags:
+            paused.append(frame)
+        return frame
+
+    game.screenshot = screenshot
+    frame = replay.capture_replay_link(game, LINK, log=said.append)
+    assert game.state == "village"  # home again, whatever happened
+    return paused[-1], clean, frame, next((s for s in said if about in s), "")
+
+
+def test_the_base_under_the_replays_text_is_filled_in():
+    """The game stops the view before one drag has cleared the text: a drag each way does it."""
+    game = TextOverBase()
+    first, clean, frame, said = _captured(game)
+    text = replay._text(frame)
+    assert (first[text] != clean[text]).any()  # it was covered
+    assert (frame[text] == clean[text]).all()
+    assert (frame[~text] == first[~text]).all()  # and nothing else was touched
+    assert said == ("uncovered 100% of the base under the replay's text (the view moved: (-145, -63), then (145, -63))")
+
+
+def test_one_drag_is_enough_if_the_view_goes_far_enough():
+    game = TextOverBase(reach=(500, 500, 0))  # sideways only
+    _, clean, frame, _ = _captured(game)
+    text = replay._text(frame)
+    text[round(replay.TROOPS_TOP * 1200):] = False  # what's level with "Troops Available" stays covered
+    assert (frame[text] == clean[text]).all()
+
+    game = TextOverBase(reach=(500, 500, 300))
+    _, clean, frame, _ = _captured(game)
+    text = replay._text(frame)
+    assert (frame[text] == clean[text]).all() and len(game.drags) == 1
+
+
+def test_what_no_screenshot_shows_stays_as_it_was():
+    game = TextOverBase(reach=(145, 0, 63))  # as if the view couldn't go the other way
+    first, clean, frame, said = _captured(game)
+    text = replay._text(frame)
+    shown = (frame == clean).all(axis=2)
+    assert (shown | (frame == first).all(axis=2))[text].all()  # the base, or the text: nothing made up
+    assert 0.6 < shown[text].mean() < 1 and "uncovered 100%" not in said
+
+
+def test_the_drags_start_on_the_scenery_and_nothing_new_is_pressed():
+    game = TextOverBase()
+    _captured(game)
+    assert [(state, x > 1300) for state, x, _ in game.taps] == [("replay", True), ("paused", False)]  # pause, Return Home
+    assert [state for state, _ in game.drags] == ["paused", "paused"]
+    (right, _), (left, _) = (points[0::4] for _, points in game.drags)
+    assert 1300 < right[0] < 1550 and 400 < right[1] < 940  # above the Replay label and the buttons
+    assert 230 < left[0] < 450 and 700 < left[1] < 960  # clear of the chat button, Return Home and the troops
+    assert all(np.hypot(*(points[-1] - points[0])) > 200 for _, points in game.drags)  # a drag, not a press
+
+
+def test_a_drag_the_game_ignores_leaves_the_one_screenshot():
+    first, _, frame, said = _captured(TextOverBase(reach=(0, 0, 0)))
+    assert (frame == first).all() and said.startswith("uncovered 0%")
+
+
+class Breaks(TextOverBase):
+    """Something goes wrong at drag number ``at``."""
+
+    def __init__(self, how, at):
+        super().__init__()
+        self.how, self.at = how, at
+
+    def drag_path(self, points, step=0.15):
+        super().drag_path(points, step)
+        if len(self.drags) != self.at:
+            return
+        if self.how == "error":
+            raise DeviceError("a drag stopped half way")
+        if self.how == "popup":  # something the bot doesn't know comes up instead
+            self.state = "popup"
+        if self.how == "elsewhere":  # the view jumped or zoomed: nothing to line up
+            self.world = self.world[::-1, ::-1].copy()
+
+
+@pytest.mark.parametrize("how, why", [("error", "a drag stopped half way"), ("popup", "the paused replay went away"),
+                                      ("elsewhere", "can't be lined up")])
+def test_a_drag_going_wrong_leaves_what_there_was(how, why):
+    first, _, frame, said = _captured(Breaks(how, at=1))
+    assert (frame == first).all() or how == "elsewhere"  # there the second drag may still do some good
+    assert why in said
+    first, clean, frame, said = _captured(Breaks(how, at=2))  # what the first drag showed is kept
+    text = replay._text(frame)
+    assert (frame[~text] == first[~text]).all() and why in said
+    assert 0.6 < (frame == clean).all(axis=2)[text].mean() < 1
+
+
+def test_a_screenshot_of_another_size_is_not_used():
+    frame = TextOverBase().base()
+    assert replay._view_moved(frame, frame) == (0, 0) and replay._view_moved(frame, frame[:1100]) is None
+
+
+# ---- the base's own heroes in front of its buildings ---------------------------
+
+class HeroOverBase(TextOverBase):
+    """A hero stands at 700, 480 until ``leaves`` (seconds into the replay), then walks as far as
+    ``walk`` in a second. There are decorations until ``cleared``, one beside where it mostly ends up;
+    with ``things`` 1 there's only one, far from the hero."""
+
+    BAR = (152, 48, 128)  # a level bar's colour in the game
+    DECORATIONS = ((830, 540), (400, 575), (1200, 575))
+
+    def __init__(self, monkeypatch, leaves=3.0, cleared=0.0, walk=(80, 0), things=3):
+        super().__init__()
+        self.clock, self.leaves, self.cleared, self.walk = Clock(monkeypatch), leaves, cleared, walk
+        self.decorations = self.DECORATIONS[-things:]
+        self.things = np.random.default_rng(6).integers(0, 255, (62, 50, 3), np.uint8)
+
+    def shell(self, *args):
+        if args[0].startswith("am start"):
+            self.opened = self.clock.now
+        return super().shell(*args)
+
+    def scene(self):
+        if self.state == "replay":  # once it's paused, nothing moves
+            self.at = self.clock.now - self.opened
+        img, (dx, dy) = self.base(), self.moved
+        for x, y in self.decorations if self.at < self.cleared else ():
+            img[y - 25:y + 25, x - 25:x + 25] = self.things[:50]
+        gone = np.clip(self.at - self.leaves, 0, 1)
+        x, y = 700 + dx + int(self.walk[0] * gone), 480 + dy + int(self.walk[1] * gone)
+        img[y + 8:y + 70, x - 20:x + 20] = self.things[:, :40]
+        img[y - 2:y + 3, x - 18:x + 19] = self.BAR
+        return img
+
+
+@pytest.mark.parametrize("leaves, cleared, things, used", [(1.5, 0, 3, 24), (4.5, 4, 3, 8), (1.5, 5, 1, 24)])
+def test_the_base_behind_a_hero_is_filled_in(monkeypatch, leaves, cleared, things, used):
+    """From the screenshots in which it was farthest off, though it's in the way on most of them (the
+    first case); those with decorations on them, most of them again in the second, don't count. One
+    thing going on its own (the third) is a decoration that moves, not decorations clearing."""
+    game = HeroOverBase(monkeypatch, leaves, cleared, things=things)
+    first, clean, frame, said = _captured(game, "heroes")
+    assert any(abs(x0 - 762) <= 1 and (y0, y1) == (478, 483) for x0, y0, _, y1 in replay._level_bars(first))
+    near, text = replay._near(replay._level_bars(first)), replay._text(first)
+    assert (first[near] != clean[near]).any()
+    assert (frame[near] == clean[near]).all()
+    assert (frame[~near & ~text] == first[~near & ~text]).all()  # and nothing else was touched
+    assert said.startswith("filled in the base behind its own heroes") and f"from {used} of 24" in said
+    assert [state for state, _, _ in game.taps] == ["replay", "paused"]  # pause, Return Home: nothing new
+
+
+def test_where_a_heros_level_bar_was_shows_the_base_again(monkeypatch):
+    """The hero ends up closer to that spot than it was while its bar lay over it."""
+    first, clean, frame, _ = _captured(HeroOverBase(monkeypatch, walk=(46, -48)), "heroes")
+    bar = np.s_[478:483, 682:719]
+    assert (frame[bar] == clean[bar]).all()
+
+
+@pytest.mark.parametrize("leaves, cleared, why", [(99, 0, "from 24 of 24"), (3, 5, "only 4 of 24")])
+def test_a_hero_stays_on_if_it_never_moves_or_too_few_screenshots_are_left(monkeypatch, leaves, cleared, why):
+    first, _, frame, said = _captured(HeroOverBase(monkeypatch, leaves, cleared), "heroes")
+    text = replay._text(frame)
+    assert (frame[~text] == first[~text]).all() and why in said
+
+
+def test_whatever_goes_wrong_with_the_heroes_leaves_the_screenshot(monkeypatch):
+    game = HeroOverBase(monkeypatch)
+    game.state, game.at = "paused", 6.0
+    frame, said = game.screenshot(), []
+    assert replay._behind_heroes(frame, [frame[:1100]] * 24, said.append) is frame  # not the same size
+    assert said[0].startswith("left the base's own heroes on: ")
+    assert replay._behind_heroes(frame[:1100], [frame[:1100]] * 24, said.append).shape == (1100, 1600, 3)
 
 
 def test_an_expired_link_says_so_and_goes_home(monkeypatch):

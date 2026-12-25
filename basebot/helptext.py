@@ -59,8 +59,10 @@ def _scan(v: Viewer) -> str:
         "(MP4, MOV, WEBM, up to 50 MB), **or**\n"
         "\N{BULLET} a **replay link** in `replay_link`: in the game, battle log, the share icon next to "
         "**Replay**, then **Share link**.\n"
-        "You get a blueprint picture of the base back.\n\n"
+        "You get a blueprint picture of the base back, and the screenshot with everything it read outlined: "
+        "a building without an outline was missed.\n\n"
         "**Tips**\n"
+        "\N{BULLET} Town Hall 19 bases only: the bot can't read or build other levels.\n"
         "\N{BULLET} Zoom all the way out with the whole base on screen.\n"
         "\N{BULLET} For a replay, the first few seconds before troops land are enough.\n"
         "\N{BULLET} `image2`–`image4`: close-ups of parts hidden behind tall buildings fill in what the first "
@@ -75,7 +77,7 @@ def _scan(v: Viewer) -> str:
         + "\N{BULLET} **layout.json**: every piece and its tile, to fix by hand and build with `/build`.\n"
         + ("\N{BULLET} **Build it**: build it in the game (see `/help build`).\n" if v.building else "")
         + ("\n**Check the card**: anything that can't be built as read is listed under **Fix before "
-           "building**, and pieces the scan wasn't sure of are outlined in yellow dashes. Traps and Hidden "
+           "building**, buildings the scan didn't find under **Missing**, and pieces the scan wasn't sure of are outlined in yellow. Traps and Hidden "
            "Teslas can't be seen in a screenshot: a build puts them in free space.")
         + ("\nIf the base was built before, the card says **Already built** with its link, so you needn't "
            "build it again" + (" (and the scan is free)." if v.pays else ".") if v.building else "")
@@ -95,13 +97,14 @@ def _build(v: Viewer) -> str:
             "When it's done, check the result, then press **Save & share** for the link.")
     return (
         "**Build it** (under a scan), `/build code:` with a code from the editor, or `/build layout:` with a "
-        "`layout.json` builds the base in the game for you.\n\n"
+        "`layout.json` builds the base in the game for you. Town Hall 19 bases only.\n\n"
         "**How it goes**\n"
         "\N{BULLET} Walls go first, in straight runs; then the buildings; then traps and anything left in "
         "free space.\n"
-        "\N{BULLET} A full base takes about 10–15 min. The progress card updates as it goes.\n"
+        "\N{BULLET} A full base takes about 15 min. The progress card updates as it goes.\n"
         f"\N{BULLET} {done}\n"
-        "\N{BULLET} Pieces that missed their spot are listed on the result as **Place by hand** (traps and "
+        "\N{BULLET} The finished base is scanned again and checked against the blueprint. Pieces that missed "
+        "their spot are listed on the result as **Place by hand**, with which way to move them (traps and "
         "Hidden Teslas aren't listed: where they go hardly matters).\n\n"
         "**Cancel build** on the progress card stops it after the piece being placed. Nothing is saved; "
         "`/resume` carries on from there.\n\n"
@@ -339,7 +342,7 @@ def _admin_commands(v: Viewer) -> str:
             lines.append("\N{BULLET} `/season end date` / `/season auto`: when the season (and its passes) ends")
     lines += ["", "**The bot**",
               "\N{BULLET} `/stats [days]`: how builds have gone (times, accuracy, what's missed)",
-              "\N{BULLET} `/dashboard`: scans, builds, shared bases and members over time, as a page to open",
+              "\N{BULLET} `/dashboard`: scans, builds, shared bases and members over time, as a picture and a page to open",
               "\N{BULLET} `/issues [days]`: members' reports and the errors the bot logged; `done` closes a report",
               "\N{BULLET} `/servers`: the servers it's in · `/announce`: send an update to all of them",
               "\N{BULLET} Admin commands are hidden from the `/` menu of members without Administrator; "

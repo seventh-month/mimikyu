@@ -27,13 +27,14 @@ import json
 import threading
 import time
 from dataclasses import dataclass, field, replace
+from functools import lru_cache
 from pathlib import Path
 from typing import Callable, Protocol
 
 import cv2
 import numpy as np
 
-from .pace import PACE
+from .pace import PACE, trial_lines, quick_slides
 from .catalogue import CATALOGUE, GRID_SIZE, get_type
 from .grid import VillageGrid
 from .layout import Building, Layout
@@ -56,6 +57,7 @@ class StepResult:
     status: str  # placed | corrected | misplaced | not_found | failed
     landed: tuple[int, int] | None = None
     note: str = ""
+    sure: bool = False  # a scan of the finished base says so too (recheck.py)
 
 
 @dataclass
@@ -95,10 +97,20 @@ REMOVE_TAP = 0.35
 # All the pauses live in basebot/pace.py (read at each drop: the fill slows them down).
 DROP_STEP = PACE["drop_step"]
 # Where a dropped building's footprint centre lands relative to the finger, in tiles
-# (measured on MuMu, 1600x1200, fully zoomed out), for odd-sized footprints (walls, 3x3)
-# and even ones (2x2, 4x4), which the game snaps half a tile differently. Learnt further
-# while building.
-DROP_OFFSET = {1: (-1.5, -1.0), 0: (-1.5, -1.5)}
+# (measured on MuMu, 1600x1200, fully zoomed out), for odd-sized footprints (1: walls and
+# other odd sizes without their own entry) and even ones (0: 2x2, 4x4), which the game snaps
+# half a tile differently. Learnt further while building, but only from drops that miss: one
+# that lands on target snaps to whole tiles, so it only says this is within half a tile of the
+# truth. So it has to start near the middle of what works.
+# 3x3s used the walls' x of -1.5 until 2026-12-25, close to the limit for them: the grid reads
+# up to 0.15 of a tile out at the village's edges, which took those planned at x = 0 over it,
+# one tile in (27 of 149, against under 2% from x = 6 on). The two builds that happened to run
+# at -1.2 to -1.4: 0 of 90. Walls are centred at -1.5 (0.8% miss, both ways alike).
+DROP_OFFSET = {1: (-1.5, -1.0), 3: (-1.3, -1.0), 0: (-1.5, -1.5)}
+# A landing further than this from where a piece should have gone, in tiles, teaches the aim nothing:
+# the offset can't be that far out. Learning from such misreadings took the 3x3s' aim two tiles off
+# (2026-12-25), and every building after with it.
+DROP_LEARN_MOST = 1.6
 # Score bonus for the intended tile when reading where a building landed.
 TARGET_PRIOR = 4
 # A tile holds a new wall when the back half of its footprint changed by more than this (mean
@@ -107,7 +119,10 @@ TARGET_PRIOR = 4
 # (2026-12-21, classic and colosseum lawns, level 1 and 18 walls): new walls 79-119; grass
 # rings, the tile past a run's end and tiles behind a wall at most 48. (The whole middle of
 # the tile: walls down to 53 on the colosseum lawn, others up to 61.)
-WALL_SEEN = 64
+# 55 since 2026-12-25: a line of level 1 walls measured 62-92, and 64 cut it short at the ninth.
+WALL_SEEN = 55
+# A fainter tile still counts when the row is seen to go on past it: the game lays unbroken lines.
+WALL_FAINT, WALL_GAP = 40, 3
 WALL_SAMPLES = (0.15, 0.3, 0.45)
 # A wall's big arrow shows when the spots ARROW_CHECKS tiles out changed by more than this on
 # average. The big arrows pulse in and out (~1.2 s): measured 46-116 there over a pulse; the
@@ -139,7 +154,21 @@ def _hipass(img: np.ndarray) -> np.ndarray:
     return g - cv2.GaussianBlur(g, (0, 0), 6)
 
 
-INPUTS = ("tap", "drag", "drag_path", "drag_tap")
+INPUTS = ("tap", "drag", "drag_path", "drag_tap", "slide")
+
+
+# The least time the game gets between one input settling and the next press: before a card is
+# picked up, and before a tap that follows a drop. The picture work used to take this long; now it
+# takes a few ms, so the rest is asked for. A build at 0.2 s put down 444 of 444 pieces
+# (2026-12-25); traps at about 0.17 s went missing (2026-12-22).
+REST, REST_TAP = 0.2, 0.1
+
+
+class ViewLost(Exception):  # not a RuntimeError: the bot reads those as "the build didn't start"
+    """The village isn't where it was on screen, and where it is can't be told."""
+
+
+VIEW_LOOKS = 4  # screenshots looked at, half a second apart, before the view counts as lost
 
 
 class TimedScreen:
@@ -152,6 +181,14 @@ class TimedScreen:
         self.calls: dict[str, int] = {}
         self.secs: dict[str, float] = {}
         self.last: np.ndarray | None = None
+        self.input_done = 0.0  # when the latest input had settled
+
+    def rest_left(self, seconds: float) -> float:
+        """How much longer until the latest input is ``seconds`` old (0 for a pretend device,
+        which has no pauses of its own)."""
+        if not getattr(self._screen, "settle", 0):
+            return 0.0
+        return max(0.0, self.input_done + seconds - time.perf_counter())
 
     def __getattr__(self, name):
         f = getattr(self._screen, name)
@@ -167,6 +204,8 @@ class TimedScreen:
             finally:
                 self.calls[name] = self.calls.get(name, 0) + 1
                 self.secs[name] = self.secs.get(name, 0.0) + time.perf_counter() - t
+                if name in INPUTS:
+                    self.input_done = time.perf_counter()
             if name == "screenshot":
                 self.last = out
             return out
@@ -176,15 +215,19 @@ class TimedScreen:
 def still_frame(screen: Screen, tries: int = 0, prev: np.ndarray | None = None) -> tuple[np.ndarray, Tray]:
     """Screenshot once the tray has stopped sliding, with its cards found. ``prev``: a
     screenshot taken since the last input, which counts as the first of the two that must
-    agree (the time it took to get here stands in for the first pause)."""
+    agree. The second is never taken before the game has had its ``REST``."""
     tries = tries or max(10, round(2.5 / max(PACE["still"], 0.01)))  # about 2.5 s in all
     first = prev is None
     if first:
         prev = screen.screenshot()
     err: Exception | None = None
+    rest = screen.rest_left(REST) if isinstance(screen, TimedScreen) else 0.0
     for i in range(tries):
-        if first or i > 0:
-            time.sleep(PACE["still"])
+        pause = PACE["still"] if first or i > 0 else 0.0
+        if i == 0:
+            pause = max(pause, rest)
+        if pause:
+            time.sleep(pause)
         cur = screen.screenshot()
         try:
             tray = find_tray(cur)
@@ -206,6 +249,41 @@ def scroll_tray(screen: Screen, frame: np.ndarray, tray: Tray, direction: int) -
     a, b = (0.75 * w, 0.25 * w) if direction > 0 else (0.25 * w, 0.75 * w)
     screen.drag(a, y, b, y, ms=1200)
     time.sleep(PACE["tray"])  # let the tray stop
+
+
+# The tray always lists pieces in one order: walls first, the traps at the end with Tornado Trap
+# the last of them, then Giga Bomb, then the decorations, which are never placed. (No saved tray
+# of 830 had a piece to the right of a Tornado Trap or a decoration.)
+LAST_PIECE, LAST_TRAP = "giga_bomb", "tornado_trap"
+
+
+def shows_last_piece(tray: Tray) -> bool:
+    """Is there nothing to place to the right of the cards on screen? Known from the tray's own
+    order, so the decorations needn't be slid through to find out."""
+    names = [c.label for c in tray.cards]
+    for i, name in enumerate(names):
+        rest = names[i + 1:]
+        if any(k not in (None, IGNORE) for k in rest):
+            continue  # a piece further on: this card isn't past the last one
+        if name == LAST_PIECE:
+            return True
+        if name == LAST_TRAP:
+            return bool(rest)  # the next card is on screen too: Giga Bomb would be there
+        if name == IGNORE:
+            return IGNORE in rest  # two of them: one could be a piece misread
+    return False
+
+
+CARRIED = 0.93  # a card still on screen after a slide matches 0.97 or more; another card, 0.82 at most
+
+
+def carried(before: np.ndarray, tray: Tray, after: np.ndarray, direction: int) -> bool:
+    """Is the furthest whole card on ``before`` (the way the tray went) still whole on ``after``?
+    Then no card went by without being on one of the two pictures."""
+    c = tray.cards[-1 if direction > 0 else 0]
+    strip = after[max(0, tray.y0 - 3): tray.y1 + 4]
+    # (its picture only: the tray's scroll arrows sit over the edge of the first and last cards)
+    return float(cv2.matchTemplate(strip, c.icon(before), cv2.TM_CCOEFF_NORMED).max()) >= CARRIED
 
 
 def card_picture(card: Card, frame: np.ndarray) -> np.ndarray:
@@ -298,16 +376,60 @@ def transformed(grid: VillageGrid, M: np.ndarray) -> VillageGrid:
 
 def tiles_changed(grid: VillageGrid, before: np.ndarray, after: np.ndarray, tray_top: int) -> np.ndarray:
     """44x44 bool map of tiles whose centre area changed between two screenshots."""
+    corners = tuple(tuple(map(float, p)) for p in (grid.top, grid.right, grid.bottom, grid.left))
+    ys, xs, visible = _tile_samples(corners, after.shape[:2], int(tray_top))
+    # Only the pixels looked at are compared, not the whole picture.
+    diff = np.abs(before[ys, xs].astype(np.int16) - after[ys, xs]).max(axis=-1).astype(np.float32)
+    return (diff.mean(axis=2) > 18) & visible
+
+
+@lru_cache(maxsize=16)
+def _tile_samples(corners, shape: tuple[int, int], tray_top: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Nine pixels in the middle of every tile (rows, columns), and which tiles are all on screen."""
     u = np.array([0.3, 0.5, 0.7])
     tx, ty, du, dv = np.meshgrid(np.arange(GRID_SIZE), np.arange(GRID_SIZE), u, u, indexing="ij")
-    pts = grid.to_px(np.stack([tx + du, ty + dv], axis=-1).reshape(-1, 2)).reshape(GRID_SIZE, GRID_SIZE, 9, 2)
-    h, w = after.shape[:2]
+    pts = VillageGrid(*corners).to_px(np.stack([tx + du, ty + dv], axis=-1).reshape(-1, 2))
+    pts = pts.reshape(GRID_SIZE, GRID_SIZE, 9, 2)
+    h, w = shape
     xs = pts[..., 0].astype(int)
     ys = pts[..., 1].astype(int)
     visible = ((xs >= 0) & (xs < w) & (ys >= 0) & (ys < tray_top)).all(axis=2)
-    diff = cv2.absdiff(before, after).max(axis=2).astype(np.float32)
-    vals = diff[ys.clip(0, h - 1), xs.clip(0, w - 1)].mean(axis=2)
-    return (vals > 18) & visible
+    return ys.clip(0, h - 1), xs.clip(0, w - 1), visible
+
+
+class Scenery:
+    """Has the view moved since ``frame``? A look at a few thousand sharp points of the scenery
+    outside the village: a move of even part of a pixel changes most of them, and nothing else
+    does (someone walking past changes a few; a popup dims them all, which counts as moved, so
+    it's worked out properly). Working out how far the view moved takes 80-100 ms, which every
+    piece paid though it hardly ever moves; this takes about 1 ms."""
+
+    POINTS = 3000
+    SHARP = 24  # least change from one pixel to the next at a point, in grey levels
+    SAME = 3.0  # most the middle point may differ by with nothing moved, in grey levels
+
+    def __init__(self, frame: np.ndarray, grid: VillageGrid, tray_top: int):
+        h, w = frame.shape[:2]
+        mask = np.ones((h, w), np.uint8)
+        cv2.fillConvexPoly(mask, np.int32([grid.top, grid.right, grid.bottom, grid.left]), 0)
+        mask = cv2.erode(mask, np.ones((61, 61), np.uint8))
+        mask[max(0, tray_top - 5):] = 0
+        mask[: int(0.08 * h)] = 0  # title bar
+        for x0, y0, x1, y1 in HUD_BOXES:  # buttons stay put when the view moves
+            mask[int(y0 * h): int(y1 * h), int(x0 * w): int(x1 * w)] = 0
+        grey = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        # Sharp both ways, so a move either way shows. (Sobel adds up 8 pixels' worth.)
+        sharp = np.minimum(np.abs(cv2.Sobel(grey, cv2.CV_32F, 1, 0)), np.abs(cv2.Sobel(grey, cv2.CV_32F, 0, 1))) / 8
+        ys, xs = np.nonzero((mask > 0) & (sharp > self.SHARP / 2))
+        keep = np.linspace(0, len(ys) - 1, min(self.POINTS, len(ys))).astype(int)
+        self.ys, self.xs, self.shape = ys[keep], xs[keep], frame.shape
+        self.was = frame[self.ys, self.xs].astype(np.int16)
+
+    def same(self, frame: np.ndarray) -> bool:
+        """Is the view on ``frame`` just where it was? False when there's too little to tell by."""
+        if frame.shape != self.shape or len(self.ys) < 300:
+            return False
+        return float(np.median(np.abs(frame[self.ys, self.xs] - self.was).max(axis=1))) <= self.SAME
 
 
 def frame_view(screen, ref: np.ndarray, ref_grid: VillageGrid, tray_top: int,
@@ -390,6 +512,7 @@ class AutoBuilder:
         self.library = library
         self.bad_tiles = np.zeros((GRID_SIZE, GRID_SIZE), bool)  # under fill drops the game refused
         self.tray_labels: set[str] = set()  # every card label seen in the tray (see survey_tray)
+        self.known_cards: set[str] = set()  # the same over the whole build: the fill starts tray_labels afresh
         # While not None, pictures of tray cards no labelled icon matches (see fill)
         self.unknown_icons: list[np.ndarray] | None = None
         self.unrecognised: list[Path] = []  # where the fill saved the cards it couldn't name
@@ -400,10 +523,13 @@ class AutoBuilder:
         self.log = log
         self.max_corrections = max_corrections
         self.ref: np.ndarray | None = None  # first screenshot, for spotting camera drift
-        # Footprint centre minus finger, in tiles, per size parity (1 = odd, 0 = even).
+        self.scenery: Scenery | None = None  # as it was when the view was last worked out
+        # Footprint centre minus finger, in tiles, per size parity (1 = odd, 0 = even), or for
+        # one size where it has its own.
         prior = drop_offset or DROP_OFFSET
         self.prior = {k: np.array(v, float) for k, v in prior.items()}
-        # Where checked drops really landed relative to the finger, per parity. Landings snap
+        # Where checked drops really landed relative to the finger, per parity, less their size's
+        # starting value (walls go down first: theirs mustn't replace the 3x3s'). Landings snap
         # to whole tiles, so each is the true offset plus up to half a tile either way; their
         # average finds the true offset even when it sits right on a snapping boundary.
         self.seen: dict[int, list[np.ndarray]] = {0: [], 1: []}
@@ -431,6 +557,9 @@ class AutoBuilder:
         self.planned = np.zeros((GRID_SIZE, GRID_SIZE), bool)
         self.planned_walls = np.zeros((GRID_SIZE, GRID_SIZE), bool)
         self.tray_dir = 1  # +1 reveals cards further right
+        # Quick slides of the tray (see slide_tray): on until one passes a card or is ignored.
+        self.quick_slides = quick_slides()
+        self.quick_slid = self.quick_tried = False  # one has worked; the last slide was one
         self.exhausted: set[str] = set()
         self.failures: dict[str, int] = {}  # failed drops in a row, per type
         self.last_still: np.ndarray | None = None  # the latest still picture of the map (kept if the build stops)
@@ -440,28 +569,23 @@ class AutoBuilder:
     # ---- geometry -------------------------------------------------------
     SIZE_SAMPLES = 3  # checked drops of one size before they're trusted over its parity's
 
+    def prior_for(self, size: int) -> np.ndarray:
+        return self.prior[size if size in self.prior else size % 2]
+
     def drop(self, size: int) -> np.ndarray:
         own = self.seen_size.get(size, [])
         if len(own) >= self.SIZE_SAMPLES:
             return np.mean(own[-15:], axis=0)
         seen = self.seen[size % 2]
         if len(seen) < 2:
-            return self.prior[size % 2]
-        return np.mean(seen[-15:], axis=0)
+            return self.prior_for(size)
+        return self.prior_for(size) + np.mean(seen[-15:], axis=0)
 
     def learn_drop(self, size: int, seen: np.ndarray) -> None:
-        self.seen[size % 2].append(seen)
+        if np.abs(seen - self.prior_for(size)).max() > DROP_LEARN_MOST:
+            return  # a misreading (or the view moved), not how the game lifts a piece
+        self.seen[size % 2].append(seen - self.prior_for(size))
         self.seen_size.setdefault(size, []).append(seen)
-
-    def move_building(self, src: np.ndarray, dst: np.ndarray, desel) -> None:
-        """Select a placed building and drag it. The game ignores drags of a tile or two, so
-        hold, go a few tiles away first, then come back to the target before letting go."""
-        self.screen.tap(*src)
-        far = 4 * self.grid.tile_width_px
-        away = src + np.array([0.0, -far if src[1] > self.tile_px(22, 22)[1] else far])
-        self.screen.drag_path([src, (src + away) / 2, away, (away + dst) / 2, dst])
-        if desel:
-            self.screen.tap(*desel)
 
     def tile_px(self, tx: float, ty: float) -> np.ndarray:
         return self.grid.to_px([(tx, ty)])[0]
@@ -471,20 +595,33 @@ class AutoBuilder:
         if self.ref is None or frame.shape != self.ref.shape:
             self.ref = frame
             return
-        cached = getattr(self, "_ref_prep", None)
-        if cached is None or cached[0] is not self.ref or cached[1] != tray_top:  # only these change them
-            h, w = frame.shape[:2]
-            mask = np.ones((h, w), np.uint8)
-            cv2.fillConvexPoly(mask, np.int32([self.grid0.top, self.grid0.right, self.grid0.bottom, self.grid0.left]), 0)
-            mask[tray_top:] = 0
-            mask[: int(0.08 * h)] = 0  # title bar
-            self._ref_prep = (self.ref, tray_top, mask, _hipass(self.ref) * mask)
-        _, _, mask, ref = self._ref_prep
-        (dx, dy), response = cv2.phaseCorrelate(ref, _hipass(frame) * mask)
-        if response > 0.1 and np.hypot(dx, dy) < 3 * self.grid.tile_width_px:
-            if np.hypot(dx - (self.grid.top[0] - self.grid0.top[0]), dy - (self.grid.top[1] - self.grid0.top[1])) > 1.5:
-                self.log(f"  camera moved by ({dx:.0f}, {dy:.0f}) px, following it")
-            self.grid = shifted(self.grid0, dx, dy)
+        if self.scenery is not None and self.scenery.same(frame):
+            return  # just where it was when that was last worked out
+        for look in range(VIEW_LOOKS):
+            if look:  # something in the way, maybe: look again
+                time.sleep(0.5)
+                frame = self.screen.screenshot()
+            grid = self.find_view(frame, tray_top)
+            if grid is not None:
+                break
+        else:
+            raise ViewLost("The village moved on screen and I couldn't tell where to, so I stopped "
+                           "rather than put pieces in the wrong place.")
+        dx, dy = np.subtract(grid.top, self.grid0.top)
+        if np.abs(np.subtract(grid.top, self.grid.top)).max() > 1.5:
+            self.log(f"  camera moved by ({dx:.0f}, {dy:.0f}) px, following it")
+        self.grid = grid
+        self.scenery = Scenery(frame, self.grid, tray_top)
+
+    def find_view(self, frame: np.ndarray, tray_top: int) -> VillageGrid | None:
+        """The village's grid on ``frame``, from the scenery round it. None if it can't be told:
+        never a guess. (Moves of over three tiles used to be left out without a word: one of four
+        tiles put 100 pieces of the 2026-12-25 build in the wrong place.)"""
+        shift = camera_shift(self.ref, frame, self.grid0, tray_top)
+        if shift is not None:
+            return shifted(self.grid0, *shift)
+        M = camera_transform(self.ref, frame, self.grid0, tray_top)  # further, or zoomed
+        return None if M is None else transformed(self.grid0, M)
 
     def changed_tiles(self, before: np.ndarray, after: np.ndarray, tray_top: int) -> np.ndarray:
         return tiles_changed(self.grid, before, after, tray_top)
@@ -632,6 +769,7 @@ class AutoBuilder:
         tray = self.library.label_tray(frame, tray)
         self.track_camera(frame, tray.top)
         self.tray_labels |= {c.label for c in tray.cards if c.label}
+        self.known_cards |= self.tray_labels
         if self.unknown_icons is not None:
             self.unknown_icons += [c.icon(frame) for c in tray.cards if c.label is None]
         return frame, tray
@@ -642,21 +780,88 @@ class AutoBuilder:
         labelled still frame of the tray just read, so it needn't be read again."""
         if self.cancelled is not None and self.cancelled():  # before every piece, building or filling
             raise BuildCancelled()
-        ends = 0
+        ends: set[int] = set()  # the ways there's nothing more to see
         frame, tray = start or self.read_tray()
         for _ in range(60):
             for c in tray.cards:
                 if c.label in wanted:
                     return c, frame, tray
-            if ends >= 2:
+            if shows_last_piece(tray):
+                ends.add(1)
+            if wanted == {"wall"} and len({c.label for c in tray.cards} - {None, IGNORE}) >= 2:
+                ends.add(1)  # walls come before every other piece
+            if len(ends) >= 2:
                 return None
-            scroll_tray(self.screen, frame, tray, self.tray_dir)
-            after, after_tray = self.still()
-            if not tray_changed(frame, after, tray):
-                ends += 1
+            if self.tray_dir in ends:
+                self.tray_dir = -self.tray_dir
+            after, after_tray, moved = self.slide_tray(frame, tray, self.tray_dir)
+            if not moved:
+                ends.add(self.tray_dir)
                 self.tray_dir = -self.tray_dir
             frame, tray = self.label(after, after_tray)  # already still: no need to wait again
         return None
+
+    def slide_tray(self, frame: np.ndarray, tray: Tray, direction: int) -> tuple[np.ndarray, Tray, bool]:
+        """Slide the tray on: the still frame after, its tray, and whether it moved at all (if
+        not, that's its end). Quick, long slides while they can be shown to skip no card; the
+        slow, shorter ones they replaced otherwise."""
+        for _ in range(2):  # not moving is the end, or a slide the game ignored: ask twice
+            if not self.quick_slide(tray, direction, frame.shape[1]):
+                break
+            after, after_tray = self.stopped()
+            if not tray_changed(frame, after, tray):
+                if self.quick_slid:
+                    continue
+                break  # not seen one work yet: ask with a slow one
+            if carried(frame, tray, after, direction):
+                self.quick_slid = True
+                return after, after_tray, True
+            self.log("  a quick slide of the tray may have passed a card; going back, and slowly from now on")
+            self.save_debug(Building("tray_slide", 0, 0), frame, after)
+            self.quick_slides = False
+            for _ in range(4):
+                scroll_tray(self.screen, after, after_tray, -direction)
+                back, back_tray = self.still()
+                moved = tray_changed(after, back, after_tray)
+                after, after_tray = back, back_tray
+                if not moved or carried(frame, tray, after, direction):
+                    break
+            return after, after_tray, True
+        else:
+            return after, after_tray, False
+        scroll_tray(self.screen, frame, tray, direction)
+        after, after_tray = self.still()
+        moved = tray_changed(frame, after, tray)
+        if moved and self.quick_slides and self.quick_tried:
+            self.quick_slides = False
+            self.log("  the game ignored a quick slide of the tray; slowly from now on")
+        return after, after_tray, moved
+
+    def quick_slide(self, tray: Tray, direction: int, width: int) -> bool:
+        """A quick slide of the tray, if the device has them and they've done no harm. It goes
+        about five and a half of the eight cards on screen (the slow one: four)."""
+        self.quick_tried = False
+        slide = getattr(self.screen, "slide", None) if self.quick_slides else None
+        a, b = (0.83 * width, 0.17 * width) if direction > 0 else (0.17 * width, 0.83 * width)
+        y = (tray.y0 + tray.y1) / 2
+        if slide is None or not slide(a, y, b, y):
+            self.quick_slides = False
+            return False
+        self.quick_tried = True
+        return True
+
+    def stopped(self) -> tuple[np.ndarray, Tray]:
+        """The tray at a dead stop after a quick slide. ``still`` lets it creep a little, and a
+        card that creeps between two pictures looks like one whose count went down."""
+        frame, tray = self.still()
+        for _ in range(8):
+            time.sleep(0.05)
+            now = self.screen.screenshot()
+            crept = float(cv2.absdiff(frame[tray.y0: tray.y1], now[tray.y0: tray.y1]).mean())
+            frame = now
+            if crept < 1.0:
+                break
+        return frame, find_tray(frame)
 
     # ---- main loop ------------------------------------------------------
     def resume(self, done: list[tuple[str, int, int, tuple[int, int]]]) -> None:
@@ -670,6 +875,8 @@ class AutoBuilder:
     def build(self, layout: Layout) -> BuildReport:
         report = BuildReport()
         self.started = time.perf_counter()
+        for line in trial_lines():
+            self.log(line)
         # Some buildings have no tray card of their own: the game lists them under another
         # type (a Multi Mortar is a Mortar card), so place them from that type's cards.
         layout = Layout([replace(b, type=TRAY_CARD.get(b.type, b.type)) for b in layout.buildings], layout.title)
@@ -901,7 +1108,12 @@ class AutoBuilder:
             self.save_debug(b, before, after, "failed")
             self.clear_blockers(b, after, tray, desel)
             return StepResult(b.type, b.x, b.y, "failed", note=REFUSED)
-        found = self.locate_scored(before, after, b, tray.top)
+        if is_wall and self.wall_seen(before, after, (b.x, b.y), tray.top):
+            # Seen on its own tile: it's there. Reading it from the grass round it called good
+            # walls misplaced where that hardly shows (seven in a row on 2026-12-25).
+            found = (b.x, b.y), True
+        else:
+            found = self.locate_scored(before, after, b, tray.top)
         if found is None:
             self.save_debug(b, before, after, "failed")
             return StepResult(b.type, b.x, b.y, "failed", note="nothing appeared")
@@ -927,28 +1139,9 @@ class AutoBuilder:
             if removed is not None:  # tapped a neighbour instead: it's queued again; leave this one
                 return StepResult(b.type, b.x, b.y, "misplaced", landed, note="move it by hand")
 
-        # A piece a tile or two out blocks its neighbours (they get refused), so move it now, if
-        # the reading is confident: moving the wrong thing (or grabbing empty lawn, which pans
-        # the camera) does more harm than leaving it.
-        first, lc = landed, self.tile_px(landed[0] + size / 2, landed[1] + size / 2)
-        for _ in range(self.max_corrections if confident else 0):
-            self.unmark(b.type, *landed)
-            self.move_building(lc, target, desel)
-            after = self.close_popup(self.screen.screenshot(), avoid_x=target[0])
-            shift = camera_shift(before, after, self.grid, tray.top)
-            if shift is None or np.hypot(*shift) > 3:
-                self.log("  the view moved while moving a piece; following it")
-                self.mark_patch(b.type, *landed)
-                break
-            found = self.locate_scored(before, after, b, tray.top)
-            if found is None:
-                self.mark_patch(b.type, *landed)
-                break
-            landed = found[0]
-            self.mark_patch(b.type, *landed)
-            if landed == (b.x, b.y):
-                return StepResult(b.type, b.x, b.y, "corrected", first)
-            lc = self.tile_px(landed[0] + size / 2, landed[1] + size / 2)
+        # It can't be taken back: leave it. It used to be dragged to its tile, but where Remove
+        # finds nothing there's nothing to drag, and the drag pans the village instead (six times
+        # in the 2026-12-25 build, by up to four tiles; it had put one piece right in 13 builds).
         note = "move it by hand" if confident else "probably; hard to tell in a crowded spot, check it"
         return StepResult(b.type, b.x, b.y, "misplaced", landed, note=note)
 
@@ -1174,6 +1367,7 @@ class AutoBuilder:
             m = max(2, int(np.ceil((aim - ARROW_GRAB) / ARROW_STEP)))
             path = [s] + [s + (e - s) * k / m for k in range(1, m + 1)] + [e]
         desel = self.scenery_point(frame, centre[0])
+        time.sleep(self.screen.rest_left(REST_TAP))
         self.screen.tap(*centre)
         if self.select_pause:
             time.sleep(self.select_pause)
@@ -1238,7 +1432,7 @@ class AutoBuilder:
         while on_grid(t):
             if self.walls[t]:
                 pass
-            elif self.wall_seen(before, after, t, tray_top):
+            elif self.wall_seen(before, after, t, tray_top) or self.wall_goes_on(before, after, t, (dx, dy), tray_top):
                 reach = k + 1
             else:
                 break
@@ -1246,17 +1440,33 @@ class AutoBuilder:
             t = (t[0] + dx, t[1] + dy)
         return reach
 
+    def wall_goes_on(self, before: np.ndarray, after: np.ndarray, t: Tile, step: Tile, tray_top: int) -> bool:
+        """Is ``t`` a faint wall in a line that's clearly seen again within ``WALL_GAP`` tiles?"""
+        for _ in range(WALL_GAP):
+            if self.wall_change(before, after, t, tray_top) <= WALL_FAINT:
+                return False
+            t = (t[0] + step[0], t[1] + step[1])
+            if not on_grid(t) or self.walls[t]:
+                return False
+            if self.wall_seen(before, after, t, tray_top):
+                return True
+        return False
+
     def wall_seen(self, before: np.ndarray, after: np.ndarray, t: Tile, tray_top: int) -> bool:
         """Has a wall gone down on tile ``t`` (the back half of its footprint changed as much as
         a wall changes it)?"""
+        return self.wall_change(before, after, t, tray_top) > WALL_SEEN
+
+    def wall_change(self, before: np.ndarray, after: np.ndarray, t: Tile, tray_top: int) -> float:
+        """How much the back half of ``t`` changed (0 off screen)."""
         u = WALL_SAMPLES
         pts = self.grid.to_px([(t[0] + a, t[1] + b) for a in u for b in u]).astype(int)
         h, w = after.shape[:2]
         if not ((pts[:, 0] >= 0) & (pts[:, 0] < w) & (pts[:, 1] >= 0) & (pts[:, 1] < tray_top)).all():
-            return False
+            return 0.0
         a = before[pts[:, 1], pts[:, 0]].astype(np.int16)
         b = after[pts[:, 1], pts[:, 0]].astype(np.int16)
-        return float(np.abs(a - b).max(axis=1).mean()) > WALL_SEEN
+        return float(np.abs(a - b).max(axis=1).mean())
 
     def take_back_extra(self, extra: list[Tile], laid: list[Tile], report: BuildReport,
                         desel: tuple[float, float]) -> np.ndarray:
@@ -1298,6 +1508,7 @@ class AutoBuilder:
         # Tap the back of the footprint (the top of its diamond on screen), not the middle: a
         # taller piece in front draws its sprite up over the middle, and the tap would select it.
         lc = self.tile_px(landed[0] + size * REMOVE_TAP, landed[1] + size * REMOVE_TAP)
+        time.sleep(self.screen.rest_left(REST_TAP))
         self.screen.tap(*lc)
         button = None
         for _ in range(4):
@@ -1457,6 +1668,8 @@ class AutoBuilder:
         (labelled ``_ignore``) and cards with no label are left."""
         self.filling = True  # pieces in free space are always checked
         self.started = time.perf_counter()
+        for line in trial_lines():
+            self.log(line)
         out: list[StepResult] = []
         placed: list[tuple[int, int]] = []
         bad: set[tuple[int, int]] = set(getattr(self, "refused_spots", set()))
@@ -1556,12 +1769,12 @@ class AutoBuilder:
         what they are. Usually a picture that changed (an upgrade, a seasonal look: Skeleton
         Traps went unplaced that way on 2026-12-09). Count them, save the new pictures for
         labelling, and say so, rather than leave them unmentioned."""
-        from .tray import signature, similarity
+        from .tray import same_card, signature
 
         distinct: list[tuple[np.ndarray, tuple]] = []
         for icon in icons:  # the same card seen at two scroll positions counts once
             sig = signature(icon)
-            if not any(similarity(sig, s) > 0.85 for _, s in distinct):
+            if not same_card(sig, [s for _, s in distinct]):
                 distinct.append((icon, sig))
         self.unrecognised_count = len(distinct)
         self.unknown_pictures = [icon for icon, _ in distinct]
@@ -1744,6 +1957,15 @@ def on_edge(b: Building) -> bool:
     return b.x <= 0 or b.y <= 0 or b.x + size >= GRID_SIZE or b.y + size >= GRID_SIZE
 
 
+def without_a_card(steps: list[StepResult], filled: list[StepResult], known: set[str]) -> set[str]:
+    """Types the layout needed whose card the build never found. Not one whose card it did name
+    (``known``): that piece was lost some other way (a Laboratory whose landing wasn't seen,
+    2026-12-21), and ``auto_label`` would call whatever is left in the tray, a statue say, by its
+    name in every build after."""
+    return ({s.type for s in steps if s.status == "not_found" and s.note in ("no labelled icon", "none left in the tray")}
+            - {f.type for f in filled if f.status in ("placed", "misplaced")} - {TRAY_CARD.get(k, k) for k in known} - known)
+
+
 def auto_label(library: IconLibrary, pictures: list[np.ndarray], missing: set[str],
                log=print) -> str | None:
     """Name an unrecognised tray card by elimination: when the fill saw exactly one card no
@@ -1775,7 +1997,7 @@ class UnlabelledIcons:
     labelled or already waiting (the same card again, e.g. with another "xN" count)."""
 
     def __init__(self, library: IconLibrary):
-        from .tray import UNLABELLED, signature
+        from .tray import UNLABELLED, next_number, signature
 
         self.dir = library.root / UNLABELLED
         self.known = [sig for _, sig in library.entries]
@@ -1783,14 +2005,13 @@ class UnlabelledIcons:
             img = cv2.imread(str(p))
             if img is not None:
                 self.known.append(signature(img))
-        self.n = max([int(p.stem.split("_")[-1]) for p in self.dir.glob("card_*.png")
-                      if p.stem.split("_")[-1].isdigit()] + [0]) if self.dir.exists() else 0
+        self.n = next_number(library.root) - 1
 
     def add(self, icon: np.ndarray) -> Path | None:
-        from .tray import signature, similarity
+        from .tray import same_card, signature
 
         sig = signature(icon)
-        if any(similarity(sig, k) > 0.85 for k in self.known):
+        if same_card(sig, self.known):
             return None
         self.dir.mkdir(parents=True, exist_ok=True)
         self.n += 1

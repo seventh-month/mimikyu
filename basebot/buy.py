@@ -168,9 +168,10 @@ def welcome_embed(shop: "Shop", member, pack: Pack | None, pick=None) -> discord
         name="How it works (right here, in this channel)",
         inline=False,
         value=(
-            "**1. `/scan`** a screenshot of the base (zoomed all the way out) **or** paste a replay link.\n"
+            "**1. `/scan`** a screenshot of a **Town Hall 19** base (zoomed all the way out) **or** paste a replay "
+            "link. Other levels can't be built.\n"
             "**2. Check the blueprint.** Something wrong? **Rescan** is free.\n"
-            "**3. Press Build it.** About 10–15 min later you're pinged with a link: tap it in Clash of Clans "
+            "**3. Press Build it.** About 15 min later you're pinged with a link: tap it in Clash of Clans "
             "to copy the base."
         ),
     )
@@ -1528,7 +1529,8 @@ def front_embed(shop: Shop) -> discord.Embed:
         title="\N{GHOST} Mimikyu: copy any Clash of Clans base",
         colour=looks.BRAND,
         description="Seen a base you love? Send Mimikyu a screenshot. It builds that base, wall for wall, and "
-        "gives you a link that copies it straight into your game. No dragging 300 walls about.\n\n" + SAFE,
+        "gives you a link that copies it straight into your game. No dragging 300 walls about.\n\n"
+        "\N{EUROPEAN CASTLE} **Town Hall 19 bases only** for now.\n\n" + SAFE,
     )
     proof = proof_line(shop)
     if proof:

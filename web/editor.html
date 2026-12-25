@@ -63,6 +63,7 @@
   .stats { display: flex; gap: 6px; flex-wrap: wrap; }
   .chip { background: var(--panel2); border: 1px solid var(--border); border-radius: 999px; padding: 3px 10px;
     font-size: 12px; white-space: nowrap; }
+  .chip[hidden] { display: none; }
   .chip b { font-variant-numeric: tabular-nums; }
   .chip.bad { border-color: var(--bad); color: var(--bad); }
   .chip.warn { border-color: var(--warn); color: var(--warn); }
@@ -235,8 +236,9 @@
     <div class="stats">
       <span class="chip" title="Buildings (not walls or traps)">Buildings <b id="statBuildings">0</b></span>
       <span class="chip" title="Walls">Walls <b id="statWalls">0</b></span>
-      <span class="chip" title="Traps">Traps <b id="statTraps">0</b></span>
+      <span class="chip" id="statTrapsChip" title="Traps" hidden>Traps <b id="statTraps">0</b></span>
       <span class="chip" id="statProblemsChip" title="Pieces outside the grid, overlapping, or of an unknown type">Problems <b id="statProblems">0</b></span>
+      <span class="chip" id="statMissingChip" title="Buildings a full Town Hall 19 base has that this one doesn't">Missing <b id="statMissing">0</b></span>
       <span class="chip" id="statUnsureChip" title="Pieces the scan was unsure about">Unsure <b id="statUnsure">0</b></span>
     </div>
     <div class="spacer"></div>
@@ -296,6 +298,13 @@
     <details open id="secProblems">
       <summary>Problems <span class="count" id="problemsCount">0</span></summary>
       <div class="sec"><ul class="jlist" id="problemsList"></ul><div class="muted" id="problemsEmpty">None. Every piece is inside the grid with no overlaps.</div></div>
+    </details>
+    <details open id="secMissing">
+      <summary>Missing <span class="count" id="missingCount">0</span></summary>
+      <div class="sec">
+        <div class="muted" id="missingHint"></div>
+        <ul class="jlist" id="missingList"></ul>
+      </div>
     </details>
     <details open id="secUnsure">
       <summary>Unsure pieces <span class="count" id="unsureCount">0</span></summary>
@@ -534,6 +543,15 @@ for (const c of rawCat) {
 function capOf(type) { const i = CAT.get(type); return i && i.max != null ? i.max : Infinity; }
 // how many more of ``type`` the base has room for (Infinity: no limit)
 function roomFor(type) { ensureDerived(); return capOf(type) - (typeCounts.get(type) || 0); }
+// What a full Town Hall 19 base has and this one doesn't: [[piece, how many]], walls last. The bot
+// has these left over after a build and puts them in free space (checks.missing on the bot's side).
+function missingPieces() {
+  if (!pieces.length) return [];
+  ensureDerived();
+  return [...CAT.values()].filter(c => c.max && inList(c)).map(c => [c, roomFor(c.key)]).filter(m => m[1] > 0)
+    .sort((a, b) => (a[0].category === 'wall') - (b[0].category === 'wall'));
+}
+function missingBuildings() { return missingPieces().reduce((n, [c, k]) => n + (c.category === 'wall' ? 0 : k), 0); }
 function fullMessage(type) {
   const inf = info(type), cap = capOf(type);
   return cap ? 'A base can only have ' + cap + ' ' + inf.name + (cap > 1 && !/s$/.test(inf.name) ? 's' : '')
@@ -960,6 +978,7 @@ function updatePanels() {
   $('statBuildings').textContent = buildings;
   $('statWalls').textContent = walls;
   $('statTraps').textContent = traps;
+  $('statTrapsChip').hidden = !traps;  // a scan never sees any
   $('statProblems').textContent = invalid.size;
   $('statProblemsChip').classList.toggle('bad', invalid.size > 0);
   $('statUnsure').textContent = unsure;
@@ -976,6 +995,19 @@ function updatePanels() {
   $('problemsEmpty').style.display = probs.length ? 'none' : '';
   $('problemsList').innerHTML = probs.slice(0, 300).map(p =>
     '<li><button data-jump="' + p.id + '">' + esc(info(p.type).name) + ' <span class="muted">(' + p.x + ', ' + p.y + ')</span><span class="why">' + invalid.get(p.id) + '</span></button></li>').join('');
+
+  // missing: press one to place it
+  const gone = missingPieces(), goneBuildings = missingBuildings();
+  const goneWalls = gone.reduce((n, [c, k]) => n + (c.category === 'wall' ? k : 0), 0);
+  $('statMissing').textContent = goneBuildings;
+  $('statMissingChip').classList.toggle('warn', goneBuildings > 0);
+  $('missingCount').textContent = [goneBuildings || !goneWalls ? goneBuildings : '', goneWalls ? goneWalls + ' wall' + (goneWalls > 1 ? 's' : '') : '']
+    .filter(t => t !== '').join(' + ');
+  $('missingHint').textContent = gone.length ? 'A full Town Hall 19 base has these too. Press one to place it. The bot puts what you leave out in free space.'
+    : pieces.length ? 'Nothing: every building and wall of a full Town Hall 19 base is here.' : 'Load a layout to see what it lacks.';
+  $('missingList').innerHTML = gone.map(([c, n]) =>
+    '<li><button data-add="' + c.key + '">' + esc(c.name) + (n > 1 ? ' <span class="muted">&times;' + n + '</span>' : '') +
+    '<span class="why">' + (c.category === 'wall' ? 'draw' : 'place') + '</span></button></li>').join('');
 
   // unsure
   const uns = pieces.filter(p => p.unsure);
@@ -1030,7 +1062,8 @@ function updatePanels() {
   // export warnings
   const outside = probs.filter(p => invalid.get(p.id) === 'outside grid').length;
   $('exportWarn').innerHTML = outside ? '<span style="color:var(--bad)">' + outside + ' piece(s) are outside the grid &mdash; move or delete them before exporting.</span>'
-    : probs.length ? '<span style="color:var(--warn)">' + probs.length + ' problem(s) left &mdash; the bot may skip or misplace those pieces.</span>' : '';
+    : probs.length ? '<span style="color:var(--warn)">' + probs.length + ' problem(s) left &mdash; the bot may skip or misplace those pieces.</span>'
+    : goneBuildings ? '<span style="color:var(--warn)">' + goneBuildings + ' building' + (goneBuildings > 1 ? 's' : '') + ' missing (listed under Missing) &mdash; built like this, the bot puts ' + (goneBuildings > 1 ? 'them' : 'it') + ' in free space.</span>' : '';
 
   updateShiftPanel();
   $('undoBtn').disabled = !undoStack.length;
@@ -1045,6 +1078,16 @@ const paletteItems = [];
 // A layout that already has them still shows them.
 const NOT_IN_LIST = new Set(['hidden_tesla']);
 const inList = c => c.category !== 'trap' && !NOT_IN_LIST.has(c.key) && c.max !== 0;
+// Pressed in the palette or the Missing list: place it (on phones it goes near the middle, selected).
+function pickPiece(key) {
+  if (info(key).category === 'wall') {
+    wallKey = key; setTool('wall'); closeSheets();
+    if (MOBILE) toast('Drag a straight line with one finger to lay walls \u00b7 two fingers to move around');
+  } else if (roomFor(key) <= 0) toast(fullMessage(key), 'error');
+  else if (MOBILE) addNearCentre(key);
+  else if (tool === 'place' && placeKey === key) setTool('select');
+  else { placeKey = key; setTool('place'); }
+}
 function buildPalette() {
   const list = $('paletteList');
   list.innerHTML = '';
@@ -1066,15 +1109,7 @@ function buildPalette() {
       b.innerHTML = (it.img ? '<img class="sw pic" alt="" src="' + it.img.src + '">'
         : '<span class="sw" style="background:' + CAT_COLOR[cat] + '"></span>') + '<span class="nm">' + esc(it.name) +
         '</span><span class="meta"><span class="cnt"></span>' + it.size + '\u00d7' + it.size + '</span>';
-      b.addEventListener('click', () => {
-        if (it.category === 'wall') {
-          wallKey = it.key; setTool('wall'); closeSheets();
-          if (MOBILE) toast('Drag a straight line with one finger to lay walls \u00b7 two fingers to move around');
-        } else if (roomFor(it.key) <= 0) toast(fullMessage(it.key), 'error');
-        else if (MOBILE) addNearCentre(it.key);
-        else if (tool === 'place' && placeKey === it.key) setTool('select');
-        else { placeKey = it.key; setTool('place'); }
-      });
+      b.addEventListener('click', () => pickPiece(it.key));
       tiles.appendChild(b);
       paletteItems.push(b);
     }
@@ -1146,7 +1181,7 @@ function placeAt(p) {
   if (!ghost.ok) { toast(ghost.x < 0 || ghost.y < 0 || ghost.x + info(ghost.type).size > N || ghost.y + info(ghost.type).size > N ? 'That spot is outside the grid' : 'That spot is taken', 'error'); return; }
   const g = ghost;
   mutate(() => { pieces.push({ id: nextId++, type: g.type, x: g.x, y: g.y, level: null, unsure: false }); });
-  ensureDerived();
+  if (roomFor(g.type) <= 0) { setTool('select'); return; }  // that was the last one a base can have
   updateGhost(p);
 }
 
@@ -1543,6 +1578,10 @@ for (const listId of ['problemsList', 'unsureList']) {
     if (b) jumpTo(+b.dataset.jump);
   });
 }
+$('missingList').addEventListener('click', e => {
+  const b = e.target.closest('[data-add]');
+  if (b) pickPiece(b.dataset.add);
+});
 $('selBody').addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b) return;
@@ -1591,6 +1630,8 @@ function applyLoaded(data, source) {
   const uns = pieces.filter(p => p.unsure).length;
   const unknown = new Set(pieces.filter(p => info(p.type).unknown).map(p => p.type));
   let msg = 'Loaded ' + pieces.length + ' pieces' + (source ? ' from ' + source : '');
+  const gone = missingBuildings();
+  if (gone) msg += ' \u00b7 ' + gone + ' building' + (gone > 1 ? 's' : '') + ' missing';
   if (uns) msg += ' \u00b7 ' + uns + ' unsure';
   if (data.skipped) msg += ' \u00b7 ' + data.skipped + ' skipped (bad entries)';
   if (unknown.size) msg += ' \u00b7 unknown types: ' + [...unknown].slice(0, 4).join(', ');
@@ -1840,7 +1881,8 @@ function updateMobile() {
     const m = b.dataset.m;
     b.classList.toggle('active', sheet ? m === sheet : (m === tool || (m === 'select' && (tool === 'box' || tool === 'place'))));
   }
-  const n = invalid.size;
+  const gone = missingBuildings();
+  const n = invalid.size + (gone <= 20 ? gone : 0);  // more: a base still being made, not a few misses
   $('mBadge').hidden = !n;
   $('mBadge').textContent = n;
   const sel = [...selected].map(id => byId.get(id)).filter(Boolean);

@@ -1,6 +1,6 @@
 """The usage and sharing dashboard: one self-contained web page, for the bot's owner.
 
-``/dashboard`` (bot admins) sends it as a file; ``python -m basebot.cli dashboard`` writes it to
+``/dashboard`` (bot admins) sends it zipped, under a picture of the last 30 days (dashpic.py); ``python -m basebot.cli dashboard`` writes it to
 ``out/dashboard.html``. The numbers come from what the bot keeps anyway:
 
 * builds: the run folders (stats.py)
@@ -13,19 +13,20 @@ so it's only ever sent privately.
 
 from __future__ import annotations
 
+import io
 import json
 import sqlite3
 import time
+import zipfile
 from contextlib import closing
 from pathlib import Path
 
-from . import library, stats
+from . import dashpic, library, stats
 from .members import Members
 from .usage import UsageLog
 
 TEMPLATE = Path(__file__).resolve().parent.parent / "web" / "dashboard_template.html"
 MARK = "/*DATA*/null"  # where the numbers go in the template
-DAY = 86400
 
 
 def _library_size(path: str | Path) -> int:
@@ -81,7 +82,7 @@ def nameless(data: dict, limit: int = 25) -> list[int]:
 
 def headline(data: dict, days: int = 30) -> list[tuple[str, str]]:
     """(name, value) of the last ``days`` days' main numbers, for the message the page comes with."""
-    since = data["made"] - days * DAY
+    since = dashpic.start(data["made"], days).timestamp()  # whole days, as in the picture and on the page
 
     def recent(key: str) -> list[dict]:
         return [e for e in data[key] if e["at"] >= since]
@@ -95,6 +96,14 @@ def page(data: dict) -> str:
     can end the script (and the page only ever writes them as text)."""
     text = json.dumps(data).replace("<", "\\u003c")
     return TEMPLATE.read_text(encoding="utf-8").replace(MARK, text, 1)
+
+
+def zipped(data: dict) -> bytes:
+    """The page in a zip: Discord shows a bare .html file as its code."""
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("dashboard.html", page(data))
+    return out.getvalue()
 
 
 def write(out: str | Path, builds: str | Path = "out/builds", data: str | Path = "data") -> Path:

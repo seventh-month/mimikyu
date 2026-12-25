@@ -239,6 +239,12 @@ def test_centring_and_moved_grid_place_split_screenshots(grid):
     top = [c for c in base if c.fy < 22]
     assert centring_shift(top, 0.35) != (0, 0)
     assert centring_shift(shifted(base, 4, -3), 0.35) == (-4, 3)
+    # Two buildings read past the edge don't pull along a base as wide as the village.
+    wide = [Candidate("x_bow", float(x), float(y), confidence=0.9)
+            for i in range(0, 42, 3) for x, y in ((i, 0), (i, 41), (0, i), (41, i))]
+    for c in [c for c in wide if c.fx == 41][3:5]:
+        c.fx += 1.4
+    assert centring_shift(wide, 0.35) == (0, 0)
     # Moving the grid by (ox, oy) keeps a shifted candidate on the same pixel.
     moved = moved_grid(grid, 4, -3)
     px = grid.to_px([(10, 12)])
@@ -453,6 +459,40 @@ def test_place_moves_building_off_wall_line():
     assert r.nudged == 1 and r.walls_removed == 0
 
 
+def test_place_a_doubtful_wall_does_not_push_a_building_onto_the_next():
+    # Scan 602f66b2fece475b: a bit of the tower read as a wall moved the tower a tile, onto the
+    # gold storage's spot, and the storage was dropped.
+    cs = [Candidate("wall", x, 20, confidence=0.7) for x in range(11, 18)]  # the wall line above them
+    cs += [Candidate("wall", 17.1, 23.06, confidence=0.547), Candidate("wall", 17.06, 24.01, confidence=0.791),
+           Candidate("firecracker_tower", 15.096, 20.747, confidence=0.954),
+           Candidate("gold_storage", 12.279, 20.803, confidence=0.883)]
+    r = place(cs, sure_conf=0.35)
+    assert [(b.type, b.x, b.y) for b in r.buildings if b.type != "wall"] == [
+        ("firecracker_tower", 15, 21), ("gold_storage", 12, 21)]
+    assert {(b.x, b.y) for b in r.buildings if b.type == "wall"} == {(x, 20) for x in range(11, 18)} | {(17, 24)}
+    assert r.walls_removed == 1 and r.nudged == 0 and r.dropped_overlap == 0
+
+
+@pytest.mark.parametrize("wall_conf, fx, n_walls", [
+    (0.8, 10.0, 1),  # a wall seen about as surely as the building
+    (0.4, 9.6, 1),  # a building read between two tiles
+    (0.4, 10.0, 2),  # two walls: a line, not a stray reading
+])
+def test_place_otherwise_moves_the_building_and_keeps_the_wall(wall_conf, fx, n_walls):
+    cs = [Candidate("wall", 12, 10 + i, confidence=wall_conf) for i in range(n_walls)]
+    r = place(cs + [Candidate("x_bow", fx, 10, confidence=0.9)], sure_conf=0.35)
+    assert ("x_bow", 9, 10) in {(b.type, b.x, b.y) for b in r.buildings}
+    assert sum(b.type == "wall" for b in r.buildings) == n_walls
+    assert r.nudged == 1 and r.walls_removed == 0
+
+
+def test_place_leaves_out_what_is_read_outside_the_village():
+    """Two walls read in the scenery were put on the village's edge, which moved the Laboratory there."""
+    seen = [Candidate("laboratory", 14.9, -0.1, confidence=0.95),
+            Candidate("wall", 15.0, -4.0, confidence=0.5), Candidate("wall", 16.0, -4.0, confidence=0.4)]
+    assert [(b.type, b.x, b.y) for b in place(seen, sure_conf=0.35).buildings] == [("laboratory", 15, 0)]
+
+
 def test_place_closes_short_wall_gaps_only():
     line = [Candidate("wall", x, 10, confidence=0.8) for x in (0, 1, 2, 6, 7)]  # gap at 3..5
     weak = [Candidate("wall", x, 10, confidence=0.1) for x in (3, 4, 5)]
@@ -474,6 +514,89 @@ def test_place_gap_fill_keeps_walls_one_tile_wide():
 def test_place_caps_walls():
     cs = [Candidate("wall", i % 44, i // 44 * 2, confidence=0.9) for i in range(400)]
     assert sum(b.type == "wall" for b in place(cs, sure_conf=0.35).buildings) == 350
+
+
+def mortars(cs):
+    r = place(cs, sure_conf=0.35)
+    return sorted((b.type, b.x, b.y) for b in r.buildings), r
+
+
+def test_place_a_fourth_mortar_is_the_multi_mortar():
+    # The model reads a Multi Mortar as a Mortar: four confident ones used to lose the weakest.
+    four = [Candidate("mortar", 10 * i, 5, confidence=c) for i, c in enumerate([0.95, 0.94, 0.93, 0.92])]
+    got, r = mortars(four)  # nothing says which: the least sure
+    assert got == [("mortar", 0, 5), ("mortar", 10, 5), ("mortar", 20, 5), ("multi_mortar", 30, 5)]
+    assert "mortar" not in r.missing and "multi_mortar" not in r.missing
+    four[1].multi = 0.03  # a faint Multi Mortar box on the same spot does
+    assert mortars(four)[0] == [("mortar", 0, 5), ("mortar", 20, 5), ("mortar", 30, 5), ("multi_mortar", 10, 5)]
+    # a fifth has no slot left
+    assert mortars(four + [Candidate("mortar", 0, 20, confidence=0.9)])[0] == mortars(four)[0]
+
+
+def test_place_a_seen_multi_mortar_keeps_its_slot():
+    four = [Candidate("mortar", 10 * i, 5, confidence=c) for i, c in enumerate([0.95, 0.94, 0.93, 0.92])]
+    seen = Candidate("multi_mortar", 0, 20, confidence=0.6)  # less sure than the fourth mortar, but sure
+    assert mortars(four + [seen])[0] == [("mortar", 0, 5), ("mortar", 10, 5), ("mortar", 20, 5), ("multi_mortar", 0, 20)]
+    # a weak fourth mortar isn't enough to say it's one
+    four[3].confidence = 0.2
+    assert mortars(four)[0] == [("mortar", 0, 5), ("mortar", 10, 5), ("mortar", 20, 5)]
+
+
+def stub_yolo(boxes):
+    from basebot.detect import YoloDetector
+
+    det = YoloDetector.__new__(YoloDetector)
+    det.conf, det.fill_conf = 0.35, 0.05
+    det.boxes = lambda image, conf=None: [b for b in boxes if b[2] >= (det.conf if conf is None else conf)]
+    return det
+
+
+def test_faint_multi_mortar_boxes_only_name_a_mortar(grid):
+    def box(x, y):
+        bx, by = grid.to_px([(x + 3, y + 3)])[0]
+        return (bx - 30, by - 50, bx + 30, by)
+
+    det = stub_yolo([("mortar", box(5, 5), 0.9), ("multi_mortar", box(5, 5), 0.02), ("multi_mortar", box(20, 20), 0.03)])
+    [c] = det.candidates(None, grid)  # neither faint box is a building of its own
+    assert (c.type, round(c.fx), round(c.fy), c.multi) == ("mortar", 5, 5, 0.02)
+
+
+def full_width_scan(monkeypatch):
+    """The scan of a replay on 2026-12-25 whose base touches all four edges of the village, from
+    what the model (buildings_v10) and the lawn reader said."""
+    import json
+
+    from basebot import pipeline
+    from basebot.grid import VillageGrid
+
+    seen = json.loads((FIX / "full_width_boxes.json").read_text())
+    lawn = VillageGrid(**{k: tuple(v) for k, v in seen["lawn"].items()})
+    monkeypatch.setattr(pipeline, "detect_grid", lambda image: lawn)
+    boxes = [(k, tuple(b), c) for k, b, c in seen["boxes"]]
+    return Scanner([stub_yolo(boxes), GhostWallDetector()]).scan_frame(np.zeros((1200, 1600, 3), np.uint8))
+
+
+def test_scan_of_a_base_as_wide_as_the_village(monkeypatch):
+    """The lawn reader misread the scenery and moved the grid a tile, which lost the elixir collector
+    at (0, 34) under its neighbour; and the Multi Mortar was read as a fourth Mortar, which lost the
+    mortar at (41, 24)."""
+    r = full_width_scan(monkeypatch)
+    at = {(b.type, b.x, b.y) for b in r.layout.buildings}
+    assert {(x, y) for t, x, y in at if t == "elixir_collector"} == {(0, 6), (0, 31), (0, 34), (9, 35), (14, 0), (30, 0), (37, 29)}
+    assert {(x, y) for t, x, y in at if t == "mortar"} == {(11, 40), (30, 40), (41, 24)}
+    assert {(x, y) for t, x, y in at if t == "multi_mortar"} == {(0, 23)}
+    assert not r.layout.overlaps()
+    # all that's left to find is what no screenshot shows, and the odd wall
+    assert [n for n in r.notes if n.startswith("Not found")] == ["Not found (vs a maxed TH19): 4\N{MULTIPLICATION SIGN} hidden_tesla."]
+    assert sum(b.type == "wall" for b in r.layout.buildings) >= 345
+
+
+def test_scan_takes_out_what_a_type_is_always_read_off_by(monkeypatch):
+    """These were read a tile off, or pushed there by a wall: a type's picture isn't centred on its
+    footprint, so it's always read a bit to the same side (detect.LEAN), up to half a tile."""
+    at = {(b.type, b.x, b.y) for b in full_width_scan(monkeypatch).layout.buildings}
+    assert {("town_hall", 20, 33), ("x_bow", 10, 18), ("x_bow", 12, 31), ("dark_elixir_drill", 33, 36),
+            ("army_camp", 36, 35), ("gold_mine", 32, 30), ("giga_bomb", 8, 18)} <= at
 
 
 def test_prelabel_finish_writes_corrected_labels(tmp_path, monkeypatch):
@@ -570,11 +693,42 @@ def test_grid_from_boxes_recovers_known_grid():
     assert abs(g.tile_width_px - tw) < 0.3
     err = true.to_tile([g.top, g.right, g.bottom, g.left]) - np.array([[0, 0], [44, 0], [44, 44], [0, 44]])
     assert np.abs(err).max() < 0.5
-    # a rough hint at the wrong scale (the lawn reader misreading another scenery) is ignored
-    s = 0.5
-    wrong = VillageGrid(*((top[0] + (p[0] - top[0]) * s, top[1] + (p[1] - top[1]) * s) for p in (true.top, true.right, true.bottom, true.left)))
-    g = grid_from_boxes(boxes, hint=wrong)
-    assert abs(g.tile_width_px - tw) < 0.3
+    # a rough hint at the wrong scale (the lawn reader misreading another scenery) is ignored, and
+    # one near enough to be believed doesn't keep the fit from the right size
+    for s in (0.5, 0.71):
+        wrong = VillageGrid(*((top[0] + (p[0] - top[0]) * s, top[1] + (p[1] - top[1]) * s) for p in (true.top, true.right, true.bottom, true.left)))
+        g = grid_from_boxes(boxes, hint=wrong)
+        assert abs(g.tile_width_px - tw) < 0.3
+
+
+@pytest.mark.parametrize("off,misread", [((1, 0), 0), ((0, -6), 0), ((-7, 4), 0), ((49, 18), 0), (None, 2), ((1, 1), 2)])
+def test_a_misread_lawn_or_building_cannot_move_a_base_off_the_village(off, misread):
+    """A base touching all four edges leaves one place for the grid. A few pixels of noise make it
+    look a fraction of a tile too wide, and the misread lawn's place was then taken as it was; and
+    two buildings read a tile past the edge pulled everything else a tile over."""
+    import random
+
+    from basebot.detect import LEAN
+    from basebot.fitgrid import grid_from_boxes
+    from basebot.grid import ISO_ASPECT, VillageGrid
+
+    tw, top = 30.0, (1000.0, 100.0)
+    h = tw * ISO_ASPECT
+
+    def village(x, y):  # the grid with its top corner on tile (x, y)
+        a, b = top[0] + (x - y) * tw / 2, top[1] + (x + y) * h / 2
+        return VillageGrid((a, b), (a + 22 * tw, b + 22 * h), (a, b + 44 * h), (a - 22 * tw, b + 22 * h))
+
+    true, rng, boxes = village(0, 0), random.Random(2), []
+    lx, ly = LEAN["x_bow"]
+    for i in range(0, 42, 3):  # 3x3s all along the four edges
+        for x, y in ((i, 0), (i, 41), (0, i), (41, i)):
+            past = 1.8 if x == 41 and 9 <= y < 9 + 3 * misread else 0
+            bx, by = true.to_px([(x + 3 + lx + past, y + 3 + ly)])[0]
+            bx, by = bx + rng.uniform(-4, 4), by + rng.uniform(-4, 4)
+            boxes.append(("x_bow", (bx - 1.5 * tw, by - 3 * tw, bx + 1.5 * tw, by), 0.9))
+    g = grid_from_boxes(boxes, hint=off and village(*off))
+    assert np.abs(true.to_tile([g.top])[0]).max() < 0.3
 
 
 def test_wall_editor_tiles_and_boxes_round_trip():

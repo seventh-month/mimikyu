@@ -8,11 +8,12 @@ in Village Edit Mode on a spare, cleared layout. The builder never presses Save.
 from __future__ import annotations
 
 import json
+import logging
 import re
 import threading
 import time
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Callable
@@ -21,15 +22,19 @@ import cv2
 import numpy as np
 
 from .autobuild import (AutoBuilder, BuildCancelled, BuildReport, StepResult, auto_label, camera_transform, draw_plan,
-                        frame_view, read_build_log)
+                        frame_view, read_build_log, without_a_card)
 from .catalogue import CATALOGUE, get_type
+from .checks import tally, unplanned, visible
 from .device import BLOCKED, ONLINE, Device, DeviceError, probe as probe_device
 from .disk import free_gb
 from .grid import GridNotFound, VillageGrid, _fit_diamond, checker_grid
 from .layout import Layout
 from .navigate import GameBlocked, blocking_pictures, blocking_popup, clean_shot
+from .recheck import Recheck, recheck
 from .slotcheck import filled_tiles, grass_tiles, still_there
 from .tray import IconLibrary, TrayNotFound, find_tray, tray_dimmed
+
+logger = logging.getLogger(__name__)
 
 PROGRESS = re.compile(r"^\[(\d+)/(\d+)\]")
 RUN_STEP = re.compile(r"^\[run \d+/\d+\] wall -> \(\d+, \d+\): (placed|corrected|misplaced)")  # walls laid in runs
@@ -139,6 +144,8 @@ class Progress:
     def line(self) -> str:
         if not self.total:
             return "starting…"
+        if self.stage == "fill":
+            return f"all {self.total} pieces done, now traps and leftovers · {self.placed} on target · {self.problems} to check"
         pct = 100 * self.done // self.total
         return f"{self.done}/{self.total} ({pct}%) · {self.placed} on target · {self.problems} to check"
 
@@ -165,6 +172,9 @@ class BuildOutcome:
     left_by_hand: list[str] = field(default_factory=list)
     filled: list = field(default_factory=list)  # StepResults of the fill pass
     unrecognised: int = 0  # different tray cards the fill couldn't name (left in the tray)
+    layout: Layout | None = None  # what was built, to tell what it lacked (checks.unplanned)
+    grid: VillageGrid | None = None  # the village on final_png, for the pictures of it (shots.py)
+    rechecked: Recheck | None = None  # what scanning the finished base again changed in report (None: not done)
 
 
 class BuildService:
@@ -190,6 +200,9 @@ class BuildService:
         # Shared straight after (auto-share): skip the fill's last look for used-up cards, since
         # saving puts down anything still in the tray anyway. Saves a sweep of the tray.
         self.quick_fill = False
+        # What the scan model sees on a picture (pipeline.Scanner.boxes): a finished base is scanned
+        # again with it, and each piece checked against the blueprint (recheck.py). None: not done.
+        self.see: Callable[[np.ndarray], list] | None = None
         self.last_run_dir: Path | None = None  # the newest build's run folder (kept for training once saved)
         self.training_root = Path("data/training_builds")
         self.out_root = Path(out_root)
@@ -930,9 +943,7 @@ class BuildService:
             filled = builder.fill() if self.fill else []
             labelled = None
             if self.fill and builder.unknown_pictures:
-                put = {f.type for f in filled if f.status in ("placed", "misplaced")}
-                missing = {s.type for s in report.steps if s.status == "not_found"
-                           and s.note in ("no labelled icon", "none left in the tray")} - put
+                missing = without_a_card(report.steps, filled, builder.known_cards)
                 labelled = auto_label(lib, builder.unknown_pictures, missing, log)
         except BuildCancelled:
             log("--- cancelled ---")
@@ -945,12 +956,14 @@ class BuildService:
             self.live_run = None
         (out / "report.json").write_text(report.to_json())
         final = clean_shot(device, on_line or (lambda _: None))  # the build log is closed by now
+        rechecked = self._look_again(out, report, filled, final, builder.grid)
         overlay = draw_plan(final, builder.grid, layout)
         if cv2.imwrite(str(out / "final.png"), final):
             (out / STOPPED_PICTURE).unlink(missing_ok=True)
         cv2.imwrite(str(out / "final_overlay.png"), overlay)
         minutes = (time.time() - started) / 60
-        summary, left = summarise(layout, report, lib, minutes, filled, unrecognised=builder.unrecognised_count)
+        summary, left = summarise(layout, report, lib, minutes, filled, unrecognised=builder.unrecognised_count,
+                                  rechecked=rechecked)
         if labelled:
             summary += (f"\nThe unrecognised card was worked out to be {get_type(labelled).name}: "
                         "the next build will place it.")
@@ -958,7 +971,31 @@ class BuildService:
         (out / "filled.json").write_text(json.dumps([f.__dict__ for f in filled], indent=1))
         (out / "outcome.json").write_text(json.dumps({"minutes": minutes}))  # for Save & share after a restart
         return BuildOutcome(report, summary, out, _png(final), _png(overlay), minutes, left, filled,
-                            builder.unrecognised_count)
+                            builder.unrecognised_count, layout, builder.grid, rechecked)
+
+    def _look_again(self, out: Path, report: BuildReport, filled: list, final: np.ndarray,
+                    grid: VillageGrid) -> Recheck | None:
+        """Scan the finished base and correct ``report`` where the build got a piece wrong (recheck.py),
+        on disk too. None if that isn't possible: the report stays as the build made it."""
+        if self.see is None:
+            return None
+        steps = [replace(s) for s in report.steps]
+        try:
+            found = recheck(steps, filled, self.see(final), final, grid, cv2.imread(str(out / "start.png")),
+                            start_grid(out))
+        except Exception:  # noqa: BLE001 - only a second opinion
+            logger.exception("couldn't check the finished base of %s again", out.name)
+            return None
+        if found is None:
+            logger.warning("couldn't line up the finished base of %s with its blueprint to check it again", out.name)
+            return None
+        report.steps = steps
+        if found.changes:
+            (out / "report.json").write_text(report.to_json())
+            (out / "recheck.json").write_text(json.dumps([{**s.__dict__, "was": was} for s, was in found.changes], indent=1))
+            with (out / "build.log").open("a", encoding="utf-8") as f:  # so /resume knows what's really there
+                f.write("--- the finished base scanned again ---\n" + "\n".join(found.log_lines()) + "\n")
+        return found
 
 
 class BuildPool:
@@ -1131,17 +1168,15 @@ def _png(img: np.ndarray, max_width: int = 1600) -> bytes:
     return buf.tobytes() if ok else b""
 
 
-NOT_BY_HAND = {"hidden_tesla"}  # besides traps: hidden in a scan anyway, so their spots are guesses
-
-
 def by_hand(key: str) -> bool:
     """Is a piece worth listing under "Place by hand" when it missed its spot? Not traps or
     Hidden Teslas: they go down in free space, and where exactly hardly matters."""
-    return key not in NOT_BY_HAND and get_type(key).category != "trap"
+    return visible(key)
 
 
 def summarise(layout: Layout, report: BuildReport, lib: IconLibrary, minutes: float,
-              filled: list | None = None, finishing: bool = False, unrecognised: int = 0) -> tuple[str, list[str]]:
+              filled: list | None = None, finishing: bool = False, unrecognised: int = 0,
+              rechecked: Recheck | None = None) -> tuple[str, list[str]]:
     counts = report.counts()
     total = len(report.steps)
     if finishing:
@@ -1159,6 +1194,8 @@ def summarise(layout: Layout, report: BuildReport, lib: IconLibrary, minutes: fl
             continue
         if s.status in ("not_found", "failed"):
             left.append(f"{get_type(s.type).name} at ({s.x}, {s.y})" + (f": {s.note}" if s.note else ""))
+        elif s.status == "misplaced" and s.sure:
+            left.append(f"{get_type(s.type).name} at ({s.x}, {s.y}): {s.note}")
     unlabelled = sorted({s.type for s in report.steps if s.note == "no labelled icon"})
     if unlabelled:
         lines.append("No labelled tray icon for: " + ", ".join(CATALOGUE[k].name for k in unlabelled) + ".")
@@ -1168,6 +1205,11 @@ def summarise(layout: Layout, report: BuildReport, lib: IconLibrary, minutes: fl
         lines.append(f"Place by hand ({len(left)}):")
         grouped = Counter(left)
         lines += [f"• {k}" + (f" ×{n}" if n > 1 else "") for k, n in grouped.items()]
+    extra = unplanned(layout, report.steps, filled)
+    if extra:
+        lines.append(f"Not on the blueprint ({tally(extra)}): "
+                     + ", ".join(get_type(k).name + (f" ×{n}" if n > 1 else "") for k, n in extra.items())
+                     + ". They went in free space: move them where they belong.")
     if filled:
         put = Counter(get_type(f.type).name for f in filled if f.status in ("placed", "misplaced"))
         if put:
@@ -1178,9 +1220,12 @@ def summarise(layout: Layout, report: BuildReport, lib: IconLibrary, minutes: fl
             lines.append("No room left for: " + ", ".join(stuck) + ".")
     if unrecognised:
         lines.append(f"{unrecognised} kind(s) of card left in the tray weren't recognised (an upgrade or a new "
-                     "look can change a card's picture): place them by hand, and label the new pictures "
-                     "(`autobuild calibrate`) so the next build places them.")
-    flagged = [s for s in report.steps if s.status == "misplaced"]
+                     "look can change a card's picture): place them by hand.")
+    if rechecked is not None:
+        found = [f"{len(v)} {what}" for v, what in ((rechecked.caught, "the build had wrong"),
+                                                    (rechecked.cleared, "in doubt that are on their spot")) if v]
+        lines.append("The finished base was scanned again to check it: " + (" and ".join(found) or "nothing new") + ".")
+    flagged = [s for s in report.steps if s.status == "misplaced" and not s.sure]
     if flagged:
         lines.append(f"{len(flagged)} flagged as possibly a tile off (often just hard to read in crowded spots): "
                      "compare with the outlines on the overlay.")

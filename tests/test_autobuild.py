@@ -207,19 +207,41 @@ def test_builds_layout_in_fake_editor(tmp_path, edit_mode, grid, blank_editor):
 
 
 def test_learns_a_different_drop_offset(tmp_path, edit_mode, grid, blank_editor):
-    # A device that lifts buildings a tile differently: the first drops miss, are moved onto
-    # their tile (the hold-and-come-back drag), then the builder adapts and the rest land right.
-    editor, report = run_fake_build(tmp_path, edit_mode, grid, blank_editor, drop=(-0.6, -1.9))
-    real = {i: tuple(b[1:]) for i, b in enumerate(editor.placed)}
-    for i, s in enumerate(report.steps):
-        if s.status == "corrected":
-            assert real[i] == (s.x, s.y), report.to_json()  # moved onto its tile
-        else:
-            assert s.landed == real[i], report.to_json()  # located correctly, hit or miss
-    statuses = [s.status for s in report.steps]
-    assert statuses[0] == "corrected"
-    assert statuses[-4:] == ["placed"] * 4, report.to_json()
+    # A device that lifts buildings a tile differently: the first drops miss and are taken back
+    # off, then the builder adapts and they all land right.
+    blank, tray = blank_editor
+    lib = make_library(tmp_path, edit_mode, LABELS)
+    editor = RemovingEditor(blank, grid, tray, {i: LABELS.get(i, "unknown") for i in range(len(tray.cards))},
+                            drop=(-0.6, -1.9))
+    report = AutoBuilder(editor, lib, grid, wall_runs=False, log=lambda m: None).build(LAYOUT)
+    assert editor.removed, report.to_json()
+    assert all(s.status == "placed" for s in report.steps), report.to_json()
     assert sorted(tuple(b) for b in editor.placed) == sorted((b.type, b.x, b.y) for b in LAYOUT.buildings)
+
+
+def test_edge_buildings_land_when_the_grid_reads_a_little_out(tmp_path, edit_mode, grid, blank_editor):
+    # As fitted from the builds up to 2026-12-24: 3x3s land 1.15 tiles from the finger in x, give or
+    # take 0.05 (1.1 here), and the grid the builder reads is up to 0.15 of a tile inside the real
+    # one at the village's edges. Aimed with the walls' offset (-1.5), these land on x = 1, not 0.
+    from basebot.grid import VillageGrid
+
+    blank, tray = blank_editor
+    labels = {0: "wall", 5: "cannon"}
+    lib = make_library(tmp_path, edit_mode, labels)
+    e = 0.15
+    real = VillageGrid(*(tuple(map(float, p)) for p in
+                         grid.to_px([(-e, -e), (44 + e, -e), (44 + e, 44 + e), (-e, 44 + e)])))
+    edges = [("cannon", x, y) for x, y in ((0, 10), (0, 24), (12, 0), (30, 0), (41, 12), (41, 28), (20, 20))]
+    walls = [("wall", x, y) for x, y in ((10, 16), (16, 30), (28, 12), (32, 32))]  # down first, as in a build
+    for walls_drop in (-1.5, -1.4):
+        editor = FakeEditor(blank, real, tray, {i: labels.get(i, "unknown") for i in range(len(tray.cards))})
+        land = editor._land
+        editor._land = lambda px, size, offset=(0.0, 0.0): land(  # noqa: B023
+            px, size, offset if not np.any(offset) else (walls_drop if size == 1 else -1.1, -1.0))
+        layout = Layout(buildings=[Building(*p) for p in walls + edges])
+        report = AutoBuilder(editor, lib, grid, log=lambda m: None).build(layout)
+        assert sorted(tuple(p) for p in editor.placed) == sorted(walls + edges), report.to_json()
+        assert all(s.status == "placed" for s in report.steps), report.to_json()
 
 
 def test_multi_mortar_goes_down_from_a_mortar_card(tmp_path, edit_mode, grid, blank_editor):
@@ -484,7 +506,12 @@ def test_fill_spots_avoid_refused_tiles_while_there_is_room(grid, tmp_path, edit
     assert b.free_spot(3, [], set(), spread=False) == first  # then it's tried again rather than nothing
 
 
-def test_build_log_has_timings(tmp_path, edit_mode, grid, blank_editor):
+def test_build_log_has_timings(tmp_path, edit_mode, grid, blank_editor, monkeypatch):
+    from basebot import pace
+
+    for k in pace.SAFE:  # a pause on trial in this machine's own .env adds a line to the log
+        monkeypatch.delenv(pace.MAIN_VAR + k.upper(), raising=False)
+        monkeypatch.setitem(pace.PACE, k, pace.usual()[k])
     blank, tray = blank_editor
     lib = make_library(tmp_path, edit_mode, LABELS)
     editor = FakeEditor(blank, grid, tray, {i: LABELS.get(i, "unknown") for i in range(len(tray.cards))},

@@ -15,11 +15,11 @@ def test_plan_gives_each_request_the_account_that_frees_first():
     first = q.add(1, "one", 100, [a, b])
     second = q.add(2, "two", 100, [a, b])
     only_b = q.add(3, "three", 10, [b])
-    starts, after = plan({a: 600, b: 60}, list(q))
+    starts, after = plan({a: 500, b: 60}, list(q))
     assert starts[first] == (b, 60)
-    assert starts[second] == (a, 600)  # b is taken by the first until 60 + its build
+    assert starts[second] == (a, 500)  # b is taken by the first until 60 + its build
     assert starts[only_b] == (b, 60 + job_seconds(100))
-    assert after[a] == 600 + job_seconds(100)
+    assert after[a] == 500 + job_seconds(100)
     assert after[b] == 60 + job_seconds(100) + job_seconds(10)
 
 
@@ -197,19 +197,19 @@ def test_status_shows_progress_waits_and_the_queue(tmp_path):
     bot = BaseBot(None, None, BuildPool([main, alt, off]), frozenset({1}), admin_ids=frozenset({1}))
     now = time.time()
     assert main.reserve() and alt.reserve()
-    main.current = Progress(done=100, total=200, started=now - 600)  # 6 s a piece: ~10 min + fill left
+    main.current = Progress(done=100, total=200, started=now - 600)  # 6 s a piece: ~10 min + 4 of fill left
     bot.jobs[alt] = (50, now)  # alt is still getting the game ready
     bot.queue.add(1, "Mine", 120, [main, alt, off])
     bot.queue.add(2, "Theirs", 80, [main])
     e = status_embed(bot, SimpleNamespace(id=1), {off: ("offline", "MuMu instance 2 isn't running")}, now=now)
     fields = {f.name: f.value for f in e.fields}
     assert "2** builds waiting" in e.description
-    assert "50% (100/200)" in fields["main"] and "Done in ~17 min" in fields["main"]
+    assert "26% · 100 of 200 pieces" in fields["main"] and "Done in ~14 min" in fields["main"]
     assert "getting the game ready" in fields["alt"]
     assert "Offline" in fields["off"] and "Wait for a new build" not in fields["off"]
     queue = fields["\N{TICKET} Queue"]
     assert "`#1` **Mine** · 120 pieces · starts in ~" in queue and "on alt" in queue and "**you**" in queue
-    assert "`#2` **Theirs** · 80 pieces · starts in ~17 min on main" in queue
+    assert "`#2` **Theirs** · 80 pieces · starts in ~14 min on main" in queue
     assert queue.count("**you**") == 1
     # A member sees the wait and the queue, but nothing about accounts or emulators.
     bot.admin_ids = frozenset()
@@ -280,3 +280,8 @@ def test_replies_go_to_the_channel_once_the_interaction_has_expired():
     asyncio.run(r.followup.send("third"))
     assert said == ["first"] and posted == ["<@1> second", "<@1> third"]
     assert r.user.id == 1  # everything else is the interaction's
+
+
+def test_a_full_base_is_quoted_what_builds_really_take():
+    """It said 23 min for bases that took 10 to 15 (six builds, 2026-12-21 to 24), and queue waits with it."""
+    assert 14 * 60 <= job_seconds(447) <= 17 * 60

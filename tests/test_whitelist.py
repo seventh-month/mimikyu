@@ -135,7 +135,7 @@ def test_builds_only_go_to_allowed_accounts(tmp_path):
     assert i.response.sent[-1].startswith("You can only save and share your own builds")  # none started
     i = interaction(member(BOB))
     assert asyncio.run(start_build(bot, i, Layout(), "x")) is False
-    assert i.response.sent == ["You don't have access to building."]
+    assert i.response.sent == ["You can't build bases yet: ask an admin for tokens."]
 
 
 def test_whitelist_command(tmp_path):

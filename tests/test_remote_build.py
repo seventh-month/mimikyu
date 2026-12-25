@@ -68,7 +68,7 @@ def test_only_allowed_users_can_build(tmp_path):
     bot.may_build = lambda user: BaseBot.may_build(bot, user)
     stranger = SimpleNamespace(user=SimpleNamespace(id=7), response=Response())
     assert asyncio.run(start_build(bot, stranger, Layout(), "x")) is False
-    assert sent == [("You don't have access to building.", True)]
+    assert sent == [("You can't build bases yet: ask an admin for tokens.", True)]
 
 
 class HangingEditor(FakeEditor):
@@ -138,7 +138,7 @@ def test_resume_command_with_nothing_stopped(tmp_path):
     assert sent == [("Nothing to carry on with: the last build finished and placed everything it could.", True)]
     stranger = SimpleNamespace(user=SimpleNamespace(id=7), response=Response())
     assert asyncio.run(resume_build(bot, stranger)) is False
-    assert sent[-1] == ("You don't have access to building.", True)
+    assert sent[-1] == ("You can't build bases yet: ask an admin for tokens.", True)
 
 
 def test_resumes_a_finished_build_that_left_pieces(tmp_path):
@@ -470,7 +470,7 @@ def test_rescan_button_scans_again(tmp_path):
     who = SimpleNamespace(response=Response(), followup=Followup())
     asyncio.run(send_scan(bot, who, Attachment("a.png"), "first"))
     text, view = sent[-1]
-    assert "Couldn't find the village grid" in text and [c.label for c in view.children] == ["Rescan"]
+    assert "Couldn't find the base in that picture" in text and [c.label for c in view.children] == ["Rescan"]
 
     modal = RescanModal(bot, Attachment("a.png"), "first")
     asyncio.run(modal.on_submit(who))  # nothing uploaded: the same file again

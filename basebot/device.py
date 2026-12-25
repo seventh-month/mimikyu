@@ -44,6 +44,8 @@ class DeviceError(RuntimeError):
 
 TAP_HOLD = 0.05  # seconds a tap stays pressed (MuMu's library: adb's `input tap` does its own)
 SWIPE_STEP = 0.016  # seconds between the points of a plain swipe over MuMu's library
+# A quick slide of the tray: moves, seconds between them, and still at the end (or it's flung).
+SLIDE_MOVES, SLIDE_STEP, SLIDE_HOLD = 24, 0.016, 0.15
 
 
 
@@ -394,6 +396,23 @@ class Device:
                 return
         self._sh("input swipe " + " ".join(str(int(v)) for v in (x1, y1, x2, y2)) + f" {ms}", timeout=30 + ms / 1000)
         time.sleep(self.settle)
+
+    def slide(self, x1: float, y1: float, x2: float, y2: float) -> bool:
+        """Slide a list along quickly, stopping dead before letting go so it isn't flung.
+        False, with nothing done, without MuMu's library: over adb it would be no quicker."""
+        ipc = self._fast(touches=True)
+        if ipc is None:
+            return False
+        pts = [(x1 + (x2 - x1) * i / SLIDE_MOVES, y1 + (y2 - y1) * i / SLIDE_MOVES) for i in range(SLIDE_MOVES + 1)]
+        press, hold = self.press, self.hold
+        self.press, self.hold = 0.0, SLIDE_HOLD  # no pause before moving, like ``drag``
+        try:
+            done = self._ipc_gesture(ipc, pts, SLIDE_STEP)
+        finally:
+            self.press, self.hold = press, hold
+        if done:
+            time.sleep(self.settle)
+        return done
 
     def _path_cmd(self, points, step: float) -> list[str]:
         (x0, y0), rest = points[0], points[1:]

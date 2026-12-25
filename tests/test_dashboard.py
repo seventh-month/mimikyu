@@ -1,16 +1,19 @@
 """/dashboard: what's noted as members use the bot, and the page made from it."""
 
 import asyncio
+import io
 import json
 import time
+import zipfile
 from datetime import datetime
 from types import SimpleNamespace
 
 import discord
 import pytest
+from PIL import Image
 
 from basebot import bot as botmod
-from basebot import dashboard
+from basebot import dashboard, dashpic
 from basebot.bot import BaseBot, ResultView, show_dashboard
 from basebot.library import LayoutLibrary
 from basebot.members import Members
@@ -118,12 +121,26 @@ def test_admins_get_the_page_privately_and_members_dont(tmp_path):
     asyncio.run(show_dashboard(bot, i))
     ((_, kw),) = i.sent
     assert {f.name: f.value for f in kw["embed"].fields}["Bases shared"] == "2"
-    got = data_in(kw["file"].fp.read().decode())
+    picture, page = kw["files"]  # no bare .html: Discord would show its code
+    assert (picture.filename, page.filename) == ("dashboard.png", "dashboard.zip")
+    assert kw["embed"].image.url == "attachment://dashboard.png"
+    assert Image.open(picture.fp).format == "PNG"
+    got = data_in(zipfile.ZipFile(page.fp).read("dashboard.html").decode())
     assert got["names"] == {str(MEMBER): "Ann"} and {s["user"] for s in got["shares"]} == {str(MEMBER), "8"}
 
     member = asks(MEMBER)
     asyncio.run(show_dashboard(bot, member))
     assert member.sent == [("Only bot admins can see the dashboard.", {})]
+
+
+def test_the_picture_copes_with_nothing_and_with_a_lot():
+    empty = dashboard.gather([], Members(None), UsageLog(None), now=NOW)
+    small = Image.open(io.BytesIO(dashpic.png(empty)))
+    many = [{"at": NOW - i * 3600, "user": str(i % 12), "name_of": f"command {i % 12}", "ok": True} for i in range(900)]
+    full = {**empty, "since": NOW - 900 * 3600, "scans": many, "commands": many, "shares": many, "cards": many,
+            "builds": [{"at": NOW, "on_target": 9, "pieces": 10}], "names": {"1": "\u67d2 \N{GHOST} " + "long" * 40}}
+    big = Image.open(io.BytesIO(dashpic.png(full)))
+    assert small.width == big.width and big.height > small.height
 
 
 @pytest.mark.parametrize("result", [True, "saved", False])

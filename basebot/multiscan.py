@@ -18,7 +18,7 @@ on the reference screenshot's tiles and their candidates merged before placing:
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -153,10 +153,9 @@ def _dedupe(shots: list[list[Candidate]]) -> list[Candidate]:
         fy = float(np.average([c.fy for c in cands], weights=w))
         conf = None if any(c.confidence is None for c in cands) else _combine([c.confidence for c in cands])
         level = next((c.level for c in cands if c.level is not None), None)
-        out.append(Candidate(type=t, fx=fx, fy=fy, level=level, confidence=conf))
+        out.append(Candidate(type=t, fx=fx, fy=fy, level=level, confidence=conf, multi=max(c.multi for c in cands)))
     return out
 
 
 def shifted(cands: list[Candidate], dx: float, dy: float) -> list[Candidate]:
-    return [Candidate(type=c.type, fx=c.fx + dx, fy=c.fy + dy, level=c.level, confidence=c.confidence)
-            for c in cands]
+    return [replace(c, fx=c.fx + dx, fy=c.fy + dy) for c in cands]

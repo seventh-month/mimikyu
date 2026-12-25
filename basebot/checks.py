@@ -4,6 +4,10 @@ A scan can misread a piece onto another one, or past the village's edge (a 4x4 H
 can't fit ended a Dec 1 build with "place by hand"). Those can never go down where the layout
 says, so they're worth fixing first: ``problems`` lists them. ``warnings`` are softer: more of a
 building than a maxed Town Hall 19 base has usually means a misread, but the build still works.
+
+A scan can also miss a building altogether. The build then has it left over and puts it in free
+space, so ``missing`` (before a build) and ``unplanned`` (after one) name those pieces: a base with
+its Army Camp in a corner was once called "100% on target" (2026-12-21).
 """
 
 from __future__ import annotations
@@ -71,6 +75,54 @@ def over_limits(layout: Layout) -> list[str]:
             out.append(f"{n} × {get_type(key).name}: a base can have {cap}" if cap else
                        f"{get_type(key).name}: not on a Town Hall 19 base")
     return out
+
+
+HIDDEN = ("hidden_tesla",)  # besides traps: not to be seen in a screenshot
+
+
+def visible(key: str) -> bool:
+    """Can a scan see this piece? Not traps or Hidden Teslas: they're hidden in every screenshot."""
+    return key not in HIDDEN and get_type(key).category != "trap"
+
+
+FULL = {**{k: n for k, n in TH19_MAX.items() if visible(k)}, "wall": WALL_MAX}  # what a scan of a full base reads
+FULL_BUILDINGS = sum(n for k, n in FULL.items() if k != "wall")
+# More buildings missing than this isn't a few misses: a lower Town Hall (the scan leaves out what
+# isn't on a TH19 base, such as cannons), or part of the base is out of the picture.
+MANY_MISSING = 20
+
+
+def missing(layout: Layout) -> Counter:
+    """What a full Town Hall 19 base has and this layout doesn't: how many of each type, walls
+    included. The bot's game accounts are full TH19 bases, so a build has these left over."""
+    counts = Counter(b.type for b in layout.buildings)
+    return Counter({k: n - counts[k] for k, n in FULL.items() if counts[k] < n})
+
+
+def unplanned(layout: Layout | None, steps, filled=None, leftovers=None) -> Counter:
+    """Pieces a build put in free space because its ``layout`` didn't have them, by type. A piece
+    the layout has that missed its spot (``steps``: BuildReport.steps) and went in free space
+    instead isn't one. ``filled``: what the fill put down; ``leftovers``: names of what saving put
+    down. Empty without a layout: then there's no telling."""
+    if layout is None or not layout.buildings:
+        return Counter()
+    lacking = missing(layout)
+    lacking["mortar"] += lacking.pop("multi_mortar", 0)  # the game's tray calls it a Mortar too
+    keys = {t.name: t.key for t in CATALOGUE.values()}
+    down = Counter(f.type for f in filled or [] if f.status in ("placed", "misplaced", "corrected"))
+    down.update(keys[name] for name in leftovers or [] if name in keys)
+    down.subtract(Counter(s.type for s in steps if s.status in ("failed", "not_found")))
+    return down & lacking
+
+
+def buildings_in(counts: Counter) -> int:
+    return sum(n for k, n in counts.items() if k != "wall")
+
+
+def tally(counts: Counter) -> str:
+    """``3 buildings, 6 walls``."""
+    parts = [(buildings_in(counts), "building"), (counts["wall"], "wall")]
+    return ", ".join(f"{n} {what}{'s' if n != 1 else ''}" for n, what in parts if n)
 
 
 def warnings(layout: Layout) -> list[str]:

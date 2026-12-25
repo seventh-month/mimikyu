@@ -21,6 +21,12 @@ ICONS_DIR = Path("data/tray_icons")
 UNLABELLED = "_unlabelled"
 IGNORE = "_ignore"  # cards the builder should never use (traps, decorations, ...)
 SIG_SIZE = 48  # icons are compared at this size
+# find_tray places the cards to within ~7 px, so two pictures of one card can be cut up to ~14 px
+# apart sideways, and then score as low as 0.1. A card that matches nothing as cut is compared
+# again slid by up to this much (at SIG_SIZE, where a pixel is ~2.5 on screen). Measured on 1,042
+# cards from the builds up to 2026-12-25: the right type then scores 0.7-1, a wrong one under 0.6.
+SLIDE = 6
+SLID_THRESHOLD = 0.7
 
 
 def _card_blue(hsv: np.ndarray) -> np.ndarray:
@@ -158,6 +164,104 @@ def similarity(a: tuple[np.ndarray, np.ndarray], b: tuple[np.ndarray, np.ndarray
     return 0.0 if den == 0 else 0.7 * float((va * vb).sum() / den) + 0.3 * shape
 
 
+class Slider:
+    """Compares a picture with many others at once, slid sideways by up to ``SLIDE``: the same
+    score as ``similarity``, over the part that overlaps. At half size first, then the likeliest
+    ``SHORTLIST`` in full."""
+
+    SHORTLIST = 12
+
+    def __init__(self, signatures: list[tuple[np.ndarray, np.ndarray]]):
+        # Columns first, so a slide is a slice.
+        self.n = len(signatures)
+        self._flat = None
+        if self.n:
+            self.img = np.stack([i.transpose(1, 0, 2) for i, _ in signatures]) / 255
+            self.mask = np.stack([m.T for _, m in signatures]).astype(np.float32)
+
+    def as_cut(self, sig: tuple[np.ndarray, np.ndarray]) -> np.ndarray:
+        """``similarity`` of ``sig`` to every picture, all in one go: nothing slid, none left out."""
+        if not self.n:
+            return np.zeros(0)
+        if self._flat is None:  # what each picture adds to the sums, worked out once
+            m = self.mask.reshape(self.n, -1)
+            ys = [self.img[..., ch].reshape(self.n, -1).copy() for ch in range(3)]
+            self._flat = m, [(y, m * y, y * y, m * y * y) for y in ys]
+        mb, channels = self._flat
+        ma = sig[1].T.astype(np.float32).reshape(-1)
+        off = 1 - ma  # where only the other picture may show a building
+        both = mb @ ma
+        area = ma.sum() + mb.sum(axis=1) - both
+        n = np.maximum(area, 1)
+        cov, va, vb = (np.zeros(self.n) for _ in range(3))
+        for ch, (y, my, yy, myy) in enumerate(channels):
+            x = (sig[0][..., ch].T / 255).reshape(-1).astype(np.float32)
+            sx = ma @ x + mb @ (off * x)
+            sy = y @ ma + my @ off
+            cov += y @ (ma * x) + my @ (off * x) - sx * sy / n
+            va += ma @ (x * x) + mb @ (off * x * x) - sx * sx / n
+            vb += yy @ ma + myy @ off - sy * sy / n
+        return self._score(cov, va, vb, both, area, ma.size)
+
+    def scores(self, sig: tuple[np.ndarray, np.ndarray]) -> np.ndarray:
+        """The best score of ``sig`` against each picture over all the slides (0 for those that
+        don't make the shortlist)."""
+        out = np.zeros(self.n)
+        if not self.n:
+            return out
+        img, mask = sig[0].transpose(1, 0, 2) / 255, sig[1].T.astype(np.float32)
+        some = np.arange(self.n)
+        if self.n > self.SHORTLIST:
+            rough = self._best(img[::2, ::2], mask[::2, ::2], self.img[:, ::2, ::2], self.mask[:, ::2, ::2],
+                               SLIDE // 2)
+            some = np.argsort(-rough)[: self.SHORTLIST]
+        out[some] = self._best(img, mask, self.img[some], self.mask[some], SLIDE)
+        return out
+
+    def _best(self, img, mask, imgs, masks, slide: int) -> np.ndarray:
+        size, best = len(img), np.zeros(len(imgs))
+        for d in range(-slide, slide + 1):
+            mine, theirs = slice(max(0, d), size + min(0, d)), slice(max(0, -d), size + min(0, -d))
+            best = np.maximum(best, self._at(img[mine], mask[mine], imgs[:, theirs], masks[:, theirs]))
+        return best
+
+    @staticmethod
+    def _at(a, ma, b, mb) -> np.ndarray:
+        count = len(b)
+        ma, mb = ma.reshape(-1), mb.reshape(count, -1)
+        both = mb @ ma
+        area = ma.sum() + mb.sum(axis=1) - both  # pixels where either shows a building
+        n = np.maximum(area, 1)
+        cov, va, vb = (np.zeros(count) for _ in range(3))
+        either = ma + mb - mb * ma
+        for ch in range(3):
+            x, y = a[..., ch].reshape(-1), b[..., ch].reshape(count, -1)
+            ey = either * y
+            sx, sy = either @ x, ey.sum(axis=1)
+            cov += ey @ x - sx * sy / n
+            va += either @ (x * x) - sx * sx / n
+            vb += np.einsum("ij,ij->i", ey, y) - sy * sy / n
+        return Slider._score(cov, va, vb, both, area, ma.size)
+
+    @staticmethod
+    def _score(cov, va, vb, both, area, pixels: int) -> np.ndarray:
+        den = np.sqrt(np.maximum(va * vb, 0))
+        ok = (area >= 0.013 * pixels) & (den > 1e-6)  # as many as ``similarity`` asks for
+        return np.where(ok, 0.7 * cov / np.where(ok, den, 1) + 0.3 * both / np.maximum(area, 1), 0.0)
+
+
+def next_number(root: Path) -> int:
+    """The next free number for a ``card_NNN.png``, over all the folders: a picture keeps its name
+    when it's labelled, so a number used in any of them would clash there."""
+    used = [p.stem.split("_")[-1] for p in Path(root).glob("*/card_*.png")]
+    return max([int(n) for n in used if n.isdigit()] + [0]) + 1
+
+
+def same_card(sig: tuple[np.ndarray, np.ndarray], others: list[tuple[np.ndarray, np.ndarray]]) -> bool:
+    """Is it the same card as one of ``others``, however each was cut out of the tray?"""
+    return bool(others) and float(Slider(others).scores(sig).max()) > 0.85
+
+
 class IconLibrary:
     def __init__(self, root: Path = ICONS_DIR, threshold: float = 0.6):
         self.root = Path(root)
@@ -179,13 +283,21 @@ class IconLibrary:
         return {k for k, _ in self.entries}
 
     def classify(self, icon: np.ndarray) -> tuple[str | None, float]:
+        if not self.entries:
+            return None, 0.0
         sig = signature(icon)
-        best, score = None, 0.0
-        for key, ref in self.entries:
-            s = similarity(sig, ref)
-            if s > score:
-                best, score = key, s
-        return (best, score) if score >= self.threshold else (None, score)
+        if getattr(self, "_slider_of", None) != len(self.entries):
+            self._slider, self._slider_of = Slider([ref for _, ref in self.entries]), len(self.entries)
+        as_cut = self._slider.as_cut(sig)
+        i = int(np.argmax(as_cut))
+        score = max(0.0, float(as_cut[i]))
+        if score >= self.threshold:
+            return self.entries[i][0], score
+        slid = self._slider.scores(sig)
+        i = int(np.argmax(slid))
+        if slid[i] >= max(SLID_THRESHOLD, self.threshold):
+            return self.entries[i][0], float(slid[i])
+        return None, score
 
     def label_tray(self, frame: np.ndarray, tray: Tray) -> Tray:
         """Name every card. A picture identical to the pixel to one named before gets the same

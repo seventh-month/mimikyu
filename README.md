@@ -43,8 +43,9 @@ sharpest frame before troops are deployed). It replies with the blueprint; the
 
 `/scan replay_link:<replay link>`: paste a replay link instead of a screenshot (in the
 game: battle log, the share icon next to **Replay**, **Share link**). The bot opens it in
-the game on a free account's emulator, pauses it before troops land, posts the screenshot
-and scans it (with **Build it**). Needs the emulator setup below. Replays expire some time
+the game on a free account's emulator, pauses it before most troops land, moves the view for a
+look at what the replay's own text covers, fills in what the base's own heroes hide from screenshots
+taken while it played, posts the screenshot and scans it (with **Build it**). Needs the emulator setup below. Replays expire some time
 after the battle; an expired link gets a message saying so.
 `python -m basebot.cli replay --link <link> --serial <serial>` does the capture alone.
 
@@ -97,6 +98,23 @@ where the emulator runs (set up as in "Auto-building a layout" below). Then:
   have an unknown type are listed on the scan card, and `/build` refuses them before any token is
   taken. Odd counts (over the TH19 maximum, no Town Hall) are a warning. Pieces the scan wasn't sure
   of (confidence < 0.5) get a dashed yellow outline on the blueprint.
+* **Pictures** (`basebot/render.py`, `basebot/shots.py`): the blueprint shows each building's picture and
+  name (the editor's pictures, from `training/synth/sprites`; names only without them). Under it, the
+  screenshot itself with everything the scan read outlined: no outline, it was missed. A finished build
+  shows the village without the scenery round it, then the same with where each piece belongs, in red
+  what may have missed its spot. The share card uses the first (`result.jpg` in the run's folder).
+* **Second check** (`basebot/recheck.py`): the finished base is scanned again and every piece compared with the
+  blueprint. It clears pieces the builder only doubted, and catches ones it got wrong: a building a tile or two
+  off (the result says which way to move it) or a spot that's still bare lawn, told by comparing it with the
+  empty village in `start.png`. A piece it can't see clearly keeps the builder's word. `report.json` and `/stats`
+  hold the corrected result; `recheck.json` in the run's folder lists what changed. Needs `DETECTOR_MODEL`.
+  `LEAN` in there, and the scan's own in `basebot/detect.py`, say how far off its spot the current model always
+  reads each type: measure them again after training a new one.
+* **Missed buildings**: what a full TH19 base has and the scan didn't find is listed as **Missing** on the
+  scan card and in the editor (press one there to place it). Over 20 missing, the card asks whether it's a
+  TH19 base at all: a scan leaves out types TH19 doesn't have, such as cannons. If the base is built without
+  them, the bot still has those pieces and puts them in free space: the result card names them under **Not on
+  the blueprint** and counts them as off target. `/stats` doesn't: it measures the builder.
 * A scan that matches a base built before is free (its token is given back).
 * **Builder**: walls on the village's edge are always checked; drop offsets are learnt per size
   once a size has 3 checked drops; with auto-share on, the fill skips its last tray sweep (the save
@@ -108,9 +126,10 @@ where the emulator runs (set up as in "Auto-building a layout" below). Then:
 * `/stats [days]` (admins): builds, average time, % on target, most-missed types. A watchdog looks
   at idle accounts every 5 min: it opens the game if it's closed, presses Reload game if it
   disconnected, and DMs the bot admins when an account goes offline (and when it's back).
-* `/dashboard` (admins): usage and sharing as a page to open in a browser (`basebot/dashboard.py`): scans,
+* `/dashboard` (admins): usage and sharing. The message shows the last 30 days as a picture
+  (`basebot/dashpic.py`), with a zipped page to open in a browser (`basebot/dashboard.py`): scans,
   builds and shared bases over 7, 30 or 90 days or all time, active members, commands used and the latest
-  shared bases with their links. It comes as a private file, as it has members' names in it.
+  shared bases with their links. It comes privately, as it has members' names in it.
   `python -m basebot.cli dashboard --open` makes the same page without Discord. Builds and shared bases go
   back as far as the bot's files do; scans, commands and share cards are counted from the first start with
   this version (`data/usage.jsonl`).
@@ -129,8 +148,8 @@ where the emulator runs (set up as in "Auto-building a layout" below). Then:
 
 Only the listed users (or members with a listed role) can start a build, one at a time. Before starting, the bot
 checks the emulator is in Village Edit Mode on an empty layout and says what to fix
-if not. Progress is posted as it goes (walls first in straight runs, then about 2–5 s a
-building; 15–25 min for a maxed base), then a screenshot with the targets outlined, the share
+if not. Progress is posted as it goes (walls first in straight runs, then the
+buildings; about 15 min for a maxed base), then the finished base, the same with the targets outlined, the share
 link and a list of anything to place by hand.
 It never presses Save. Each run is kept in `out/builds/<time>/`; a stopped one can be
 carried on with `cli autobuild build <its layout.json> --resume <its build.log>`.
@@ -287,6 +306,10 @@ inventory tray to its tile, checks where it landed and moves it if needed.
    big ones first. `--no-wall-runs` drops every wall one by one after the buildings
    instead (about 5 s each; `--fast-walls` then skips checking walls once the drop
    offset is learnt).
+   The piece tray is slid along quickly, and only as far as Giga Bomb, the last piece in it
+   (the decorations after it are never placed). After each quick slide the builder checks that
+   no card went by unseen; if one may have, it goes back and slides slowly from then on.
+   `BUILD_QUICK_SLIDES=0` in `.env` keeps to the slow slides.
    Anything that lands on the wrong tile is reported as `misplaced`, not moved: the
    game ignores short drags, so moving buildings by script isn't reliable.
 4. It never saves. Check `out/autobuild_report.json` for anything `misplaced` or

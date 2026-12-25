@@ -74,9 +74,9 @@ from pathlib import Path
 import discord
 from discord import app_commands
 
-from . import brag, checks, dashboard, disk, helptext, issuelog, layoutcode, looks, stats, usage, voice
+from . import brag, checks, dashboard, dashpic, disk, helptext, issuelog, layoutcode, looks, shots, stats, usage, voice
 from .activity import MAX_BODY, ActivityServer, EditSession
-from .autobuild import BuildCancelled
+from .autobuild import BuildCancelled, StepResult
 from .catalogue import get_type
 from .build_queue import BUSY_SECONDS, BuildLedger, BuildQueue, Waiting, job_seconds, plan
 from .config import BASES_GUILD_DEFAULT, STATUS_DM_DEFAULT, load_config
@@ -147,7 +147,11 @@ class ChannelLimitedTree(app_commands.CommandTree):
                 usage.note(bot, "command", interaction.user, name_of=command.qualified_name)
             return True
         if interaction.type == discord.InteractionType.application_command:
-            await interaction.response.send_message(bot.where_to_use(interaction), ephemeral=True)
+            newcomer = (bot.shop is not None and interaction.guild_id == bot.shop_guild_id()
+                        and interaction.user.id not in bot.shop.store.channels
+                        and not bot.channels_in(interaction.guild_id))
+            await interaction.response.send_message(bot.where_to_use(interaction), ephemeral=True,
+                                                    **({"view": shop_button(bot, "Buy tokens")} if newcomer else {}))
         return False
 
     async def on_error(self, interaction: discord.Interaction, error: app_commands.AppCommandError, /) -> None:
@@ -858,13 +862,32 @@ def top_up_buttons(bot: BaseBot, interaction: discord.Interaction) -> discord.ui
 
 async def say_out_of_tokens(bot: BaseBot, interaction: discord.Interaction) -> None:
     view = top_up_buttons(bot, interaction)
-    await interaction.response.send_message(out_of_tokens(bot, top_up=view is not None),
-                                            view=view or discord.utils.MISSING, ephemeral=True)
+    await interaction.response.send_message(
+        out_of_tokens(bot, top_up=view is not None),
+        view=view or shop_button(bot, "Buy tokens") or discord.utils.MISSING, ephemeral=True)
 
 
 def free_mode(bot) -> bool:
     """FREE_SCANS_PER_DAY is on: screenshot scans cost no token (the build does)."""
     return getattr(bot, "free_scans", 0) > 0
+
+
+def no_access_text(bot, what: str) -> str:
+    """For someone who may not ``what`` ("scan" or "build"): they were never given tokens. With a
+    shop, how to get some; without one, who to ask."""
+    if getattr(bot, "shop", None) is None:
+        return f"You can't {what} bases yet: ask an admin for tokens."
+    spots = spots_line(bot)
+    return (f"You need a token to {what} a base, and you don't have any yet. Buy some {where_to_buy(bot)} and you "
+            f"get your own private channel to use the bot in. {token_meaning(bot)[0].upper()}{token_meaning(bot)[1:]}."
+            + (f"\n{spots}" if spots else ""))
+
+
+async def say_no_access(bot, interaction: discord.Interaction, what: str) -> None:
+    """The reply to someone without tokens, with a button to the shop when there is one."""
+    view = shop_button(bot, "Buy tokens")
+    await interaction.response.send_message(no_access_text(bot, what), ephemeral=True,
+                                            **({"view": view} if view is not None else {}))
 
 
 def on_trial(bot, user: discord.abc.User) -> bool:
@@ -1070,7 +1093,8 @@ async def read_layout_file(attachment) -> Layout:
 SCAN_HOW = ("`/scan` needs one of these:\n"
             "\N{BULLET} **A screenshot** in `image`: the whole base, zoomed all the way out.\n"
             "\N{BULLET} **A replay link** in `replay_link`: in the game, battle log, the share icon next to "
-            "**Replay**, then **Share link**.")
+            "**Replay**, then **Share link**.\n"
+            "Town Hall 19 bases only: it's the one level the bot can read and build.")
 
 
 async def scan_command(bot: BaseBot, interaction: discord.Interaction, image, replay_link: str = "", title: str = "",
@@ -1094,8 +1118,7 @@ async def scan_command(bot: BaseBot, interaction: discord.Interaction, image, re
         if not await take_free_scan(bot, interaction):
             return
     elif not bot.may_scan(interaction.user):
-        await interaction.response.send_message("You aren't on the whitelist for /scan, and have no tokens.",
-                                                ephemeral=True)
+        await say_no_access(bot, interaction, "scan")
         return
     paid = await pay_for_scan(bot, interaction)
     if paid is None:
@@ -1134,11 +1157,11 @@ async def replay_scan(bot: BaseBot, interaction: discord.Interaction, link: str,
     if on_trial(bot, interaction.user):
         await interaction.response.send_message(
             "Replay links take a token (the bot opens them in the game). Free scans are for screenshots: "
-            "attach one in `image` instead.", ephemeral=True)
+            "attach one in `image` instead.", view=shop_button(bot, "Buy tokens") or discord.utils.MISSING,
+            ephemeral=True)
         return False
     if not bot.may_scan(interaction.user):
-        await interaction.response.send_message("You aren't on the whitelist for /scan, and have no tokens.",
-                                                ephemeral=True)
+        await say_no_access(bot, interaction, "scan")
         return False
     link = replay_link(link)
     if link is None:
@@ -1189,7 +1212,7 @@ async def replay_scan(bot: BaseBot, interaction: discord.Interaction, link: str,
             if isinstance(e, (BuildNotReady, RuntimeError)):
                 log.warning("couldn't open a replay on %s: %s", svc.key, e,
                             extra=asked_by(interaction, "a replay link scan", title))
-                why = str(e)
+                why = friendly_error(e, admin)
             else:
                 log.exception("replay capture failed", extra=asked_by(interaction, "a replay link scan", title))
                 why = error_text(bot, interaction.user, e)
@@ -1344,24 +1367,41 @@ async def _scan_went_wrong(bot: BaseBot, interaction: discord.Interaction, image
             pass
 
 
+def scan_pictures(result) -> tuple[bytes, bytes | None]:
+    """(the blueprint, the screenshot with what was read outlined on it). None for the second if it
+    can't be drawn: the scan is worth having without it."""
+    png = render_png_bytes(result.layout)
+    if getattr(result, "frame", None) is None or getattr(result, "grid", None) is None:
+        return png, None
+    try:
+        return png, shots.scan_picture(result.frame, result.grid, result.layout)
+    except Exception:  # noqa: BLE001
+        log.exception("couldn't outline a scan on its screenshot")
+        return png, None
+
+
 async def _send_scan(bot: BaseBot, interaction: discord.Interaction, images, title: str,
                      owner: int | None, ticket: Ticket) -> bool:
     images = _as_list(images)
     if owner is None:
         owner = getattr(getattr(interaction, "user", None), "id", None)
     view = ScanView(bot, images, title, owner=owner, ticket=ticket)
+    admin = _admin(bot, getattr(interaction, "user", None))
     try:
         result = await scan_attachment(bot.scanner, images, title)
     except GridNotFound as e:
         log.info("no village grid in a scan by %s: %s", getattr(interaction, "user", None), e)
-        hint = (
-            "Use a zoomed-out screenshot with the whole base visible."
-            if bot.scanner.corner_model is not None
-            else "Right now only the classic green scenery can be read (best in edit mode). "
-            "Other sceneries need the corner model: see training/README.md."
-        )
+        hint = ("" if bot.scanner.corner_model is not None else
+                " Only the classic green scenery can be read right now (best in edit mode).")
+        why = ""
+        if admin:  # the reason, and what to do about the bot: nothing a member can use
+            why = f"\n\nFor admins: {e}." + (" Other sceneries need the corner model: see training/README.md."
+                                             if hint else "")
         view.sent(await interaction.followup.send(embed=looks.error_embed(
-            "Couldn't find the village grid", f"{e}\n\n{hint}\n**Rescan** with a better screenshot."), view=view))
+            "Couldn't find the base in that picture",
+            "The edges of the village aren't clear enough to line the buildings up with." + hint
+            + "\n**Rescan** with a screenshot zoomed all the way out: the whole base in view, nothing open on top "
+            "of it." + why), view=view))
         return False
     except ValueError as e:
         view.sent(await interaction.followup.send(embed=looks.error_embed("Can't read that", str(e)), view=view))
@@ -1370,10 +1410,11 @@ async def _send_scan(bot: BaseBot, interaction: discord.Interaction, images, tit
     if not result.layout.buildings:
         view.sent(await interaction.followup.send(embed=looks.error_embed(
             "No buildings found",
-            "Found the village but couldn't read any buildings. Without a trained building model only walls "
-            "in Village Edit Mode can be read (see training/README.md)."), view=view))
+            "Found the village but couldn't read any buildings in it. **Rescan** with a sharper screenshot, zoomed "
+            "all the way out." + ("\n\nFor admins: without a trained building model only walls in Village Edit Mode "
+                                  "can be read (see training/README.md)." if admin else "")), view=view))
         return False
-    png = await asyncio.to_thread(render_png_bytes, result.layout)
+    png, outlined = await asyncio.to_thread(scan_pictures, result)
     # how the screenshots went together, and any left out
     notes = [n for n in result.notes if n.startswith(("Read ", "Screenshot "))] if len(images) > 1 else []
     saved = await asyncio.to_thread(bot.library.find, result.layout)  # built and saved before?
@@ -1381,8 +1422,13 @@ async def _send_scan(bot: BaseBot, interaction: discord.Interaction, images, tit
     name = discord.utils.escape_markdown(title or Path(images[0].filename).stem)
     embed = looks.scan_embed(result.layout, name, notes, can_build=bot.builder is not None, saved=saved,
                              editor=editor_on(bot))
-    view.sent(await interaction.followup.send(
-        embed=embed, file=discord.File(io.BytesIO(png), filename="blueprint.png"), view=view))
+    blueprint = discord.File(io.BytesIO(png), filename="blueprint.png")
+    if outlined is None:
+        reply = {"embed": embed, "file": blueprint}
+    else:
+        reply = {"embeds": [embed, looks.outlines_embed("outlines.jpg", embed.colour)],
+                 "files": [blueprint, discord.File(io.BytesIO(outlined), filename="outlines.jpg")]}
+    view.sent(await interaction.followup.send(**reply, view=view))
     return "saved" if saved is not None else True
 
 
@@ -1457,7 +1503,7 @@ def friendly_error(text: str, admin: bool) -> str:
 
 def _admin(bot, user) -> bool:
     is_admin = getattr(bot, "is_admin", None)
-    return bool(is_admin and is_admin(user))
+    return bool(is_admin and user is not None and is_admin(user))
 
 
 LIVE_EVERY = 180  # seconds between live pictures on a build's progress card
@@ -1586,7 +1632,8 @@ async def start_build(bot: BaseBot, interaction: discord.Interaction, layout: La
         too_many = checks.over_limits(layout)
         if too_many:  # pieces the bot's game accounts (Town Hall 19) don't have
             await interaction.response.send_message(
-                "\N{WARNING SIGN} This layout has more than a base can have, so it can't be built as it is:\n"
+                "\N{WARNING SIGN} This layout has more than a Town Hall 19 base can have (the only level the bot "
+                "builds), so it can't be built as it is:\n"
                 + "\n".join(f"\N{BULLET} {p}" for p in too_many[:8])
                 + (f"\n\N{BULLET} …and {len(too_many) - 8} more" if len(too_many) > 8 else "")
                 + ("\nMisread? Take the extras out with **Edit** on the scan (or in the editor), or **Rescan**."
@@ -1682,7 +1729,7 @@ async def _start_build(bot: BaseBot, interaction: discord.Interaction, layout: L
         return False
     allowed = usable(bot, interaction.user)
     if not allowed:
-        await interaction.response.send_message("You don't have access to building.", ephemeral=True)
+        await say_no_access(bot, interaction, "build")
         return False
     if service is not None and service not in (mine(bot, interaction.user) if resume else allowed):
         await interaction.response.send_message(not_yours(service), ephemeral=True)
@@ -1971,8 +2018,7 @@ def free_in(bot, checks: dict | None = None, now: float | None = None) -> dict:
         elif p is not None and not p.finished:
             eta = looks.eta_seconds(p, now)
             if eta is None:
-                eta = guess if guess is not None else (
-                    looks.FILL_MINUTES * 60 if p.stage == "fill" else job_seconds(p.total - p.done, setup=False))
+                eta = guess if guess is not None else job_seconds(p.total - p.done, setup=False)
             out[s] = eta
         elif s.busy:
             out[s] = guess if guess is not None else BUSY_SECONDS
@@ -2202,26 +2248,63 @@ async def _run_build(bot: BaseBot, svc: BuildService, status: discord.Message, l
         leftovers = list(getattr(svc, "last_leftovers", None) or [])
         if link:
             build_ledger(bot).take_payer(svc.key)  # saved: they have what they paid for
-            await remember_link(bot, layout, link, title, user.id, outcome.final_png, build_numbers(outcome))
+            await remember_link(bot, layout, link, title, user.id, outcome.final_png,
+                                build_numbers(outcome, leftovers))
     try:
         await status.edit(**DONE, embed=discord.Embed(
             title=looks.fit(f"\N{WHITE HEAVY CHECK MARK} Built {name}"), colour=looks.GOOD,
             description=f"Done in {looks.minutes(outcome.minutes * 60)}. Results below \N{DOWNWARDS BLACK ARROW}"))
     except discord.HTTPException:  # the card was deleted: the result below still goes out
         pass
-    numbers = build_numbers(outcome)
+    numbers = build_numbers(outcome, leftovers)
+    picture, targets = await asyncio.to_thread(result_pictures, outcome)
 
     def result() -> dict:  # fresh files for each try
-        files = [discord.File(io.BytesIO(outcome.overlay_png), filename="result_with_targets.png"),
-                 discord.File(io.BytesIO(outcome.final_png), filename="result.png"),
+        files = [discord.File(io.BytesIO(picture), filename="result.jpg"),
+                 discord.File(io.BytesIO(targets), filename="targets.jpg"),
                  discord.File(io.BytesIO(outcome.summary.encode()), filename="summary.txt")]
-        view = (ResultView(bot, link, title, outcome.final_png, numbers) if link else
+        view = (ResultView(bot, link, title, picture, numbers) if link else
                 SaveShareView(bot, svc, layout, title, outcome.final_png, again=share_error is not None,
                               numbers=numbers, run=Path(outcome.out_dir).name))
-        return {"files": files, "view": view, "embed": looks.result_embed(
-            name, outcome, account, link=link, leftovers=leftovers, share_error=share_error, auto=auto)}
+        return {"files": files, "view": view, "embeds": [
+            looks.result_embed(name, outcome, account, link=link, leftovers=leftovers, share_error=share_error,
+                               auto=auto, admin=_admin(bot, user)),
+            looks.targets_embed(outcome.report.steps, "targets.jpg", getattr(outcome, "rechecked", None) is not None)]}
 
     await _post(status, user, result)
+
+
+RESULT_PICTURE = "result.jpg"  # in a build's folder: the finished base without the scenery round it
+
+
+def result_pictures(outcome) -> tuple[bytes, bytes]:
+    """(the finished base, the same with where each piece belongs), cut out of the scenery; the
+    whole screenshots if that can't be done. The first is kept for the build's share card."""
+    grid, layout = getattr(outcome, "grid", None), getattr(outcome, "layout", None)
+    if grid is None or layout is None:
+        return outcome.final_png, outcome.overlay_png
+    try:
+        frame = shots.read(outcome.final_png)
+        picture = shots.result_picture(frame, grid)
+        targets = shots.targets_picture(frame, grid, layout, outcome.report.steps)
+    except Exception:  # noqa: BLE001 - the result matters more than how it looks
+        log.exception("couldn't cut the village out of a build's screenshot")
+        return outcome.final_png, outcome.overlay_png
+    try:
+        (Path(outcome.out_dir) / RESULT_PICTURE).write_bytes(picture)
+    except (OSError, TypeError) as e:
+        log.warning("couldn't keep a build's picture: %s", e)
+    return picture, targets
+
+
+def card_picture(svc: BuildService, run: str | None, screenshot: bytes | None) -> bytes | None:
+    """What a build's share card shows: its picture without the scenery, or ``screenshot`` when
+    there's none (builds from before 2026-12-25)."""
+    d = svc.run_dir(run) if run else None
+    try:
+        return (d / RESULT_PICTURE).read_bytes() if d is not None else screenshot
+    except OSError:
+        return screenshot
 
 
 async def _post(status, user: discord.abc.User, make) -> bool:
@@ -2356,11 +2439,13 @@ def saved_build(svc: BuildService, run: str) -> tuple[Layout | None, str, bytes 
         screenshot = None
     numbers = BuildNumbers()
     try:
-        steps = json.loads((d / "report.json").read_text(encoding="utf-8")).get("steps") or []
-        numbers.on_target = sum(1 for st in steps if st.get("status") in ("placed", "corrected")) if steps else None
-        numbers.pieces = len(steps) or None
+        steps = [StepResult(**st) for st in json.loads((d / "report.json").read_text(encoding="utf-8")).get("steps") or []]
+        filled = d / "filled.json"  # not there if the build had no fill
+        extra = checks.unplanned(layout, steps, [StepResult(**st) for st in json.loads(filled.read_text(encoding="utf-8"))]
+                                 if filled.exists() else None)
+        numbers = count_pieces(steps, extra)
         numbers.minutes = json.loads((d / "outcome.json").read_text(encoding="utf-8")).get("minutes")
-    except (OSError, ValueError, AttributeError):
+    except (OSError, ValueError, AttributeError, TypeError):
         pass
     return layout, title, screenshot, numbers
 
@@ -2452,7 +2537,8 @@ async def share_layout(bot: BaseBot, interaction: discord.Interaction, save: boo
     where = f"Account {svc.name} · layout slot {svc.SHARE_SLOT}" if accounts.multi and svc.name and \
         bot.is_admin(interaction.user) else ""
     leftovers = list(getattr(svc, "last_leftovers", None) or []) if save else []
-    view = ResultView(bot, link, title, screenshot, numbers) if save and screenshot else link_view(link)
+    view = (ResultView(bot, link, title, card_picture(svc, run, screenshot), numbers) if save and screenshot
+            else link_view(link))
     await interaction.followup.send(embed=looks.link_embed(link, where, save, leftovers), view=view)
     return True
 
@@ -2465,10 +2551,21 @@ class BuildNumbers:
     pieces: int | None = None
 
 
-def build_numbers(outcome) -> BuildNumbers:
+def count_pieces(steps, extra) -> BuildNumbers:
+    """``extra``: pieces the blueprint didn't have (checks.unplanned). They're in free space, so they
+    count as off target, as on the result card."""
+    if not steps:
+        return BuildNumbers()
+    return BuildNumbers(None, sum(1 for st in steps if st.status in ("placed", "corrected")),
+                        len(steps) + sum(extra.values()))
+
+
+def build_numbers(outcome, leftovers=None) -> BuildNumbers:
     steps = getattr(getattr(outcome, "report", None), "steps", None) or []
-    good = sum(1 for st in steps if st.status in ("placed", "corrected"))
-    return BuildNumbers(getattr(outcome, "minutes", None), good if steps else None, len(steps) or None)
+    numbers = count_pieces(steps, checks.unplanned(getattr(outcome, "layout", None), steps,
+                                                   getattr(outcome, "filled", None), leftovers))
+    numbers.minutes = getattr(outcome, "minutes", None)
+    return numbers
 
 
 async def remember_link(bot: BaseBot, layout: Layout | None, link: str, title: str, user_id: int,
@@ -2956,7 +3053,8 @@ def help_embed(bot: BaseBot, user: discord.abc.User) -> discord.Embed:
         + (", builds it in the game and posts a **share link** anyone can copy." if building else "."),
     )
     e.add_field(name="\N{TRIANGULAR RULER} /scan `image` `[title]` `[image2–4]`", inline=False, value=(
-        "A screenshot or short replay recording (up to 50 MB) of a base, zoomed all the way out. Up to 3 "
+        "A screenshot or short replay recording (up to 50 MB) of a **Town Hall 19** base, zoomed all the way out "
+        "(the bot can't read or build other levels). Up to 3 "
         "extra close-ups help with buildings hidden behind tall ones.\n"
         "Something misread? **Rescan**, or fix the **layout.json** and use `/build`."
     ))
@@ -2965,7 +3063,7 @@ def help_embed(bot: BaseBot, user: discord.abc.User) -> discord.Embed:
         return e
     auto = getattr(bot, "auto_share", False)
     e.add_field(name="\N{HAMMER} Build it (under a scan) · /build `layout`", inline=False, value=(
-        "Builds it in the game for you: about 10–15 min, progress posted as it goes. "
+        "Builds it in the game for you: about 15 min, progress posted as it goes. "
         + ("When it's done you're pinged with the result and its share link." if auto else
            "When it's done, check it, then press **Save & share** for the link.")
         + " `/build` takes a `layout.json` instead."
@@ -3040,7 +3138,7 @@ def stats_embed(st, days: int | None = None) -> discord.Embed:
 
 
 async def show_dashboard(bot: BaseBot, interaction: discord.Interaction) -> None:
-    """/dashboard: the usage and sharing page as a file, privately, with the last 30 days' numbers."""
+    """/dashboard: the last 30 days as a picture, privately, with the full page zipped under it."""
     if not bot.is_admin(interaction.user):
         await interaction.response.send_message("Only bot admins can see the dashboard.", ephemeral=True)
         return
@@ -3052,16 +3150,19 @@ async def show_dashboard(bot: BaseBot, interaction: discord.Interaction) -> None
         except discord.HTTPException:  # a deleted account: shown by the end of its ID
             continue
         data["names"][str(uid)] = user.display_name
-    html = await asyncio.to_thread(dashboard.page, data)
+    picture = await asyncio.to_thread(dashpic.png, data)
+    page = await asyncio.to_thread(dashboard.zipped, data)
     e = discord.Embed(title="\N{BAR CHART} Usage and sharing: last 30 days", colour=looks.SCAN,
-                      description="Download **dashboard.html** and open it in a browser for the charts, members "
-                                  "and links. It has members' names in it, so keep it to yourself.")
+                      description="For other periods and the shared bases' links, download **dashboard.zip** and open "
+                                  "the page inside in a browser. This has members' names in it, so keep it to yourself.")
     for name, value in dashboard.headline(data):
         e.add_field(name=name, value=value)
     if data["since"] is None:
         e.set_footer(text="Scans and commands are counted from now on.")
+    e.set_image(url="attachment://dashboard.png")
     await interaction.followup.send(embed=e, ephemeral=True,
-                                    file=discord.File(io.BytesIO(html.encode()), filename="dashboard.html"))
+                                    files=[discord.File(io.BytesIO(picture), filename="dashboard.png"),
+                                           discord.File(io.BytesIO(page), filename="dashboard.zip")])
 
 
 # ---- /report (members) and /issues (bot admins) ------------------------------------
@@ -3252,7 +3353,7 @@ def _register_commands(bot: BaseBot) -> None:
         await interaction.response.send_message(townhall_text(bot, interaction.user.id, level, alerts, clear),
                                                 ephemeral=True)
 
-    @bot.tree.command(name="scan", description="Scan a base: attach a screenshot OR paste a replay link")
+    @bot.tree.command(name="scan", description="Scan a Town Hall 19 base: attach a screenshot OR paste a replay link")
     @app_commands.describe(
         image="EITHER a screenshot of the base (zoomed out, whole base visible) or a replay recording",
         replay_link="OR a replay link from the game (battle log, share icon, Share link)",
@@ -3438,7 +3539,7 @@ def mybases_embed(bot: BaseBot, user: discord.abc.User, shown: int = 10) -> disc
     record = bot.members.record(user.id)
     e = discord.Embed(title="\N{GHOST} Your bases", colour=looks.BRAND)
     if not built:
-        e.description = ("Nothing built for you yet. `/scan` a screenshot of any base, then **Build it**: "
+        e.description = ("Nothing built for you yet. `/scan` a screenshot of any Town Hall 19 base, then **Build it**: "
                          "every base built for you is kept here with its link, even after your channel closes.")
     else:
         e.description = voice.track_record(record.bases, record.minutes, record.share)
@@ -3447,7 +3548,7 @@ def mybases_embed(bot: BaseBot, user: discord.abc.User, shown: int = 10) -> disc
             if b.minutes:
                 bits.append(f"{round(b.minutes)} min")
             if b.share is not None:
-                bits.append(f"{b.share * 100:.0f}% on target")
+                bits.append(f"{looks.percent(b.on_target, b.pieces)}% on target")
             link = f"[Open in Clash of Clans]({b.link})" if b.link.startswith(("http://", "https://")) else f"`{b.link}`"
             e.add_field(name=(discord.utils.escape_markdown(b.title) or "Untitled")[:256],
                         value=looks._clip(" · ".join(bits) + f"\n{link}"), inline=False)
@@ -4303,7 +4404,7 @@ async def resume_build(bot: BaseBot, interaction: discord.Interaction, account: 
         await say("Building isn't switched on for this bot.", ephemeral=True)
         return False
     if not usable(bot, interaction.user):
-        await say("You don't have access to building.", ephemeral=True)
+        await say_no_access(bot, interaction, "build")
         return False
     allowed = mine(bot, interaction.user)
     ours = BuildPool(allowed) if allowed else None  # only the accounts this person may carry on with
@@ -4505,6 +4606,9 @@ def main() -> None:
         builder = BuildPool.from_accounts(accounts, adb=cfg.adb_path, min_free_gb=cfg.min_free_gb)
         import threading
         threading.Thread(target=builder.install_helpers, args=(log.info,), daemon=True).start()
+        if cfg.detector_model:  # each finished base is scanned again, to check it (recheck.py)
+            for svc in builder.services:
+                svc.see = scanner.boxes
         if builder.multi:
             builder.adopt_reference()
             log.info("building on %d accounts: %s", len(builder.services),

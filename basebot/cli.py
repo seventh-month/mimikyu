@@ -180,7 +180,7 @@ def cmd_calibrate(args) -> None:
 
 def cmd_label(args) -> None:
     from .catalogue import CATALOGUE
-    from .tray import IGNORE, UNLABELLED
+    from .tray import IGNORE, UNLABELLED, next_number
 
     root = Path(args.icons)
     pairs = list(args.pairs or [])
@@ -234,26 +234,31 @@ def cmd_label(args) -> None:
     if bad:
         raise SystemExit("unknown building types (nothing was labelled; see basebot/catalogue.py):\n" + "\n".join(bad))
 
+    def move(src: Path, key: str) -> str:
+        """Into its label's folder. A picture there with that number already is kept: this one
+        gets the next free number."""
+        dst = root / key / src.name
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        if dst.exists():
+            dst = dst.with_name(f"card_{next_number(root):03d}.png")
+        src.replace(dst)
+        return key if dst.name == src.name else f"{key} (as {dst.name})"
+
     moved = already = 0
     for num, key in plan:
         name = f"card_{num:03d}.png"
         src = root / UNLABELLED / name
-        dst = root / key / name
         if not src.exists():
             done = [p.parent.name for p in root.glob(f"*/{name}") if p.parent.name != UNLABELLED]
             if not done:
                 print(f"{name}: no such icon, skipped")
-            elif done != [key]:  # relabelled: move it from its old folder
-                dst.parent.mkdir(parents=True, exist_ok=True)
-                (root / done[0] / name).replace(dst)
-                print(f"{name}: {done[0]} -> {key}")
+            elif key not in done:  # relabelled: move it from its old folder
+                print(f"{name}: {done[0]} -> {move(root / done[0] / name, key)}")
                 moved += 1
             else:
                 already += 1
             continue
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        src.replace(dst)
-        print(f"{name} -> {key}")
+        print(f"{name} -> {move(src, key)}")
         moved += 1
     print(f"labelled {moved} icons" + (f" ({already} were already labelled)" if already else ""))
 

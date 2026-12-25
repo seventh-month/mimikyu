@@ -1,0 +1,3071 @@
+{
+  "title": "Linked replay",
+  "buildings": [
+    {
+      "type": "wall",
+      "x": 39,
+      "y": 21,
+      "level": null,
+      "confidence": 0.876
+    },
+    {
+      "type": "wall",
+      "x": 2,
+      "y": 14,
+      "level": null,
+      "confidence": 0.876
+    },
+    {
+      "type": "wall",
+      "x": 18,
+      "y": 0,
+      "level": null,
+      "confidence": 0.871
+    },
+    {
+      "type": "wall",
+      "x": 24,
+      "y": 43,
+      "level": null,
+      "confidence": 0.863
+    },
+    {
+      "type": "wall",
+      "x": 22,
+      "y": 43,
+      "level": null,
+      "confidence": 0.861
+    },
+    {
+      "type": "wall",
+      "x": 26,
+      "y": 12,
+      "level": null,
+      "confidence": 0.856
+    },
+    {
+      "type": "wall",
+      "x": 39,
+      "y": 22,
+      "level": null,
+      "confidence": 0.856
+    },
+    {
+      "type": "wall",
+      "x": 39,
+      "y": 20,
+      "level": null,
+      "confidence": 0.855
+    },
+    {
+      "type": "wall",
+      "x": 2,
+      "y": 40,
+      "level": null,
+      "confidence": 0.854
+    },
+    {
+      "type": "wall",
+      "x": 39,
+      "y": 18,
+      "level": null,
+      "confidence": 0.854
+    },
+    {
+      "type": "wall",
+      "x": 2,
+      "y": 19,
+      "level": null,
+      "confidence": 0.853
+    },
+    {
+      "type": "wall",
+      "x": 39,
+      "y": 11,
+      "level": null,
+      "confidence": 0.852
+    },
+    {
+      "type": "wall",
+      "x": 39,
+      "y": 19,
+      "level": null,
+      "confidence": 0.851
+    },
+    {
+      "type": "wall",
+      "x": 2,
+      "y": 16,
+      "level": null,
+      "confidence": 0.846
+    },
+    {
+      "type": "wall",
+      "x": 27,
+      "y": 29,
+      "level": null,
+      "confidence": 0.843
+    },
+    {
+      "type": "wall",
+      "x": 2,
+      "y": 43,
+      "level": null,
+      "confidence": 0.842
+    },
+    {
+      "type": "wall",
+      "x": 2,
+      "y": 20,
+      "level": null,
+      "confidence": 0.84
+    },
+    {
+      "type": "wall",
+      "x": 42,
+      "y": 16,
+      "level": null,
+      "confidence": 0.839
+    },
+    {
+      "type": "wall",
+      "x": 14,
+      "y": 12,
+      "level": null,
+      "confidence": 0.838
+    },
+    {
+      "type": "wall",
+      "x": 22,
+      "y": 3,
+      "level": null,
+      "confidence": 0.838
+    },
+    {
+      "type": "wall",
+      "x": 21,
+      "y": 0,
+      "level": null,
+      "confidence": 0.838
+    },
+    {
+      "type": "wall",
+      "x": 5,
+      "y": 43,
+      "level": null,
+      "confidence": 0.837
+    },
+    {
+      "type": "wall",
+      "x": 2,
+      "y": 15,
+      "level": null,
+      "confidence": 0.834
+    },
+    {
+      "type": "wall",
+      "x": 29,
+      "y": 5,
+      "level": null,
+      "confidence": 0.834
+    },
+    {
+      "type": "wall",
+      "x": 23,
+      "y": 3,
+      "level": null,
+      "confidence": 0.833
+    },
+    {
+      "type": "wall",
+      "x": 12,
+      "y": 13,
+      "level": null,
+      "confidence": 0.832
+    },
+    {
+      "type": "wall",
+      "x": 39,
+      "y": 23,
+      "level": null,
+      "confidence": 0.831
+    },
+    {
+      "type": "wall",
+      "x": 0,
+      "y": 13,
+      "level": null,
+      "confidence": 0.83
+    },
+    {
+      "type": "wall",
+      "x": 39,
+      "y": 24,
+      "level": null,
+      "confidence": 0.83
+    },
+    {
+      "type": "wall",
+      "x": 20,
+      "y": 43,
+      "level": null,
+      "confidence": 0.83
+    },
+    {
+      "type": "wall",
+      "x": 27,
+      "y": 23,
+      "level": null,
+      "confidence": 0.83
+    },
+    {
+      "type": "wall",
+      "x": 22,
+      "y": 12,
+      "level": null,
+      "confidence": 0.829
+    },
+    {
+      "type": "wall",
+      "x": 24,
+      "y": 15,
+      "level": null,
+      "confidence": 0.829
+    },
+    {
+      "type": "wall",
+      "x": 42,
+      "y": 22,
+      "level": null,
+      "confidence": 0.828
+    },
+    {
+      "type": "wall",
+      "x": 19,
+      "y": 43,
+      "level": null,
+      "confidence": 0.828
+    },
+    {
+      "type": "wall",
+      "x": 14,
+      "y": 31,
+      "level": null,
+      "confidence": 0.828
+    },
+    {
+      "type": "wall",
+      "x": 0,
+      "y": 37,
+      "level": null,
+      "confidence": 0.827
+    },
+    {
+      "type": "wall",
+      "x": 16,
+      "y": 12,
+      "level": null,
+      "confidence": 0.827
+    },
+    {
+      "type": "wall",
+      "x": 42,
+      "y": 19,
+      "level": null,
+      "confidence": 0.827
+    },
+    {
+      "type": "wall",
+      "x": 18,
+      "y": 43,
+      "level": null,
+      "confidence": 0.826
+    },
+    {
+      "type": "wall",
+      "x": 20,
+      "y": 41,
+      "level": null,
+      "confidence": 0.826
+    },
+    {
+      "type": "wall",
+      "x": 17,
+      "y": 40,
+      "level": null,
+      "confidence": 0.826
+    },
+    {
+      "type": "wall",
+      "x": 5,
+      "y": 40,
+      "level": null,
+      "confidence": 0.825
+    },
+    {
+      "type": "wall",
+      "x": 29,
+      "y": 16,
+      "level": null,
+      "confidence": 0.824
+    },
+    {
+      "type": "wall",
+      "x": 21,
+      "y": 41,
+      "level": null,
+      "confidence": 0.824
+    },
+    {
+      "type": "wall",
+      "x": 24,
+      "y": 14,
+      "level": null,
+      "confidence": 0.822
+    },
+    {
+      "type": "wall",
+      "x": 22,
+      "y": 41,
+      "level": null,
+      "confidence": 0.821
+    },
+    {
+      "type": "wall",
+      "x": 18,
+      "y": 23,
+      "level": null,
+      "confidence": 0.819
+    },
+    {
+      "type": "wall",
+      "x": 15,
+      "y": 12,
+      "level": null,
+      "confidence": 0.818
+    },
+    {
+      "type": "wall",
+      "x": 2,
+      "y": 9,
+      "level": null,
+      "confidence": 0.818
+    },
+    {
+      "type": "wall",
+      "x": 30,
+      "y": 25,
+      "level": null,
+      "confidence": 0.816
+    },
+    {
+      "type": "wall",
+      "x": 21,
+      "y": 3,
+      "level": null,
+      "confidence": 0.815
+    },
+    {
+      "type": "wall",
+      "x": 6,
+      "y": 7,
+      "level": null,
+      "confidence": 0.815
+    },
+    {
+      "type": "wall",
+      "x": 39,
+      "y": 14,
+      "level": null,
+      "confidence": 0.815
+    },
+    {
+      "type": "wall",
+      "x": 2,
+      "y": 13,
+      "level": null,
+      "confidence": 0.813
+    },
+    {
+      "type": "wall",
+      "x": 22,
+      "y": 25,
+      "level": null,
+      "confidence": 0.812
+    },
+    {
+      "type": "wall",
+      "x": 2,
+      "y": 37,
+      "level": null,
+      "confidence": 0.812
+    },
+    {
+      "type": "wall",
+      "x": 0,
+      "y": 40,
+      "level": null,
+      "confidence": 0.81
+    },
+    {
+      "type": "wall",
+      "x": 28,
+      "y": 16,
+      "level": null,
+      "confidence": 0.809
+    },
+    {
+      "type": "wall",
+      "x": 21,
+      "y": 14,
+      "level": null,
+      "confidence": 0.809
+    },
+    {
+      "type": "wall",
+      "x": 2,
+      "y": 22,
+      "level": null,
+      "confidence": 0.809
+    },
+    {
+      "type": "wall",
+      "x": 24,
+      "y": 12,
+      "level": null,
+      "confidence": 0.808
+    },
+    {
+      "type": "wall",
+      "x": 16,
+      "y": 16,
+      "level": null,
+      "confidence": 0.808
+    },
+    {
+      "type": "wall",
+      "x": 32,
+      "y": 33,
+      "level": null,
+      "confidence": 0.808
+    },
+    {
+      "type": "wall",
+      "x": 16,
+      "y": 40,
+      "level": null,
+      "confidence": 0.807
+    },
+    {
+      "type": "wall",
+      "x": 17,
+      "y": 43,
+      "level": null,
+      "confidence": 0.806
+    },
+    {
+      "type": "wall",
+      "x": 5,
+      "y": 7,
+      "level": null,
+      "confidence": 0.806
+    },
+    {
+      "type": "wall",
+      "x": 20,
+      "y": 14,
+      "level": null,
+      "confidence": 0.805
+    },
+    {
+      "type": "wall",
+      "x": 27,
+      "y": 32,
+      "level": null,
+      "confidence": 0.805
+    },
+    {
+      "type": "wall",
+      "x": 29,
+      "y": 15,
+      "level": null,
+      "confidence": 0.804
+    },
+    {
+      "type": "wall",
+      "x": 33,
+      "y": 33,
+      "level": null,
+      "confidence": 0.803
+    },
+    {
+      "type": "wall",
+      "x": 31,
+      "y": 7,
+      "level": null,
+      "confidence": 0.803
+    },
+    {
+      "type": "wall",
+      "x": 18,
+      "y": 13,
+      "level": null,
+      "confidence": 0.802
+    },
+    {
+      "type": "wall",
+      "x": 16,
+      "y": 10,
+      "level": null,
+      "confidence": 0.801
+    },
+    {
+      "type": "wall",
+      "x": 23,
+      "y": 40,
+      "level": null,
+      "confidence": 0.801
+    },
+    {
+      "type": "wall",
+      "x": 9,
+      "y": 25,
+      "level": null,
+      "confidence": 0.801
+    },
+    {
+      "type": "wall",
+      "x": 25,
+      "y": 12,
+      "level": null,
+      "confidence": 0.8
+    },
+    {
+      "type": "wall",
+      "x": 27,
+      "y": 31,
+      "level": null,
+      "confidence": 0.798
+    },
+    {
+      "type": "wall",
+      "x": 26,
+      "y": 3,
+      "level": null,
+      "confidence": 0.798
+    },
+    {
+      "type": "wall",
+      "x": 2,
+      "y": 17,
+      "level": null,
+      "confidence": 0.798
+    },
+    {
+      "type": "wall",
+      "x": 39,
+      "y": 10,
+      "level": null,
+      "confidence": 0.797
+    },
+    {
+      "type": "wall",
+      "x": 25,
+      "y": 21,
+      "level": null,
+      "confidence": 0.795
+    },
+    {
+      "type": "wall",
+      "x": 2,
+      "y": 23,
+      "level": null,
+      "confidence": 0.794
+    },
+    {
+      "type": "wall",
+      "x": 6,
+      "y": 29,
+      "level": null,
+      "confidence": 0.794
+    },
+    {
+      "type": "wall",
+      "x": 17,
+      "y": 25,
+      "level": null,
+      "confidence": 0.794
+    },
+    {
+      "type": "wall",
+      "x": 10,
+      "y": 25,
+      "level": null,
+      "confidence": 0.793
+    },
+    {
+      "type": "wall",
+      "x": 29,
+      "y": 6,
+      "level": null,
+      "confidence": 0.792
+    },
+    {
+      "type": "wall",
+      "x": 21,
+      "y": 43,
+      "level": null,
+      "confidence": 0.792
+    },
+    {
+      "type": "wall",
+      "x": 33,
+      "y": 12,
+      "level": null,
+      "confidence": 0.791
+    },
+    {
+      "type": "wall",
+      "x": 42,
+      "y": 13,
+      "level": null,
+      "confidence": 0.791
+    },
+    {
+      "type": "wall",
+      "x": 12,
+      "y": 14,
+      "level": null,
+      "confidence": 0.791
+    },
+    {
+      "type": "wall",
+      "x": 22,
+      "y": 23,
+      "level": null,
+      "confidence": 0.79
+    },
+    {
+      "type": "wall",
+      "x": 27,
+      "y": 12,
+      "level": null,
+      "confidence": 0.79
+    },
+    {
+      "type": "wall",
+      "x": 23,
+      "y": 43,
+      "level": null,
+      "confidence": 0.789
+    },
+    {
+      "type": "wall",
+      "x": 28,
+      "y": 3,
+      "level": null,
+      "confidence": 0.788
+    },
+    {
+      "type": "wall",
+      "x": 18,
+      "y": 12,
+      "level": null,
+      "confidence": 0.787
+    },
+    {
+      "type": "wall",
+      "x": 15,
+      "y": 14,
+      "level": null,
+      "confidence": 0.787
+    },
+    {
+      "type": "wall",
+      "x": 22,
+      "y": 14,
+      "level": null,
+      "confidence": 0.786
+    },
+    {
+      "type": "wall",
+      "x": 2,
+      "y": 21,
+      "level": null,
+      "confidence": 0.786
+    },
+    {
+      "type": "wall",
+      "x": 7,
+      "y": 32,
+      "level": null,
+      "confidence": 0.785
+    },
+    {
+      "type": "wall",
+      "x": 21,
+      "y": 28,
+      "level": null,
+      "confidence": 0.785
+    },
+    {
+      "type": "wall",
+      "x": 20,
+      "y": 28,
+      "level": null,
+      "confidence": 0.785
+    },
+    {
+      "type": "wall",
+      "x": 17,
+      "y": 12,
+      "level": null,
+      "confidence": 0.784
+    },
+    {
+      "type": "wall",
+      "x": 23,
+      "y": 23,
+      "level": null,
+      "confidence": 0.784
+    },
+    {
+      "type": "wall",
+      "x": 19,
+      "y": 25,
+      "level": null,
+      "confidence": 0.784
+    },
+    {
+      "type": "wall",
+      "x": 33,
+      "y": 7,
+      "level": null,
+      "confidence": 0.783
+    },
+    {
+      "type": "wall",
+      "x": 28,
+      "y": 12,
+      "level": null,
+      "confidence": 0.783
+    },
+    {
+      "type": "wall",
+      "x": 27,
+      "y": 36,
+      "level": null,
+      "confidence": 0.782
+    },
+    {
+      "type": "wall",
+      "x": 29,
+      "y": 4,
+      "level": null,
+      "confidence": 0.781
+    },
+    {
+      "type": "wall",
+      "x": 24,
+      "y": 25,
+      "level": null,
+      "confidence": 0.779
+    },
+    {
+      "type": "wall",
+      "x": 27,
+      "y": 40,
+      "level": null,
+      "confidence": 0.779
+    },
+    {
+      "type": "wall",
+      "x": 27,
+      "y": 33,
+      "level": null,
+      "confidence": 0.779
+    },
+    {
+      "type": "wall",
+      "x": 29,
+      "y": 25,
+      "level": null,
+      "confidence": 0.778
+    },
+    {
+      "type": "wall",
+      "x": 21,
+      "y": 23,
+      "level": null,
+      "confidence": 0.775
+    },
+    {
+      "type": "wall",
+      "x": 14,
+      "y": 16,
+      "level": null,
+      "confidence": 0.775
+    },
+    {
+      "type": "wall",
+      "x": 10,
+      "y": 12,
+      "level": null,
+      "confidence": 0.774
+    },
+    {
+      "type": "wall",
+      "x": 27,
+      "y": 16,
+      "level": null,
+      "confidence": 0.773
+    },
+    {
+      "type": "wall",
+      "x": 18,
+      "y": 40,
+      "level": null,
+      "confidence": 0.773
+    },
+    {
+      "type": "wall",
+      "x": 18,
+      "y": 14,
+      "level": null,
+      "confidence": 0.772
+    },
+    {
+      "type": "wall",
+      "x": 29,
+      "y": 14,
+      "level": null,
+      "confidence": 0.772
+    },
+    {
+      "type": "wall",
+      "x": 20,
+      "y": 12,
+      "level": null,
+      "confidence": 0.771
+    },
+    {
+      "type": "wall",
+      "x": 23,
+      "y": 27,
+      "level": null,
+      "confidence": 0.771
+    },
+    {
+      "type": "wall",
+      "x": 14,
+      "y": 39,
+      "level": null,
+      "confidence": 0.771
+    },
+    {
+      "type": "wall",
+      "x": 37,
+      "y": 22,
+      "level": null,
+      "confidence": 0.771
+    },
+    {
+      "type": "wall",
+      "x": 27,
+      "y": 28,
+      "level": null,
+      "confidence": 0.77
+    },
+    {
+      "type": "wall",
+      "x": 10,
+      "y": 33,
+      "level": null,
+      "confidence": 0.769
+    },
+    {
+      "type": "wall",
+      "x": 4,
+      "y": 22,
+      "level": null,
+      "confidence": 0.769
+    },
+    {
+      "type": "wall",
+      "x": 27,
+      "y": 30,
+      "level": null,
+      "confidence": 0.766
+    },
+    {
+      "type": "wall",
+      "x": 5,
+      "y": 25,
+      "level": null,
+      "confidence": 0.764
+    },
+    {
+      "type": "wall",
+      "x": 20,
+      "y": 23,
+      "level": null,
+      "confidence": 0.763
+    },
+    {
+      "type": "wall",
+      "x": 14,
+      "y": 32,
+      "level": null,
+      "confidence": 0.762
+    },
+    {
+      "type": "wall",
+      "x": 21,
+      "y": 12,
+      "level": null,
+      "confidence": 0.762
+    },
+    {
+      "type": "wall",
+      "x": 24,
+      "y": 16,
+      "level": null,
+      "confidence": 0.762
+    },
+    {
+      "type": "wall",
+      "x": 19,
+      "y": 12,
+      "level": null,
+      "confidence": 0.761
+    },
+    {
+      "type": "wall",
+      "x": 24,
+      "y": 23,
+      "level": null,
+      "confidence": 0.76
+    },
+    {
+      "type": "wall",
+      "x": 37,
+      "y": 23,
+      "level": null,
+      "confidence": 0.76
+    },
+    {
+      "type": "wall",
+      "x": 32,
+      "y": 7,
+      "level": null,
+      "confidence": 0.76
+    },
+    {
+      "type": "wall",
+      "x": 15,
+      "y": 16,
+      "level": null,
+      "confidence": 0.759
+    },
+    {
+      "type": "wall",
+      "x": 12,
+      "y": 12,
+      "level": null,
+      "confidence": 0.759
+    },
+    {
+      "type": "wall",
+      "x": 27,
+      "y": 39,
+      "level": null,
+      "confidence": 0.758
+    },
+    {
+      "type": "wall",
+      "x": 11,
+      "y": 4,
+      "level": null,
+      "confidence": 0.756
+    },
+    {
+      "type": "wall",
+      "x": 0,
+      "y": 16,
+      "level": null,
+      "confidence": 0.756
+    },
+    {
+      "type": "wall",
+      "x": 37,
+      "y": 12,
+      "level": null,
+      "confidence": 0.755
+    },
+    {
+      "type": "wall",
+      "x": 29,
+      "y": 17,
+      "level": null,
+      "confidence": 0.755
+    },
+    {
+      "type": "wall",
+      "x": 27,
+      "y": 3,
+      "level": null,
+      "confidence": 0.755
+    },
+    {
+      "type": "wall",
+      "x": 30,
+      "y": 34,
+      "level": null,
+      "confidence": 0.754
+    },
+    {
+      "type": "wall",
+      "x": 13,
+      "y": 12,
+      "level": null,
+      "confidence": 0.753
+    },
+    {
+      "type": "wall",
+      "x": 37,
+      "y": 7,
+      "level": null,
+      "confidence": 0.752
+    },
+    {
+      "type": "wall",
+      "x": 23,
+      "y": 12,
+      "level": null,
+      "confidence": 0.751
+    },
+    {
+      "type": "wall",
+      "x": 10,
+      "y": 7,
+      "level": null,
+      "confidence": 0.751
+    },
+    {
+      "type": "wall",
+      "x": 11,
+      "y": 8,
+      "level": null,
+      "confidence": 0.751
+    },
+    {
+      "type": "wall",
+      "x": 5,
+      "y": 12,
+      "level": null,
+      "confidence": 0.751
+    },
+    {
+      "type": "wall",
+      "x": 6,
+      "y": 12,
+      "level": null,
+      "confidence": 0.751
+    },
+    {
+      "type": "wall",
+      "x": 15,
+      "y": 40,
+      "level": null,
+      "confidence": 0.75
+    },
+    {
+      "type": "wall",
+      "x": 27,
+      "y": 22,
+      "level": null,
+      "confidence": 0.75
+    },
+    {
+      "type": "wall",
+      "x": 18,
+      "y": 15,
+      "level": null,
+      "confidence": 0.749
+    },
+    {
+      "type": "wall",
+      "x": 31,
+      "y": 25,
+      "level": null,
+      "confidence": 0.749
+    },
+    {
+      "type": "wall",
+      "x": 31,
+      "y": 34,
+      "level": null,
+      "confidence": 0.749
+    },
+    {
+      "type": "wall",
+      "x": 11,
+      "y": 12,
+      "level": null,
+      "confidence": 0.749
+    },
+    {
+      "type": "wall",
+      "x": 19,
+      "y": 41,
+      "level": null,
+      "confidence": 0.748
+    },
+    {
+      "type": "wall",
+      "x": 35,
+      "y": 30,
+      "level": null,
+      "confidence": 0.748
+    },
+    {
+      "type": "wall",
+      "x": 39,
+      "y": 12,
+      "level": null,
+      "confidence": 0.748
+    },
+    {
+      "type": "wall",
+      "x": 12,
+      "y": 22,
+      "level": null,
+      "confidence": 0.748
+    },
+    {
+      "type": "wall",
+      "x": 29,
+      "y": 19,
+      "level": null,
+      "confidence": 0.747
+    },
+    {
+      "type": "wall",
+      "x": 4,
+      "y": 24,
+      "level": null,
+      "confidence": 0.746
+    },
+    {
+      "type": "wall",
+      "x": 22,
+      "y": 28,
+      "level": null,
+      "confidence": 0.746
+    },
+    {
+      "type": "wall",
+      "x": 3,
+      "y": 7,
+      "level": null,
+      "confidence": 0.745
+    },
+    {
+      "type": "wall",
+      "x": 29,
+      "y": 21,
+      "level": null,
+      "confidence": 0.744
+    },
+    {
+      "type": "wall",
+      "x": 4,
+      "y": 7,
+      "level": null,
+      "confidence": 0.744
+    },
+    {
+      "type": "wall",
+      "x": 26,
+      "y": 40,
+      "level": null,
+      "confidence": 0.744
+    },
+    {
+      "type": "wall",
+      "x": 17,
+      "y": 27,
+      "level": null,
+      "confidence": 0.743
+    },
+    {
+      "type": "wall",
+      "x": 27,
+      "y": 37,
+      "level": null,
+      "confidence": 0.743
+    },
+    {
+      "type": "wall",
+      "x": 34,
+      "y": 31,
+      "level": null,
+      "confidence": 0.742
+    },
+    {
+      "type": "wall",
+      "x": 8,
+      "y": 33,
+      "level": null,
+      "confidence": 0.741
+    },
+    {
+      "type": "wall",
+      "x": 32,
+      "y": 12,
+      "level": null,
+      "confidence": 0.741
+    },
+    {
+      "type": "wall",
+      "x": 19,
+      "y": 23,
+      "level": null,
+      "confidence": 0.741
+    },
+    {
+      "type": "wall",
+      "x": 19,
+      "y": 14,
+      "level": null,
+      "confidence": 0.741
+    },
+    {
+      "type": "wall",
+      "x": 2,
+      "y": 18,
+      "level": null,
+      "confidence": 0.741
+    },
+    {
+      "type": "wall",
+      "x": 14,
+      "y": 37,
+      "level": null,
+      "confidence": 0.74
+    },
+    {
+      "type": "wall",
+      "x": 7,
+      "y": 30,
+      "level": null,
+      "confidence": 0.739
+    },
+    {
+      "type": "wall",
+      "x": 28,
+      "y": 22,
+      "level": null,
+      "confidence": 0.739
+    },
+    {
+      "type": "wall",
+      "x": 6,
+      "y": 30,
+      "level": null,
+      "confidence": 0.737
+    },
+    {
+      "type": "wall",
+      "x": 34,
+      "y": 7,
+      "level": null,
+      "confidence": 0.737
+    },
+    {
+      "type": "wall",
+      "x": 20,
+      "y": 3,
+      "level": null,
+      "confidence": 0.735
+    },
+    {
+      "type": "wall",
+      "x": 12,
+      "y": 15,
+      "level": null,
+      "confidence": 0.734
+    },
+    {
+      "type": "wall",
+      "x": 39,
+      "y": 17,
+      "level": null,
+      "confidence": 0.733
+    },
+    {
+      "type": "wall",
+      "x": 30,
+      "y": 7,
+      "level": null,
+      "confidence": 0.732
+    },
+    {
+      "type": "wall",
+      "x": 23,
+      "y": 14,
+      "level": null,
+      "confidence": 0.732
+    },
+    {
+      "type": "wall",
+      "x": 29,
+      "y": 18,
+      "level": null,
+      "confidence": 0.731
+    },
+    {
+      "type": "wall",
+      "x": 35,
+      "y": 7,
+      "level": null,
+      "confidence": 0.731
+    },
+    {
+      "type": "wall",
+      "x": 25,
+      "y": 16,
+      "level": null,
+      "confidence": 0.731
+    },
+    {
+      "type": "wall",
+      "x": 24,
+      "y": 27,
+      "level": null,
+      "confidence": 0.731
+    },
+    {
+      "type": "wall",
+      "x": 27,
+      "y": 24,
+      "level": null,
+      "confidence": 0.73
+    },
+    {
+      "type": "wall",
+      "x": 11,
+      "y": 7,
+      "level": null,
+      "confidence": 0.729
+    },
+    {
+      "type": "wall",
+      "x": 16,
+      "y": 27,
+      "level": null,
+      "confidence": 0.728
+    },
+    {
+      "type": "wall",
+      "x": 26,
+      "y": 14,
+      "level": null,
+      "confidence": 0.728
+    },
+    {
+      "type": "wall",
+      "x": 25,
+      "y": 22,
+      "level": null,
+      "confidence": 0.727
+    },
+    {
+      "type": "wall",
+      "x": 2,
+      "y": 8,
+      "level": null,
+      "confidence": 0.726
+    },
+    {
+      "type": "wall",
+      "x": 5,
+      "y": 24,
+      "level": null,
+      "confidence": 0.723
+    },
+    {
+      "type": "wall",
+      "x": 17,
+      "y": 20,
+      "level": null,
+      "confidence": 0.72
+    },
+    {
+      "type": "wall",
+      "x": 4,
+      "y": 23,
+      "level": null,
+      "confidence": 0.719
+    },
+    {
+      "type": "wall",
+      "x": 34,
+      "y": 30,
+      "level": null,
+      "confidence": 0.718
+    },
+    {
+      "type": "wall",
+      "x": 8,
+      "y": 25,
+      "level": null,
+      "confidence": 0.716
+    },
+    {
+      "type": "wall",
+      "x": 39,
+      "y": 13,
+      "level": null,
+      "confidence": 0.715
+    },
+    {
+      "type": "wall",
+      "x": 0,
+      "y": 19,
+      "level": null,
+      "confidence": 0.713
+    },
+    {
+      "type": "wall",
+      "x": 25,
+      "y": 3,
+      "level": null,
+      "confidence": 0.713
+    },
+    {
+      "type": "wall",
+      "x": 14,
+      "y": 35,
+      "level": null,
+      "confidence": 0.711
+    },
+    {
+      "type": "wall",
+      "x": 18,
+      "y": 22,
+      "level": null,
+      "confidence": 0.71
+    },
+    {
+      "type": "wall",
+      "x": 14,
+      "y": 23,
+      "level": null,
+      "confidence": 0.708
+    },
+    {
+      "type": "wall",
+      "x": 17,
+      "y": 22,
+      "level": null,
+      "confidence": 0.707
+    },
+    {
+      "type": "wall",
+      "x": 3,
+      "y": 5,
+      "level": null,
+      "confidence": 0.705
+    },
+    {
+      "type": "wall",
+      "x": 28,
+      "y": 25,
+      "level": null,
+      "confidence": 0.704
+    },
+    {
+      "type": "wall",
+      "x": 12,
+      "y": 3,
+      "level": null,
+      "confidence": 0.703
+    },
+    {
+      "type": "wall",
+      "x": 39,
+      "y": 16,
+      "level": null,
+      "confidence": 0.703
+    },
+    {
+      "type": "wall",
+      "x": 27,
+      "y": 38,
+      "level": null,
+      "confidence": 0.702
+    },
+    {
+      "type": "wall",
+      "x": 31,
+      "y": 12,
+      "level": null,
+      "confidence": 0.702
+    },
+    {
+      "type": "wall",
+      "x": 17,
+      "y": 17,
+      "level": null,
+      "confidence": 0.702
+    },
+    {
+      "type": "wall",
+      "x": 31,
+      "y": 33,
+      "level": null,
+      "confidence": 0.702
+    },
+    {
+      "type": "wall",
+      "x": 13,
+      "y": 16,
+      "level": null,
+      "confidence": 0.701
+    },
+    {
+      "type": "wall",
+      "x": 37,
+      "y": 24,
+      "level": null,
+      "confidence": 0.7
+    },
+    {
+      "type": "wall",
+      "x": 7,
+      "y": 7,
+      "level": null,
+      "confidence": 0.7
+    },
+    {
+      "type": "wall",
+      "x": 27,
+      "y": 25,
+      "level": null,
+      "confidence": 0.7
+    },
+    {
+      "type": "wall",
+      "x": 11,
+      "y": 11,
+      "level": null,
+      "confidence": 0.696
+    },
+    {
+      "type": "wall",
+      "x": 18,
+      "y": 27,
+      "level": null,
+      "confidence": 0.695
+    },
+    {
+      "type": "wall",
+      "x": 11,
+      "y": 5,
+      "level": null,
+      "confidence": 0.695
+    },
+    {
+      "type": "wall",
+      "x": 29,
+      "y": 9,
+      "level": null,
+      "confidence": 0.695
+    },
+    {
+      "type": "wall",
+      "x": 17,
+      "y": 3,
+      "level": null,
+      "confidence": 0.694
+    },
+    {
+      "type": "wall",
+      "x": 29,
+      "y": 22,
+      "level": null,
+      "confidence": 0.694
+    },
+    {
+      "type": "wall",
+      "x": 26,
+      "y": 22,
+      "level": null,
+      "confidence": 0.693
+    },
+    {
+      "type": "wall",
+      "x": 34,
+      "y": 32,
+      "level": null,
+      "confidence": 0.693
+    },
+    {
+      "type": "wall",
+      "x": 36,
+      "y": 12,
+      "level": null,
+      "confidence": 0.693
+    },
+    {
+      "type": "wall",
+      "x": 24,
+      "y": 13,
+      "level": null,
+      "confidence": 0.693
+    },
+    {
+      "type": "wall",
+      "x": 36,
+      "y": 7,
+      "level": null,
+      "confidence": 0.691
+    },
+    {
+      "type": "wall",
+      "x": 14,
+      "y": 30,
+      "level": null,
+      "confidence": 0.69
+    },
+    {
+      "type": "wall",
+      "x": 14,
+      "y": 24,
+      "level": null,
+      "confidence": 0.69
+    },
+    {
+      "type": "wall",
+      "x": 9,
+      "y": 33,
+      "level": null,
+      "confidence": 0.69
+    },
+    {
+      "type": "wall",
+      "x": 9,
+      "y": 7,
+      "level": null,
+      "confidence": 0.689
+    },
+    {
+      "type": "wall",
+      "x": 13,
+      "y": 25,
+      "level": null,
+      "confidence": 0.687
+    },
+    {
+      "type": "wall",
+      "x": 29,
+      "y": 10,
+      "level": null,
+      "confidence": 0.687
+    },
+    {
+      "type": "wall",
+      "x": 24,
+      "y": 40,
+      "level": null,
+      "confidence": 0.685
+    },
+    {
+      "type": "wall",
+      "x": 26,
+      "y": 16,
+      "level": null,
+      "confidence": 0.684
+    },
+    {
+      "type": "wall",
+      "x": 10,
+      "y": 34,
+      "level": null,
+      "confidence": 0.684
+    },
+    {
+      "type": "wall",
+      "x": 24,
+      "y": 22,
+      "level": null,
+      "confidence": 0.682
+    },
+    {
+      "type": "wall",
+      "x": 36,
+      "y": 25,
+      "level": null,
+      "confidence": 0.681
+    },
+    {
+      "type": "wall",
+      "x": 34,
+      "y": 12,
+      "level": null,
+      "confidence": 0.679
+    },
+    {
+      "type": "wall",
+      "x": 26,
+      "y": 26,
+      "level": null,
+      "confidence": 0.679
+    },
+    {
+      "type": "wall",
+      "x": 7,
+      "y": 31,
+      "level": null,
+      "confidence": 0.679
+    },
+    {
+      "type": "wall",
+      "x": 14,
+      "y": 33,
+      "level": null,
+      "confidence": 0.679
+    },
+    {
+      "type": "wall",
+      "x": 17,
+      "y": 21,
+      "level": null,
+      "confidence": 0.677
+    },
+    {
+      "type": "wall",
+      "x": 12,
+      "y": 11,
+      "level": null,
+      "confidence": 0.675
+    },
+    {
+      "type": "wall",
+      "x": 14,
+      "y": 25,
+      "level": null,
+      "confidence": 0.673
+    },
+    {
+      "type": "wall",
+      "x": 27,
+      "y": 27,
+      "level": null,
+      "confidence": 0.673
+    },
+    {
+      "type": "wall",
+      "x": 11,
+      "y": 10,
+      "level": null,
+      "confidence": 0.672
+    },
+    {
+      "type": "wall",
+      "x": 35,
+      "y": 26,
+      "level": null,
+      "confidence": 0.671
+    },
+    {
+      "type": "wall",
+      "x": 11,
+      "y": 9,
+      "level": null,
+      "confidence": 0.67
+    },
+    {
+      "type": "wall",
+      "x": 36,
+      "y": 24,
+      "level": null,
+      "confidence": 0.667
+    },
+    {
+      "type": "wall",
+      "x": 11,
+      "y": 25,
+      "level": null,
+      "confidence": 0.667
+    },
+    {
+      "type": "wall",
+      "x": 17,
+      "y": 18,
+      "level": null,
+      "confidence": 0.664
+    },
+    {
+      "type": "wall",
+      "x": 12,
+      "y": 21,
+      "level": null,
+      "confidence": 0.664
+    },
+    {
+      "type": "wall",
+      "x": 29,
+      "y": 7,
+      "level": null,
+      "confidence": 0.66
+    },
+    {
+      "type": "wall",
+      "x": 27,
+      "y": 34,
+      "level": null,
+      "confidence": 0.658
+    },
+    {
+      "type": "wall",
+      "x": 15,
+      "y": 26,
+      "level": null,
+      "confidence": 0.657
+    },
+    {
+      "type": "wall",
+      "x": 15,
+      "y": 22,
+      "level": null,
+      "confidence": 0.656
+    },
+    {
+      "type": "wall",
+      "x": 39,
+      "y": 15,
+      "level": null,
+      "confidence": 0.655
+    },
+    {
+      "type": "wall",
+      "x": 17,
+      "y": 19,
+      "level": null,
+      "confidence": 0.655
+    },
+    {
+      "type": "wall",
+      "x": 35,
+      "y": 29,
+      "level": null,
+      "confidence": 0.654
+    },
+    {
+      "type": "wall",
+      "x": 14,
+      "y": 26,
+      "level": null,
+      "confidence": 0.653
+    },
+    {
+      "type": "wall",
+      "x": 8,
+      "y": 12,
+      "level": null,
+      "confidence": 0.653
+    },
+    {
+      "type": "wall",
+      "x": 6,
+      "y": 28,
+      "level": null,
+      "confidence": 0.651
+    },
+    {
+      "type": "wall",
+      "x": 25,
+      "y": 27,
+      "level": null,
+      "confidence": 0.645
+    },
+    {
+      "type": "wall",
+      "x": 33,
+      "y": 25,
+      "level": null,
+      "confidence": 0.645
+    },
+    {
+      "type": "wall",
+      "x": 14,
+      "y": 38,
+      "level": null,
+      "confidence": 0.645
+    },
+    {
+      "type": "wall",
+      "x": 15,
+      "y": 3,
+      "level": null,
+      "confidence": 0.645
+    },
+    {
+      "type": "wall",
+      "x": 42,
+      "y": 40,
+      "level": null,
+      "confidence": 0.644
+    },
+    {
+      "type": "wall",
+      "x": 11,
+      "y": 6,
+      "level": null,
+      "confidence": 0.644
+    },
+    {
+      "type": "wall",
+      "x": 25,
+      "y": 20,
+      "level": null,
+      "confidence": 0.644
+    },
+    {
+      "type": "wall",
+      "x": 17,
+      "y": 16,
+      "level": null,
+      "confidence": 0.643
+    },
+    {
+      "type": "wall",
+      "x": 16,
+      "y": 22,
+      "level": null,
+      "confidence": 0.643
+    },
+    {
+      "type": "wall",
+      "x": 29,
+      "y": 8,
+      "level": null,
+      "confidence": 0.643
+    },
+    {
+      "type": "wall",
+      "x": 13,
+      "y": 22,
+      "level": null,
+      "confidence": 0.64
+    },
+    {
+      "type": "wall",
+      "x": 34,
+      "y": 25,
+      "level": null,
+      "confidence": 0.639
+    },
+    {
+      "type": "wall",
+      "x": 43,
+      "y": 21,
+      "level": null,
+      "confidence": 0.639
+    },
+    {
+      "type": "wall",
+      "x": 15,
+      "y": 27,
+      "level": null,
+      "confidence": 0.633
+    },
+    {
+      "type": "wall",
+      "x": 14,
+      "y": 22,
+      "level": null,
+      "confidence": 0.631
+    },
+    {
+      "type": "wall",
+      "x": 12,
+      "y": 25,
+      "level": null,
+      "confidence": 0.623
+    },
+    {
+      "type": "wall",
+      "x": 28,
+      "y": 34,
+      "level": null,
+      "confidence": 0.618
+    },
+    {
+      "type": "wall",
+      "x": 35,
+      "y": 25,
+      "level": null,
+      "confidence": 0.617
+    },
+    {
+      "type": "wall",
+      "x": 24,
+      "y": 3,
+      "level": null,
+      "confidence": 0.615
+    },
+    {
+      "type": "wall",
+      "x": 25,
+      "y": 19,
+      "level": null,
+      "confidence": 0.613
+    },
+    {
+      "type": "wall",
+      "x": 4,
+      "y": 12,
+      "level": null,
+      "confidence": 0.609
+    },
+    {
+      "type": "wall",
+      "x": 23,
+      "y": 28,
+      "level": null,
+      "confidence": 0.608
+    },
+    {
+      "type": "wall",
+      "x": 35,
+      "y": 27,
+      "level": null,
+      "confidence": 0.608
+    },
+    {
+      "type": "wall",
+      "x": 18,
+      "y": 3,
+      "level": null,
+      "confidence": 0.601
+    },
+    {
+      "type": "wall",
+      "x": 27,
+      "y": 26,
+      "level": null,
+      "confidence": 0.599
+    },
+    {
+      "type": "wall",
+      "x": 26,
+      "y": 27,
+      "level": null,
+      "confidence": 0.593
+    },
+    {
+      "type": "wall",
+      "x": 14,
+      "y": 36,
+      "level": null,
+      "confidence": 0.591
+    },
+    {
+      "type": "wall",
+      "x": 0,
+      "y": 43,
+      "level": null,
+      "confidence": 0.586
+    },
+    {
+      "type": "wall",
+      "x": 16,
+      "y": 3,
+      "level": null,
+      "confidence": 0.585
+    },
+    {
+      "type": "wall",
+      "x": 12,
+      "y": 17,
+      "level": null,
+      "confidence": 0.583
+    },
+    {
+      "type": "wall",
+      "x": 12,
+      "y": 16,
+      "level": null,
+      "confidence": 0.582
+    },
+    {
+      "type": "wall",
+      "x": 29,
+      "y": 34,
+      "level": null,
+      "confidence": 0.582
+    },
+    {
+      "type": "wall",
+      "x": 12,
+      "y": 34,
+      "level": null,
+      "confidence": 0.577
+    },
+    {
+      "type": "wall",
+      "x": 32,
+      "y": 25,
+      "level": null,
+      "confidence": 0.576
+    },
+    {
+      "type": "wall",
+      "x": 13,
+      "y": 3,
+      "level": null,
+      "confidence": 0.572
+    },
+    {
+      "type": "wall",
+      "x": 29,
+      "y": 20,
+      "level": null,
+      "confidence": 0.569
+    },
+    {
+      "type": "wall",
+      "x": 25,
+      "y": 18,
+      "level": null,
+      "confidence": 0.568
+    },
+    {
+      "type": "wall",
+      "x": 18,
+      "y": 28,
+      "level": null,
+      "confidence": 0.562
+    },
+    {
+      "type": "wall",
+      "x": 13,
+      "y": 34,
+      "level": null,
+      "confidence": 0.556
+    },
+    {
+      "type": "wall",
+      "x": 7,
+      "y": 12,
+      "level": null,
+      "confidence": 0.545
+    },
+    {
+      "type": "wall",
+      "x": 35,
+      "y": 28,
+      "level": null,
+      "confidence": 0.543
+    },
+    {
+      "type": "wall",
+      "x": 40,
+      "y": 8,
+      "level": null,
+      "confidence": 0.542
+    },
+    {
+      "type": "wall",
+      "x": 6,
+      "y": 25,
+      "level": null,
+      "confidence": 0.537
+    },
+    {
+      "type": "wall",
+      "x": 14,
+      "y": 27,
+      "level": null,
+      "confidence": 0.536
+    },
+    {
+      "type": "wall",
+      "x": 14,
+      "y": 34,
+      "level": null,
+      "confidence": 0.536
+    },
+    {
+      "type": "wall",
+      "x": 0,
+      "y": 22,
+      "level": null,
+      "confidence": 0.532
+    },
+    {
+      "type": "wall",
+      "x": 25,
+      "y": 17,
+      "level": null,
+      "confidence": 0.528
+    },
+    {
+      "type": "wall",
+      "x": 39,
+      "y": 9,
+      "level": null,
+      "confidence": 0.523
+    },
+    {
+      "type": "wall",
+      "x": 18,
+      "y": 31,
+      "level": null,
+      "confidence": 0.518
+    },
+    {
+      "type": "wall",
+      "x": 19,
+      "y": 28,
+      "level": null,
+      "confidence": 0.516
+    },
+    {
+      "type": "wall",
+      "x": 18,
+      "y": 16,
+      "level": null,
+      "confidence": 0.513
+    },
+    {
+      "type": "wall",
+      "x": 8,
+      "y": 7,
+      "level": null,
+      "confidence": 0.508
+    },
+    {
+      "type": "wall",
+      "x": 27,
+      "y": 35,
+      "level": null,
+      "confidence": 0.507
+    },
+    {
+      "type": "wall",
+      "x": 29,
+      "y": 13,
+      "level": null,
+      "confidence": 0.505
+    },
+    {
+      "type": "wall",
+      "x": 14,
+      "y": 29,
+      "level": null,
+      "confidence": 0.499
+    },
+    {
+      "type": "wall",
+      "x": 14,
+      "y": 3,
+      "level": null,
+      "confidence": 0.495
+    },
+    {
+      "type": "wall",
+      "x": 25,
+      "y": 40,
+      "level": null,
+      "confidence": 0.487
+    },
+    {
+      "type": "wall",
+      "x": 19,
+      "y": 3,
+      "level": null,
+      "confidence": 0.486
+    },
+    {
+      "type": "wall",
+      "x": 35,
+      "y": 24,
+      "level": null,
+      "confidence": 0.485
+    },
+    {
+      "type": "wall",
+      "x": 11,
+      "y": 33,
+      "level": null,
+      "confidence": 0.482
+    },
+    {
+      "type": "wall",
+      "x": 6,
+      "y": 27,
+      "level": null,
+      "confidence": 0.481
+    },
+    {
+      "type": "wall",
+      "x": 9,
+      "y": 12,
+      "level": null,
+      "confidence": 0.478
+    },
+    {
+      "type": "wall",
+      "x": 33,
+      "y": 32,
+      "level": null,
+      "confidence": 0.456
+    },
+    {
+      "type": "wall",
+      "x": 3,
+      "y": 12,
+      "level": null,
+      "confidence": 0.452
+    },
+    {
+      "type": "wall",
+      "x": 21,
+      "y": 32,
+      "level": null,
+      "confidence": 0.451
+    },
+    {
+      "type": "wall",
+      "x": 43,
+      "y": 37,
+      "level": null,
+      "confidence": 0.444
+    },
+    {
+      "type": "wall",
+      "x": 29,
+      "y": 12,
+      "level": null,
+      "confidence": 0.442
+    },
+    {
+      "type": "wall",
+      "x": 35,
+      "y": 12,
+      "level": null,
+      "confidence": 0.435
+    },
+    {
+      "type": "wall",
+      "x": 6,
+      "y": 26,
+      "level": null,
+      "confidence": 0.422
+    },
+    {
+      "type": "wall",
+      "x": 14,
+      "y": 40,
+      "level": null,
+      "confidence": 0.4
+    },
+    {
+      "type": "wall",
+      "x": 7,
+      "y": 25,
+      "level": null,
+      "confidence": 0.399
+    },
+    {
+      "type": "wall",
+      "x": 29,
+      "y": 11,
+      "level": null,
+      "confidence": 0.395
+    },
+    {
+      "type": "wall",
+      "x": 18,
+      "y": 32,
+      "level": null,
+      "confidence": 0.381
+    },
+    {
+      "type": "wall",
+      "x": 17,
+      "y": 2,
+      "level": null,
+      "confidence": 0.357
+    },
+    {
+      "type": "super_wizard_tower",
+      "x": 30,
+      "y": 9,
+      "level": null,
+      "confidence": 0.979
+    },
+    {
+      "type": "wizard_tower",
+      "x": 0,
+      "y": 10,
+      "level": null,
+      "confidence": 0.976
+    },
+    {
+      "type": "inferno_tower",
+      "x": 14,
+      "y": 9,
+      "level": null,
+      "confidence": 0.975
+    },
+    {
+      "type": "laboratory",
+      "x": 2,
+      "y": 33,
+      "level": null,
+      "confidence": 0.973
+    },
+    {
+      "type": "elixir_collector",
+      "x": 29,
+      "y": 0,
+      "level": null,
+      "confidence": 0.969
+    },
+    {
+      "type": "dark_barracks",
+      "x": 5,
+      "y": 33,
+      "level": null,
+      "confidence": 0.965
+    },
+    {
+      "type": "hero_hall",
+      "x": 5,
+      "y": 1,
+      "level": null,
+      "confidence": 0.965
+    },
+    {
+      "type": "x_bow",
+      "x": 28,
+      "y": 31,
+      "level": null,
+      "confidence": 0.964
+    },
+    {
+      "type": "guardian_shrine",
+      "x": 20,
+      "y": 19,
+      "level": null,
+      "confidence": 0.963
+    },
+    {
+      "type": "multi_gear_tower",
+      "x": 30,
+      "y": 13,
+      "level": null,
+      "confidence": 0.96
+    },
+    {
+      "type": "workshop",
+      "x": 32,
+      "y": 3,
+      "level": null,
+      "confidence": 0.96
+    },
+    {
+      "type": "mortar",
+      "x": 29,
+      "y": 40,
+      "level": null,
+      "confidence": 0.959
+    },
+    {
+      "type": "super_wizard_tower",
+      "x": 8,
+      "y": 8,
+      "level": null,
+      "confidence": 0.956
+    },
+    {
+      "type": "air_defense",
+      "x": 24,
+      "y": 30,
+      "level": null,
+      "confidence": 0.956
+    },
+    {
+      "type": "hero_banner",
+      "x": 22,
+      "y": 6,
+      "level": null,
+      "confidence": 0.955
+    },
+    {
+      "type": "elixir_storage",
+      "x": 3,
+      "y": 8,
+      "level": null,
+      "confidence": 0.954
+    },
+    {
+      "type": "gold_mine",
+      "x": 31,
+      "y": 29,
+      "level": null,
+      "confidence": 0.952
+    },
+    {
+      "type": "dark_elixir_storage",
+      "x": 24,
+      "y": 0,
+      "level": null,
+      "confidence": 0.951
+    },
+    {
+      "type": "elixir_collector",
+      "x": 36,
+      "y": 29,
+      "level": null,
+      "confidence": 0.951
+    },
+    {
+      "type": "air_defense",
+      "x": 15,
+      "y": 30,
+      "level": null,
+      "confidence": 0.949
+    },
+    {
+      "type": "giga_bomb",
+      "x": 8,
+      "y": 18,
+      "level": null,
+      "confidence": 0.947
+    },
+    {
+      "type": "wizard_tower",
+      "x": 40,
+      "y": 9,
+      "level": null,
+      "confidence": 0.947
+    },
+    {
+      "type": "elixir_collector",
+      "x": 0,
+      "y": 30,
+      "level": null,
+      "confidence": 0.947
+    },
+    {
+      "type": "gold_mine",
+      "x": 36,
+      "y": 26,
+      "level": null,
+      "confidence": 0.946
+    },
+    {
+      "type": "army_camp",
+      "x": 6,
+      "y": 40,
+      "level": null,
+      "confidence": 0.945
+    },
+    {
+      "type": "army_camp",
+      "x": 39,
+      "y": 0,
+      "level": null,
+      "confidence": 0.944
+    },
+    {
+      "type": "hero_banner",
+      "x": 17,
+      "y": 6,
+      "level": null,
+      "confidence": 0.943
+    },
+    {
+      "type": "spiky_tower",
+      "x": 19,
+      "y": 38,
+      "level": null,
+      "confidence": 0.942
+    },
+    {
+      "type": "dark_spell_factory",
+      "x": 4,
+      "y": 36,
+      "level": null,
+      "confidence": 0.942
+    },
+    {
+      "type": "air_defense",
+      "x": 4,
+      "y": 13,
+      "level": null,
+      "confidence": 0.941
+    },
+    {
+      "type": "air_defense",
+      "x": 35,
+      "y": 13,
+      "level": null,
+      "confidence": 0.94
+    },
+    {
+      "type": "dark_elixir_drill",
+      "x": 33,
+      "y": 41,
+      "level": null,
+      "confidence": 0.94
+    },
+    {
+      "type": "mortar",
+      "x": 10,
+      "y": 40,
+      "level": null,
+      "confidence": 0.939
+    },
+    {
+      "type": "inferno_tower",
+      "x": 12,
+      "y": 27,
+      "level": null,
+      "confidence": 0.939
+    },
+    {
+      "type": "firespitter",
+      "x": 26,
+      "y": 17,
+      "level": null,
+      "confidence": 0.936
+    },
+    {
+      "type": "builders_hut",
+      "x": 24,
+      "y": 10,
+      "level": null,
+      "confidence": 0.936
+    },
+    {
+      "type": "mortar",
+      "x": 0,
+      "y": 24,
+      "level": null,
+      "confidence": 0.935
+    },
+    {
+      "type": "monolith",
+      "x": 9,
+      "y": 13,
+      "level": null,
+      "confidence": 0.935
+    },
+    {
+      "type": "multi_archer_tower",
+      "x": 28,
+      "y": 35,
+      "level": null,
+      "confidence": 0.934
+    },
+    {
+      "type": "firespitter",
+      "x": 13,
+      "y": 17,
+      "level": null,
+      "confidence": 0.934
+    },
+    {
+      "type": "dark_elixir_drill",
+      "x": 40,
+      "y": 31,
+      "level": null,
+      "confidence": 0.93
+    },
+    {
+      "type": "elixir_collector",
+      "x": 13,
+      "y": 0,
+      "level": null,
+      "confidence": 0.929
+    },
+    {
+      "type": "spiky_tower",
+      "x": 26,
+      "y": 9,
+      "level": null,
+      "confidence": 0.929
+    },
+    {
+      "type": "elixir_collector",
+      "x": 8,
+      "y": 35,
+      "level": null,
+      "confidence": 0.928
+    },
+    {
+      "type": "gold_storage",
+      "x": 35,
+      "y": 18,
+      "level": null,
+      "confidence": 0.928
+    },
+    {
+      "type": "gold_storage",
+      "x": 4,
+      "y": 18,
+      "level": null,
+      "confidence": 0.928
+    },
+    {
+      "type": "inferno_tower",
+      "x": 28,
+      "y": 27,
+      "level": null,
+      "confidence": 0.927
+    },
+    {
+      "type": "gold_mine",
+      "x": 32,
+      "y": 0,
+      "level": null,
+      "confidence": 0.927
+    },
+    {
+      "type": "bomb_tower",
+      "x": 14,
+      "y": 41,
+      "level": null,
+      "confidence": 0.927
+    },
+    {
+      "type": "bomb_tower",
+      "x": 25,
+      "y": 41,
+      "level": null,
+      "confidence": 0.926
+    },
+    {
+      "type": "blacksmith",
+      "x": 0,
+      "y": 27,
+      "level": null,
+      "confidence": 0.926
+    },
+    {
+      "type": "builders_hut",
+      "x": 10,
+      "y": 16,
+      "level": null,
+      "confidence": 0.924
+    },
+    {
+      "type": "elixir_collector",
+      "x": 0,
+      "y": 5,
+      "level": null,
+      "confidence": 0.924
+    },
+    {
+      "type": "builders_hut",
+      "x": 30,
+      "y": 16,
+      "level": null,
+      "confidence": 0.923
+    },
+    {
+      "type": "air_defense",
+      "x": 19,
+      "y": 4,
+      "level": null,
+      "confidence": 0.921
+    },
+    {
+      "type": "gold_mine",
+      "x": 40,
+      "y": 4,
+      "level": null,
+      "confidence": 0.921
+    },
+    {
+      "type": "gold_storage",
+      "x": 24,
+      "y": 37,
+      "level": null,
+      "confidence": 0.92
+    },
+    {
+      "type": "gold_mine",
+      "x": 40,
+      "y": 28,
+      "level": null,
+      "confidence": 0.919
+    },
+    {
+      "type": "revenge_tower",
+      "x": 20,
+      "y": 16,
+      "level": null,
+      "confidence": 0.919
+    },
+    {
+      "type": "army_camp",
+      "x": 0,
+      "y": 0,
+      "level": null,
+      "confidence": 0.917
+    },
+    {
+      "type": "multi_archer_tower",
+      "x": 24,
+      "y": 34,
+      "level": null,
+      "confidence": 0.916
+    },
+    {
+      "type": "elixir_storage",
+      "x": 24,
+      "y": 4,
+      "level": null,
+      "confidence": 0.916
+    },
+    {
+      "type": "elixir_storage",
+      "x": 13,
+      "y": 4,
+      "level": null,
+      "confidence": 0.915
+    },
+    {
+      "type": "dark_elixir_drill",
+      "x": 33,
+      "y": 36,
+      "level": null,
+      "confidence": 0.914
+    },
+    {
+      "type": "army_camp",
+      "x": 36,
+      "y": 35,
+      "level": null,
+      "confidence": 0.913
+    },
+    {
+      "type": "spell_factory",
+      "x": 3,
+      "y": 26,
+      "level": null,
+      "confidence": 0.906
+    },
+    {
+      "type": "town_hall",
+      "x": 20,
+      "y": 33,
+      "level": null,
+      "confidence": 0.905
+    },
+    {
+      "type": "builders_hut",
+      "x": 15,
+      "y": 28,
+      "level": null,
+      "confidence": 0.905
+    },
+    {
+      "type": "bobs_hut",
+      "x": 38,
+      "y": 5,
+      "level": null,
+      "confidence": 0.904
+    },
+    {
+      "type": "spell_tower",
+      "x": 11,
+      "y": 23,
+      "level": null,
+      "confidence": 0.903
+    },
+    {
+      "type": "elixir_storage",
+      "x": 35,
+      "y": 8,
+      "level": null,
+      "confidence": 0.902
+    },
+    {
+      "type": "gold_mine",
+      "x": 8,
+      "y": 30,
+      "level": null,
+      "confidence": 0.9
+    },
+    {
+      "type": "spell_tower",
+      "x": 29,
+      "y": 23,
+      "level": null,
+      "confidence": 0.9
+    },
+    {
+      "type": "squad_barracks",
+      "x": 35,
+      "y": 32,
+      "level": null,
+      "confidence": 0.896
+    },
+    {
+      "type": "builders_hut",
+      "x": 25,
+      "y": 28,
+      "level": null,
+      "confidence": 0.896
+    },
+    {
+      "type": "barracks",
+      "x": 40,
+      "y": 34,
+      "level": null,
+      "confidence": 0.893
+    },
+    {
+      "type": "helper_hut",
+      "x": 3,
+      "y": 29,
+      "level": null,
+      "confidence": 0.888
+    },
+    {
+      "type": "firecracker_tower",
+      "x": 6,
+      "y": 22,
+      "level": null,
+      "confidence": 0.887
+    },
+    {
+      "type": "multi_archer_tower",
+      "x": 11,
+      "y": 35,
+      "level": null,
+      "confidence": 0.884
+    },
+    {
+      "type": "gold_storage",
+      "x": 15,
+      "y": 37,
+      "level": null,
+      "confidence": 0.864
+    },
+    {
+      "type": "x_bow",
+      "x": 11,
+      "y": 30,
+      "level": null,
+      "confidence": 0.859
+    },
+    {
+      "type": "ricochet_cannon",
+      "x": 7,
+      "y": 26,
+      "level": null,
+      "confidence": 0.858
+    },
+    {
+      "type": "ricochet_cannon",
+      "x": 15,
+      "y": 34,
+      "level": null,
+      "confidence": 0.845
+    },
+    {
+      "type": "gold_mine",
+      "x": 9,
+      "y": 1,
+      "level": null,
+      "confidence": 0.843
+    },
+    {
+      "type": "hero_banner",
+      "x": 7,
+      "y": 20,
+      "level": null,
+      "confidence": 0.837
+    },
+    {
+      "type": "pet_house",
+      "x": 35,
+      "y": 0,
+      "level": null,
+      "confidence": 0.792
+    },
+    {
+      "type": "x_bow",
+      "x": 30,
+      "y": 18,
+      "level": null,
+      "confidence": 0.745
+    },
+    {
+      "type": "x_bow",
+      "x": 10,
+      "y": 18,
+      "level": null,
+      "confidence": 0.742
+    },
+    {
+      "type": "clan_castle",
+      "x": 20,
+      "y": 9,
+      "level": null,
+      "confidence": 0.673
+    },
+    {
+      "type": "ricochet_cannon",
+      "x": 32,
+      "y": 26,
+      "level": null,
+      "confidence": 0.66
+    },
+    {
+      "type": "firecracker_tower",
+      "x": 32,
+      "y": 22,
+      "level": null,
+      "confidence": 0.63
+    },
+    {
+      "type": "hero_banner",
+      "x": 33,
+      "y": 20,
+      "level": null,
+      "confidence": 0.477
+    },
+    {
+      "type": "air_sweeper",
+      "x": 23,
+      "y": 17,
+      "level": null,
+      "confidence": 0.465
+    },
+    {
+      "type": "seasonal_defense",
+      "x": 19,
+      "y": 29,
+      "level": null,
+      "confidence": 0.365
+    },
+    {
+      "type": "air_sweeper",
+      "x": 18,
+      "y": 17,
+      "level": null,
+      "confidence": 0.244
+    }
+  ]
+}

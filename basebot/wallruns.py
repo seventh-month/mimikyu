@@ -44,6 +44,7 @@ ARROW_CHECKS = (1.7, 1.85, 2.0)
 ARROW_BIAS = {"+x": 0.0, "+y": 0.5, "-x": 2.0, "-y": 1.0}
 # Drags under this many tiles past the grab go further out first, then come back to the aim.
 SHORT_DRAG = 2.5
+LEARN_MOST = 2.0  # a run this many tiles longer or shorter than expected says nothing about the aim
 # The big arrows only show while the tray holds more than this many walls of the selected
 # wall's level (trial builds, 2026-12-21: gone with 3 left of 25, and with 1 left of 212). Nor
 # does one show towards a gap of a single tile.
@@ -192,6 +193,10 @@ class ArrowAim:
         return n + self.bias(direction, short=True) if is_short(f) else f
 
     def learn(self, direction: str, aimed: float, got: int) -> None:
+        if abs(aimed - got - self.bias(direction, is_short(aimed))) > LEARN_MOST:
+            # Not how the arrow behaves: walls not seen (25 level 1 walls went down, 9 were
+            # counted, and the next runs went up to 8 tiles too far, 2026-12-25), or none left.
+            return
         (self.short_seen if is_short(aimed) else self.seen)[direction].append(aimed - got)
 
 

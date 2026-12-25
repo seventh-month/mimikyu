@@ -1,5 +1,7 @@
 from types import SimpleNamespace
 
+import pytest
+
 from basebot import looks
 from basebot.autobuild import BuildReport, StepResult
 from basebot.layout import Building, Layout
@@ -33,14 +35,14 @@ def test_progress_card_shows_bar_stage_and_time_left():
     p = Progress(done=100, total=400, placed=95, problems=5, started=1000.0)
     e = looks.progress_embed("Base", p, account="account_one", now=1000.0 + 400)  # 4 s a piece
     f = fields(e)
-    assert "25%" in e.description and "**100** of 400" in e.description
+    assert "17%" in e.description and "**100** of 400" in e.description  # of the whole build, fill included
     assert f["\N{WHITE HEAVY CHECK MARK} On target"] == "**95**"
     assert f["\N{STOPWATCH} Elapsed"] == "7 min"
     assert f["\N{HOURGLASS WITH FLOWING SAND} Left"] == f"about {300 * 4 // 60 + looks.FILL_MINUTES} min"
     assert "account_one" in e.footer.text
     p.stage, p.filled = "fill", 12
     e = looks.progress_embed("Base", p, now=2000.0)
-    assert "**12** traps" in e.description and fields(e)["\N{HOURGLASS WITH FLOWING SAND} Left"] == "a few minutes"
+    assert "**12** traps" in e.description and fields(e)["\N{HOURGLASS WITH FLOWING SAND} Left"] == "about 3 min"
     assert "Getting the game ready" in looks.progress_embed("Base", None).description
 
 
@@ -74,10 +76,10 @@ def test_long_lists_fit_in_a_field():
 
 
 def test_accounts_card():
-    p = SimpleNamespace(done=50, total=100)
+    p = Progress(done=50, total=100)
     e = looks.accounts_embed([("main", "building", p), ("alt", "free", None), ("third", "busy", None)])
     f = fields(e)
-    assert "50%" in f["main"] and "Free" in f["alt"] and "Busy" in f["third"]
+    assert "18%" in f["main"] and "Free" in f["alt"] and "Busy" in f["third"]
 
 
 def test_accounts_card_shows_offline_and_closed_games():
@@ -86,6 +88,33 @@ def test_accounts_card_shows_offline_and_closed_games():
     f = fields(e)
     assert "Offline" in f["main"] and "isn't running" in f["main"]
     assert "Game closed" in f["alt"] and "Free" in f["third"]
+
+
+def test_the_bar_never_sits_at_100_while_the_traps_go_in():
+    p = Progress(done=447, total=447, placed=447, stage="walls")
+    seen = [looks.done_share(p)]
+    p.stage = "fill"
+    for p.filled in (0, 20, 40, looks.FILL_PIECES, looks.FILL_PIECES + 30):  # leftovers can go past it
+        seen.append(looks.done_share(p))
+    assert seen == sorted(seen) and 0.6 < seen[0] < 0.8 and seen[-1] == 0.99
+    e = looks.progress_embed("Base", p)
+    assert "99%" in e.description and fields(e)["\N{HOURGLASS WITH FLOWING SAND} Left"] == "under a minute"
+    assert "100%" not in p.line() and "traps and leftovers" in p.line()
+
+
+def test_time_left_doesnt_take_the_quick_walls_for_the_pace_of_the_rest():
+    p = Progress(done=300, total=447, started=1000.0)  # walls laid in runs: 300 in 2 min
+    assert looks.eta_seconds(p, 1120.0) == pytest.approx(147 * looks.SECONDS_PER_PIECE + looks.FILL_MINUTES * 60)
+    p.started = 0.0  # a slow emulator: its own pace counts
+    assert looks.eta_seconds(p, 1200.0) == pytest.approx(147 * 4 + looks.FILL_MINUTES * 60)
+
+
+def test_only_admins_are_told_to_label_tray_pictures():
+    outcome = BuildOutcome(BuildReport([StepResult("wall", 1, 1, "placed")]), "", None, b"", b"", 20.0,
+                           [], [], unrecognised=1)
+    name = "\N{BLACK QUESTION MARK ORNAMENT} Not recognised (1)"
+    member, admin = (fields(looks.result_embed("Base", outcome, admin=a))[name] for a in (False, True))
+    assert "autobuild" not in member and "Place them by hand" in member and "autobuild calibrate" in admin
 
 
 def test_result_card_mentions_cards_it_couldnt_name():

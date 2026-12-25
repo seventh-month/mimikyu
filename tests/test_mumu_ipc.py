@@ -96,3 +96,19 @@ def test_a_broken_instance_stays_on_adb():
     with pytest.raises(mumu_ipc.IPCError):
         mumu_ipc.connect(5)
     mumu_ipc._broken.clear()
+
+
+def test_a_quick_slide_stops_before_letting_go(monkeypatch):
+    ipc = FakeIPC()
+    d, shell, _ = make(monkeypatch, ipc)
+    slept = []
+    monkeypatch.setattr(devmod.time, "sleep", slept.append)
+    assert d.slide(1300, 1000, 300, 1000) is True and shell == []
+    assert ipc.events[0] == ("down", 1300, 1000) and ipc.events[-2:] == [("down", 300, 1000), ("up",)]
+    assert slept[-2] == devmod.SLIDE_HOLD  # held still, or the tray is flung on
+    assert (d.press, d.hold) == (0.2, 0.2)  # the pauses for drops are as they were
+
+
+def test_no_quick_slide_over_adb(monkeypatch):
+    d, shell, _ = make(monkeypatch, FakeIPC(touch_map=None))
+    assert d.slide(1300, 1000, 300, 1000) is False and shell == []

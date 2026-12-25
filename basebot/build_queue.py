@@ -21,13 +21,14 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-# Rough timings, from real builds: each piece takes about this long to place, and getting the
-# game ready (Layout Editor, Remove All, lining up the view) takes about this long. Walls laid
-# in runs (since 2026-12-21) brought a ~437-piece base from ~17 min to ~10-12 min before the fill.
-SECONDS_PER_PIECE = 2.0
-SETUP_SECONDS = 90
-FILL_MINUTES = 7  # the fill (traps and leftovers into free space) after the layout itself
-SHARE_SECONDS = 60  # saving and sharing straight after the build
+# Rough timings, from the six full builds of 2026-12-21 23:25 to 2026-12-24 (walls laid in runs): 1.0-1.5 s
+# a piece and 2.7-3.8 min for the fill ("--- timing" in each build.log), and mostly 20-55 s to save and
+# share. They lean a little long: better done early than late. Builds got quicker or slower? Change them here.
+SECONDS_PER_PIECE = 1.3
+SETUP_SECONDS = 90  # getting the game ready (Layout Editor, Remove All, lining up the view); a guess
+FILL_MINUTES = 4  # the fill (traps and leftovers into free space) after the layout itself
+FILL_PIECES = 54  # what a fill puts down: traps, Hidden Teslas and leftovers (49-63 in those builds)
+SHARE_SECONDS = 30  # saving and sharing straight after the build
 # An account busy with something other than a build (setting up, saving or sharing).
 BUSY_SECONDS = 120
 REPLAY_SECONDS = 90  # opening a replay, pausing it and screenshotting the base

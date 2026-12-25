@@ -12,11 +12,17 @@ top-left tile with a confidence. ``place`` picks which ones end up on the grid:
 * then buildings, most confident first, so a weak box never pushes out a strong one;
 * each type is filled up to its ``TH19_MAX`` count, using lower-confidence boxes
   (down to the detector's fill threshold) for slots the confident ones left empty;
+* a Multi Mortar is one of the base's four mortars, geared up, and mostly gets read as a
+  plain one. So a confident mortar too many takes the Multi Mortar's slot if no confident
+  Multi Mortar did, and the one of the four that looks most like it gets its name;
 * footprints never overlap. A confident building whose snapped spot is taken is
   moved by one tile if a free neighbouring spot exists. If none does, it takes
   the spot (where it was seen, or one tile off) that removes the fewest walls,
   never one with another building in it; with no such spot it is dropped. Weak
-  "fill" boxes are never moved and never remove walls.
+  "fill" boxes are never moved and never remove walls;
+* but a building seen right on its tiles isn't moved for one doubtful wall (``WALL_DOUBT``):
+  that wall is mostly a bit of the building itself, or of its neighbour, read as a wall. It
+  goes instead, or the moved building ends up on the next one's spot, which is then lost.
 
 Nothing is invented: a building with no box at all is reported as missing.
 """
@@ -32,6 +38,11 @@ from .layout import Building
 
 # One-tile moves tried for a blocked confident building.
 _NUDGES = [(dx, dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1) if (dx, dy) != (0, 0)]
+# A single wall in a building's way goes, rather than the building moving a tile, when it was seen
+# this much less surely than the building ...
+WALL_DOUBT = 0.3
+# ... and the building's box is less than this far from whole tiles.
+ON_TILE = 0.3
 # Longest run of weak wall boxes accepted between two trusted walls.
 MAX_GAP = 3
 
@@ -43,6 +54,7 @@ class Candidate:
     fy: float
     level: int | None = None
     confidence: float | None = None
+    multi: float = 0.0  # a mortar's: how much the same spot also looks like a Multi Mortar
 
     @property
     def size(self) -> int:
@@ -117,6 +129,7 @@ def place(candidates: list[Candidate], sure_conf: float = 0.0) -> Placement:
     owner = np.full((GRID_SIZE, GRID_SIZE), -1, dtype=np.int32)  # index into ``placed``, -1 = free
     placed: list[Building | None] = []
     used: dict[str, int] = {}
+    mortars: list[tuple[int, float]] = []  # (index into ``placed``, Candidate.multi)
     out = Placement()
 
     def conf(c: Candidate) -> float:
@@ -124,10 +137,32 @@ def place(candidates: list[Candidate], sure_conf: float = 0.0) -> Placement:
 
     def put(c: Candidate, x: int, y: int) -> None:
         owner[y:y + c.size, x:x + c.size] = len(placed)
+        if c.type == "mortar":
+            mortars.append((len(placed), c.multi))
         conf_out = None if c.confidence is None else round(c.confidence, 3)
         placed.append(Building(type=c.type, x=x, y=y, level=c.level, confidence=conf_out))
         used[c.type] = used.get(c.type, 0) + 1
 
+    def under(x: int, y: int, size: int) -> set[int]:
+        """What stands on a footprint, as indices into ``placed``."""
+        return {int(i) for i in np.unique(owner[y:y + size, x:x + size]) if i >= 0}
+
+    def clear(wall_ids: set[int]) -> None:
+        for i in wall_ids:
+            placed[i] = None
+            owner[owner == i] = -1
+        used["wall"] -= len(wall_ids)
+        out.walls_removed += len(wall_ids)
+
+    def one_doubtful_wall(ids: set[int], c: Candidate) -> bool:
+        """Is it a single wall, seen much less surely than building ``c``?"""
+        if len(ids) != 1:
+            return False
+        w = placed[next(iter(ids))]
+        return w.type == "wall" and w.confidence is not None and w.confidence < conf(c) - WALL_DOUBT
+
+    # Read over a tile outside the village: scenery. Slid onto the edge, it would push what stands there.
+    candidates = [c for c in candidates if min(c.fx, c.fy) >= -1 and max(c.fx, c.fy) + c.size <= GRID_SIZE + 1]
     walls = [c for c in candidates if c.type == "wall"]
     others = [c for c in candidates if c.type != "wall"]
 
@@ -149,10 +184,19 @@ def place(candidates: list[Candidate], sure_conf: float = 0.0) -> Placement:
         put(c, _clamp(int(round(c.fx)), 1), _clamp(int(round(c.fy)), 1))
         out.walls_filled += 1
 
-    # 3. Buildings, most confident first.
-    for c in sorted(others, key=lambda c: -conf(c)):
+    # 3. Buildings, most confident first. Confident mortars beyond their count wait until the
+    # other confident buildings are down: a Multi Mortar seen as one goes before them.
+    ranked = sorted(others, key=lambda c: -conf(c))
+    extra = [c for c in ranked if c.type == "mortar" and conf(c) >= sure_conf][_max_count("mortar"):]
+    late = {id(c) for c in extra}
+    ranked = [c for c in ranked if id(c) not in late]
+    n_sure = sum(conf(c) >= sure_conf for c in ranked)
+    for c in ranked[:n_sure] + extra + ranked[n_sure:]:
+        multi_slot = False
         if used.get(c.type, 0) >= _max_count(c.type):
-            continue
+            multi_slot = id(c) in late and not used.get("multi_mortar")
+            if not multi_slot:
+                continue
         size = c.size
         sure = conf(c) >= sure_conf
         tx, ty = _clamp(int(round(c.fx)), size), _clamp(int(round(c.fy)), size)
@@ -160,27 +204,32 @@ def place(candidates: list[Candidate], sure_conf: float = 0.0) -> Placement:
         if sure:
             near = {(_clamp(tx + dx, size), _clamp(ty + dy, size)) for dx, dy in _NUDGES} - {(tx, ty)}
             spots += sorted(near, key=lambda p: (p[0] - c.fx) ** 2 + (p[1] - c.fy) ** 2)
-        spot = next((p for p in spots if (owner[p[1]:p[1] + size, p[0]:p[0] + size] < 0).all()), None)
+        spot = next((p for p in spots if not under(*p, size)), None)
+        if sure and spot not in (None, (tx, ty)) and max(abs(c.fx - tx), abs(c.fy - ty)) < ON_TILE:
+            in_way = under(tx, ty, size)
+            if one_doubtful_wall(in_way, c):
+                clear(in_way)
+                spot = (tx, ty)
         if spot is None and sure:
             # Last resort: of the spots blocked only by walls, take the one that removes the
             # fewest walls (nearest first on ties), and clear those walls.
             best = None
             for p in spots:
-                blockers = {int(i) for i in np.unique(owner[p[1]:p[1] + size, p[0]:p[0] + size]) if i >= 0}
+                blockers = under(*p, size)
                 if all(placed[i].type == "wall" for i in blockers) and (best is None or len(blockers) < len(best[1])):
                     best = (p, blockers)
             if best is not None:
                 spot, blockers = best
-                for i in blockers:
-                    placed[i] = None
-                    owner[owner == i] = -1
-                used["wall"] -= len(blockers)
-                out.walls_removed += len(blockers)
+                clear(blockers)
         if spot is None:
             if sure:
                 out.dropped_overlap += 1
             continue
         put(c, *spot)
+        if multi_slot:
+            placed[max(mortars, key=lambda m: (m[1], m[0]))[0]].type = "multi_mortar"
+            used["mortar"] -= 1
+            used["multi_mortar"] = 1
         out.nudged += spot != (tx, ty)
         out.filled += not sure
 

@@ -8,6 +8,7 @@ import io
 
 from PIL import Image, ImageDraw, ImageFont
 
+from .looks import percent
 from .render import BG, TEXT_DARK, TEXT_LIGHT
 
 YELLOW = "#f2d35b"
@@ -53,7 +54,7 @@ def card_png(screenshot: bytes, title: str, minutes: float | None = None, on_tar
     if minutes is not None:
         bits.append(f"Copied in {max(1, round(minutes))} min")
     if on_target is not None and pieces:
-        bits.append(f"{round(100 * on_target / pieces)}% on target")
+        bits.append(f"{percent(on_target, pieces)}% on target")
     line = " · ".join(bits) or "Copied by Mimikyu"
     d.text((pad, top + 96), line, fill=YELLOW, font=_font(34))
     # the mark: a yellow pill with the name, bottom right, and where to find it

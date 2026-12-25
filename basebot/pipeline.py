@@ -12,7 +12,7 @@ import numpy as np
 
 from .detect import Detector, GhostWallDetector, YoloDetector
 from .catalogue import GRID_SIZE
-from .fitgrid import PLACE_MIN_BUILDINGS, grid_from_boxes
+from .fitgrid import PLACE_MIN_BUILDINGS, grid_from_boxes, place_axis
 
 # A close-up's grid is fitted to its own confident detections: at least this many.
 CLOSEUP_MIN_POINTS = 12
@@ -52,24 +52,15 @@ def centring_shift(candidates: list[Candidate], sure_conf: float) -> tuple[int, 
     """Whole tiles to move ``candidates`` by so the confident ones sit centred in the 44x44
     grid: the room left on each side split evenly, as the grid fit does for one screenshot
     (basebot/fitgrid.py: by the buildings alone when there are enough of them, since stray false
-    detections outside the base are nearly always walls; the odd outlier ignored)."""
+    detections outside the base are nearly always walls)."""
     sure = [c for c in candidates if c.confidence is None or c.confidence >= sure_conf]
     buildings = [c for c in sure if c.type != "wall"]
     use = buildings if len(buildings) >= PLACE_MIN_BUILDINGS else sure
     if not use:
         return 0, 0
     sizes = np.array([c.size for c in use], dtype=float)
-    out = []
-    for axis in ("fx", "fy"):
-        v = np.array([getattr(c, axis) for c in use]) + sizes  # far corners, as fitgrid._place
-        keep = np.ones(len(v), bool)
-        if len(v) > 40:
-            lo_v, hi_v = np.percentile(v, [1, 99])
-            keep = (v >= lo_v) & (v <= hi_v)
-        lo = np.max(v[keep]) - GRID_SIZE  # where the grid's top corner may go, on this axis
-        hi = np.min(v[keep] - sizes[keep])
-        out.append(-int(round((lo + hi) / 2)))
-    return out[0], out[1]
+    x, y = (int(place_axis(np.array([getattr(c, axis) for c in use]) + sizes, sizes)) for axis in ("fx", "fy"))
+    return -x, -y
 
 
 def moved_grid(grid: VillageGrid, ox: float, oy: float) -> VillageGrid:
@@ -162,6 +153,11 @@ class Scanner:
                     continue
         return first
 
+    def boxes(self, frame: np.ndarray) -> list:
+        """Everything the building model sees on a picture, down to its weakest (YoloDetector.boxes);
+        nothing without a model."""
+        return self._yolo.boxes(frame, self._yolo.fill_conf) if self._yolo else []
+
     @property
     def _yolo(self) -> YoloDetector | None:
         return next((d for d in self.detectors if isinstance(d, YoloDetector)), None)
@@ -183,7 +179,7 @@ class Scanner:
         found when lining it up, so it's fitted to its own detections alone (no lawn edge or
         corners in view to place it by)."""
         yolo = self._yolo
-        boxes = yolo.boxes(frame, yolo.fill_conf) if yolo else None
+        boxes = yolo.boxes(frame, yolo.weakest) if yolo else None
         sure = [(k, b, c) for k, b, c in boxes or [] if c >= yolo.conf]
         if closeup:
             sel = [(k.partition("@")[0], b, c) for k, b, c in sure]

@@ -11,9 +11,9 @@ from collections import Counter
 
 import discord
 
-from .build_queue import FILL_MINUTES
+from .build_queue import FILL_MINUTES, FILL_PIECES, SECONDS_PER_PIECE
 from .catalogue import get_type
-from .checks import problems, warnings
+from .checks import FULL_BUILDINGS, MANY_MISSING, buildings_in, missing, problems, tally, unplanned, warnings
 from .layout import Layout
 from .render import unsure
 from . import voice
@@ -60,8 +60,13 @@ def fit(title: str) -> str:
 def bar(fraction: float, width: int = 14) -> str:
     """A text progress bar, e.g. ``▰▰▰▰▱▱▱▱``."""
     fraction = min(1.0, max(0.0, fraction))
-    full = round(fraction * width)
+    full = width if fraction == 1 else min(width - 1, round(fraction * width))  # full only when it's done
     return "▰" * full + "▱" * (width - full)
+
+
+def percent(good: int, total: int) -> int:
+    """Whole percent; 100 only when it's all of them (446 of 447 is 99%)."""
+    return 100 if good >= total else min(99, round(100 * good / total))
 
 
 def minutes(seconds: float) -> str:
@@ -81,13 +86,32 @@ def _names(counts: Counter, limit: int = 12) -> str:
     return " · ".join(parts[:limit]) + (f" · and {more} more" if more > 0 else "")
 
 
+def _pieces(counts: Counter, limit: int = 12) -> str:
+    """Building names from a count by type, walls left out (``tally`` counts those)."""
+    return _names(Counter({get_type(k).name: n for k, n in counts.items() if k != "wall"}), limit)
+
+
 # ---- /scan ----------------------------------------------------------------
+
+def _missing_text(gone: Counter, can_build: bool, editor: bool) -> str:
+    """What a full base has and the scan didn't find, and what to do about it."""
+    n = buildings_in(gone)
+    other = " Not a Town Hall 19 base? The bot can't build it." if n and can_build else ""
+    if n > MANY_MISSING:  # not a few misses: another Town Hall level, or half a base
+        return (f"Only **{FULL_BUILDINGS - n}** of a full Town Hall 19 base's {FULL_BUILDINGS} buildings were found. "
+                "The bot only builds Town Hall 19 bases: check that this is one, and that all of it is in the picture.")
+    return ((f"**{_pieces(gone)}**\n" if n else "")
+            + "A full Town Hall 19 base has these too, but the scan didn't find them. "
+            + ("Built as it is, they'd go in free space. " if can_build else "")
+            + ("Press **Edit** to add them, or **Rescan** with a clearer screenshot." if editor else
+               "**Rescan** with a clearer screenshot, or add close-ups (up to 4).") + other)
+
 
 def scan_embed(layout: Layout, title: str, notes: list[str] | None = None, can_build: bool = False,
                image: str = "blueprint.png", saved=None, editor: bool = False, pick=None) -> discord.Embed:
     """``saved``: a layout built and saved before that matches this scan (``library.Saved``).
     Also flags what to check before building: pieces that can't go down as read (checks.py),
-    odd counts, and pieces the scan wasn't sure of (dashed on the blueprint). ``editor``: the
+    buildings the scan missed, odd counts, and pieces it wasn't sure of (dashed on the blueprint). ``editor``: the
     browser editor is set up (the Edit button)."""
     counts = Counter(get_type(b.type).category for b in layout.buildings)
     has_th = counts.get("townhall", 0) > 0
@@ -111,6 +135,12 @@ def scan_embed(layout: Layout, title: str, notes: list[str] | None = None, can_b
         e.add_field(name=f"\N{WARNING SIGN} Fix before building ({len(fix)})", inline=False, value=_clip(
             "\n".join(f"\N{BULLET} {p}" for p in fix)
             + ("\nPress **Edit** to fix it, or **Rescan**." if editor else "\nFix the **layout.json**, or **Rescan**.")))
+    gone = missing(layout)
+    if gone:
+        if buildings_in(gone):
+            e.colour = CHECK
+        e.add_field(name=f"\N{JIGSAW PUZZLE PIECE} Missing ({tally(gone)})", inline=False,
+                    value=_clip(_missing_text(gone, can_build, editor)))
     odd = warnings(layout)
     if odd:
         e.add_field(name="\N{LEFT-POINTING MAGNIFYING GLASS} Worth a look", inline=False,
@@ -118,7 +148,7 @@ def scan_embed(layout: Layout, title: str, notes: list[str] | None = None, can_b
     doubtful = [b for b in layout.buildings if unsure(b)]
     if doubtful:
         e.add_field(name=f"\N{BLACK QUESTION MARK ORNAMENT} Unsure ({len(doubtful)})", inline=False, value=_clip(
-            "Outlined in yellow dashes on the blueprint: "
+            "Outlined in yellow: "
             + _names(Counter(get_type(b.type).name for b in doubtful), limit=6)))
     if notes:
         e.add_field(name="\N{FRAME WITH PICTURE} Screenshots", value=_clip("\n".join(notes)), inline=False)
@@ -129,7 +159,32 @@ def scan_embed(layout: Layout, title: str, notes: list[str] | None = None, can_b
     if saved is not None:
         e.set_footer(text="No need to build it: use the saved link. " + tip)
     else:
-        e.set_footer(text=("Check it, then press Build it. " if can_build else "") + tip)
+        first = "Add what's missing" if 0 < buildings_in(gone) <= MANY_MISSING else "Check it"
+        e.set_footer(text=(f"{first}, then press Build it. " if can_build else "") + tip)
+    return e
+
+
+def outlines_embed(image: str, colour: discord.Colour = SCAN) -> discord.Embed:
+    """Under the scan card: the screenshot with what the scan read outlined on it (shots.scan_picture)."""
+    e = discord.Embed(
+        title="\N{LEFT-POINTING MAGNIFYING GLASS} What it read, on the screenshot", colour=colour,
+        description="Everything with an outline was read. **No outline: it was missed.** Yellow: it wasn't sure.")
+    e.set_image(url=f"attachment://{image}")
+    return e
+
+
+def targets_embed(steps, image: str, rechecked: bool = False) -> discord.Embed:
+    """Under the result card: the finished base with where each piece belongs (shots.targets_picture).
+    ``rechecked``: the finished base was scanned again to check it (recheck.py)."""
+    off = sum(1 for s in steps if s.status not in ("placed", "corrected"))
+    doubt = any(s.status == "misplaced" and not s.sure for s in steps)
+    e = discord.Embed(
+        title="\N{DIRECT HIT} Where each piece belongs", colour=CHECK if off else GOOD,
+        description=(f"**{off}** {'may have ' if doubt else ''}missed {'its' if off == 1 else 'their'} spot: outlined in red where "
+                     f"{'it belongs' if off == 1 else 'they belong'}." if off else
+                     "Every piece on the blueprint is on its spot.")
+        + ("\nI scanned the finished base again to check." if rechecked else ""))
+    e.set_image(url=f"attachment://{image}")
     return e
 
 
@@ -140,14 +195,29 @@ def error_embed(title: str, text: str) -> discord.Embed:
 # ---- a build in progress --------------------------------------------------
 
 def eta_seconds(p, now: float | None = None) -> float | None:
-    """Rough time left: the pace so far over what's left of the layout, plus the fill."""
+    """Rough time left: the pace so far over what's left of the layout, plus the fill. None until
+    a few pieces are down."""
     now = time.time() if now is None else now
     if p.stage == "fill":
-        return None
+        return FILL_MINUTES * 60 * max(0.1, 1 - p.filled / FILL_PIECES)
     if not p.total or p.done < 5:
         return None
-    pace = (now - p.started) / p.done
+    # Walls go first and quickest, so their pace says too little about the buildings to come: never
+    # reckon with less than a usual build's. (Six real builds: typically 1 min out, not 2.)
+    pace = max(SECONDS_PER_PIECE, (now - p.started) / p.done)
     return (p.total - p.done) * pace + FILL_MINUTES * 60
+
+
+def done_share(p) -> float:
+    """How much of the whole build is done (0 to 1), by the time it takes: the layout, then the
+    fill. Never quite 1: the bar once sat at 100% for the minutes the fill takes."""
+    if not p.total:
+        return 0.0
+    layout, fill = p.total * SECONDS_PER_PIECE, FILL_MINUTES * 60
+    done = layout * min(1.0, p.done / p.total)
+    if p.stage == "fill":
+        done = layout + fill * min(1.0, p.filled / FILL_PIECES)
+    return min(0.99, done / (layout + fill))
 
 
 def progress_embed(title: str, p, who: discord.abc.User | None = None, account: str = "",
@@ -158,7 +228,7 @@ def progress_embed(title: str, p, who: discord.abc.User | None = None, account: 
     if p is None or not p.total:
         e.description = f"{bar(0)}  **0%**\nGetting the game ready…" + (f"\n{what}" if what else "")
     else:
-        frac = p.done / p.total if p.stage != "fill" else 1.0
+        frac = done_share(p)
         e.description = f"{bar(frac)}  **{round(100 * frac)}%**\n**{p.done}** of {p.total} pieces placed"
         if p.stage == "fill":
             e.description += f"\nNow filling free space: **{p.filled}** traps and leftovers down"
@@ -168,8 +238,8 @@ def progress_embed(title: str, p, who: discord.abc.User | None = None, account: 
         e.add_field(name="\N{STOPWATCH} Elapsed", value=minutes(now - p.started), inline=True)
         left = eta_seconds(p, now)
         e.add_field(name="\N{HOURGLASS WITH FLOWING SAND} Left",
-                    value=f"about {minutes(left)}" if left is not None else
-                    ("a few minutes" if p.stage == "fill" else "working it out…"), inline=True)
+                    value="working it out…" if left is None else
+                    minutes(left) if left < 30 else f"about {minutes(left)}", inline=True)
     if who is not None:
         e.set_author(name=f"for {getattr(who, 'display_name', None) or who.name}",
                      icon_url=getattr(getattr(who, "display_avatar", None), "url", None))
@@ -195,33 +265,42 @@ def _item_name(line: str) -> str:
 SPOTS_SHOWN = 6
 
 
-def result_embed(title: str, outcome, account: str = "", image: str = "result_with_targets.png",
+def result_embed(title: str, outcome, account: str = "", image: str = "result.jpg",
                  link: str | None = None, leftovers: list[str] | None = None, share_error: str | None = None,
-                 auto: bool = False, pick=None) -> discord.Embed:
+                 auto: bool = False, pick=None, admin: bool = False) -> discord.Embed:
     """The card under a finished build: how it went, what's left to do by hand, and the
     screenshot with the planned outlines. With ``auto`` the bot saved and shared it straight
     after the build: ``link`` is the share link, or ``share_error`` says why there isn't one;
-    ``leftovers`` names what it put down in free space to make the game save."""
+    ``leftovers`` names what it put down in free space to make the game save. Pieces the
+    blueprint didn't have count as off target: they're in free space, not where they belong.
+    ``admin``: it's a bot admin's build, so it may say what to do about the bot itself."""
     steps = outcome.report.steps
     counts = outcome.report.counts()
     good = counts.get("placed", 0) + counts.get("corrected", 0)
     left = list(outcome.left_by_hand)
     leftovers = list(leftovers or [])
     unknown = getattr(outcome, "unrecognised", 0)
-    clean = len(left) <= CLEAN and not (unknown and not leftovers) and not share_error
+    extra = unplanned(getattr(outcome, "layout", None), steps, outcome.filled, leftovers)
+    n_extra = sum(extra.values())
+    clean = len(left) + n_extra <= CLEAN and not (unknown and not leftovers) and not share_error
     e = discord.Embed(title=fit(f"\N{WHITE HEAVY CHECK MARK} Built {title}"), colour=GOOD if clean else CHECK)
     if steps:
-        frac = good / len(steps)
-        e.description = (f"{bar(frac)}  **{round(100 * frac)}%**\n**{good}** of {len(steps)} on target "
+        total = len(steps) + n_extra
+        e.description = (f"{bar(good / total)}  **{percent(good, total)}%**\n**{good}** of {total} on target "
                          f"in **{minutes(outcome.minutes * 60)}**")
     else:
         e.description = f"Finished the layout in **{minutes(outcome.minutes * 60)}**."
     if link:
-        e.description += (f"\n\n*{voice.built(pick)}*\n\N{LINK SYMBOL} **[Open it in Clash of Clans]({link})**\n`{link}`"
+        e.description += (f"\n\n*{voice.built(pick, bool(left or extra))}*\n\N{LINK SYMBOL} **[Open it in Clash of Clans]({link})**\n`{link}`"
                           "\n**Share card** below makes a picture of it to post anywhere.")
     if share_error:
         e.add_field(name="\N{WARNING SIGN} Not saved yet", inline=False, value=_clip(
             f"{share_error}\nSort that out in the game, then press **Save & share** below."))
+    if extra:
+        names = _pieces(extra)
+        e.add_field(name=f"\N{JIGSAW PUZZLE PIECE} Not on the blueprint ({tally(extra)})", inline=False, value=_clip(
+            (f"**{names}**\n" if names else "")
+            + "The blueprint didn't have them, so they went in free space: move them where they belong."))
     if left and len(left) <= SPOTS_SHOWN:
         e.add_field(name=f"\N{HAMMER AND WRENCH} Place by hand ({len(left)})",
                     value=_clip("\n".join(f"\N{BULLET} {s}" for s in left)), inline=False)
@@ -229,29 +308,32 @@ def result_embed(title: str, outcome, account: str = "", image: str = "result_wi
         e.add_field(name=f"\N{HAMMER AND WRENCH} Place by hand ({len(left)})",
                     value=_clip(_names(Counter(_item_name(s) for s in left))
                                 + "\nSpots and reasons are in summary.txt."), inline=False)
-    else:
+    elif not extra:
         e.add_field(name="\N{HAMMER AND WRENCH} Place by hand", value="Nothing \N{PARTY POPPER}", inline=False)
     if leftovers:
         e.add_field(name=f"\N{INBOX TRAY} Put down so the game would save ({len(leftovers)})", inline=False,
                     value=_clip(_names(Counter(leftovers), limit=8)
                                 + "\nThey went in free space: move them where they belong."))
-    flagged = sum(1 for s in steps if s.status == "misplaced")
+    flagged = sum(1 for s in steps if s.status == "misplaced" and not s.sure)
     if flagged:
         e.add_field(name=f"\N{LEFT-POINTING MAGNIFYING GLASS} Worth a look ({flagged})",
                     value="May be a tile off (often just hard to read in a crowded spot): compare with the "
-                          "outlines on the picture.", inline=False)
-    filled = [f for f in (outcome.filled or []) if f.status in ("placed", "misplaced")]
-    if filled:
-        put = Counter(get_type(f.type).name for f in filled)
-        e.add_field(name=f"\N{PACKAGE} Put in free space ({len(filled)})", value=_clip(_names(put, limit=8)),
-                    inline=False)
+                          "red outlines on the second picture.", inline=False)
+    # Everything else in free space: traps mostly. What the blueprint didn't have is listed above.
+    put = Counter(f.type for f in (outcome.filled or []) if f.status in ("placed", "misplaced")) - extra
+    if put:
+        traps = Counter({get_type(k).name: n for k, n in put.items() if get_type(k).category == "trap"})
+        rest = Counter({get_type(k).name: n for k, n in put.items()}) - traps  # first: it matters more where they are
+        e.add_field(name=f"\N{PACKAGE} Put in free space ({sum(put.values())})", inline=False,
+                    value=_clip(" · ".join(_names(c, limit=8) for c in (rest, traps) if c)))
     if unknown:
         what = ("They went down in free space so the layout would save." if leftovers
                 else "Place them by hand.")
         e.add_field(name=f"\N{BLACK QUESTION MARK ORNAMENT} Not recognised ({unknown})",
                     value=f"{unknown} kind{'s' if unknown > 1 else ''} of card left in the tray: the picture "
-                          f"probably changed (an upgrade or a new look). {what} Label the new pictures "
-                          "(`autobuild calibrate`) so the next build places them.", inline=False)
+                          f"probably changed (an upgrade or a new look). {what}"
+                          + (" Label the new pictures (`autobuild calibrate`) so the next build places them."
+                             if admin else ""), inline=False)
     stuck = Counter(get_type(f.type).name for f in (outcome.filled or []) if f.status == "not_found")
     if stuck:
         e.add_field(name="\N{NO ENTRY SIGN} No room left for", value=_clip(_names(stuck)), inline=False)
@@ -292,7 +374,7 @@ def accounts_embed(rows: list[tuple[str, str, object]]) -> discord.Embed:
     e = discord.Embed(title="\N{VIDEO GAME} Accounts", colour=SCAN)
     for name, state, p in rows:
         if state == "building" and p is not None and getattr(p, "total", 0):
-            frac = p.done / p.total
+            frac = done_share(p)
             value = f"\N{HAMMER} Building\n{bar(frac, 10)} {round(100 * frac)}%"
         elif state == "building":
             value = "\N{HAMMER} Building\ngetting ready…"
@@ -338,9 +420,9 @@ def status_embed(accounts: list[tuple], queue: list[tuple], more: int = 0, show_
                             else " · the bot can't build right now")
     for name, state, p, free_in, wait in (accounts if show_accounts else []):
         if state == "building" and p is not None and getattr(p, "total", 0):
-            frac = p.done / p.total if p.stage != "fill" else 1.0
+            frac = done_share(p)
             lines = [f"\N{HAMMER} Building · {STAGES.get(p.stage, p.stage)}",
-                     f"{bar(frac, 10)} {round(100 * frac)}% ({p.done}/{p.total})"]
+                     f"{bar(frac, 10)} {round(100 * frac)}% · {p.done} of {p.total} pieces"]
         elif state == "building":
             lines = ["\N{HAMMER} Building", "getting the game ready…"]
         elif state == "busy":
