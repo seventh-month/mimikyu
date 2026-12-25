@@ -220,32 +220,34 @@ def interaction(uid):
                            guild_id=None, response=r, followup=r)
 
 
-def make_bot(library=None, tokens=0):
+def make_bot(library=None):
     from basebot.bot import BaseBot
     from basebot.tokens import Tokens
 
-    t = Tokens(None)
-    t.give(ALICE, tokens or 1)
-    if not tokens:
-        t.spend(ALICE, "test")  # known, but out of tokens
-    return BaseBot(None, None, None, admin_ids=frozenset({ADMIN}), library=library, tokens=t)
+    tokens = Tokens(None)
+    tokens.give(ALICE, 3)  # a paying member
+    return BaseBot(None, None, None, admin_ids=frozenset({ADMIN}), library=library, tokens=tokens)
 
 
-def test_a_completely_new_base_is_for_admins_only(monkeypatch):
+def test_generate_is_for_admins_only(monkeypatch):
     from basebot import bot as botmod
     from basebot.bot import GenerateView
 
-    bot = make_bot()
+    lib = LayoutLibrary(None)
+    lib.save(_saved_like_base(), "https://link/1", "", ALICE)
+    bot = make_bot(lib)
     cmd = bot.tree.get_command("generate")
-    assert cmd.default_permissions is None  # members see the command
+    assert cmd.default_permissions.administrator  # members don't see it
 
     made = generate(seed=2, iterations=20)
     monkeypatch.setattr(botmod, "generate_from_library", lambda lib, seed, title="", style="saved": made)
 
     async def go():
-        stranger = interaction(ALICE)
-        await cmd.callback(stranger, style="rings")
-        assert len(stranger.response.sent) == 1 and "Only bot admins" in stranger.response.sent[0]
+        for options in ({}, {"title": "Mine"}, {"style": "rings"}, {"seed": 5}):
+            member = interaction(ALICE)
+            await cmd.callback(member, **options)
+            assert member.response.sent == ["Only bot admins can use /generate."]
+        assert bot.tokens.balance(ALICE) == 3
 
         admin = interaction(ADMIN)
         await cmd.callback(admin, seed=5, style="saved")
@@ -260,49 +262,21 @@ def test_a_completely_new_base_is_for_admins_only(monkeypatch):
     asyncio.run(go())
 
 
-def test_members_get_a_tweak_of_a_random_saved_base_for_one_token():
+def test_admins_get_a_tweak_of_a_random_saved_base_for_free():
     lib = LayoutLibrary(None)
-    saved = lib.save(_saved_like_base(), "https://link/1", "Bob's secret war base", 77)
-    bot = make_bot(lib, tokens=2)
-    cmd = bot.tree.get_command("generate")
-
-    async def go():
-        a = interaction(ALICE)
-        await cmd.callback(a, title="")
-        assert a.response.sent[0] == "deferred" and f"Tweak of base #{saved.id}" in a.response.sent[1]
-        assert bot.tokens.balance(ALICE) == 1
-        await cmd.callback(interaction(ALICE))  # the unused token isn't carried over
-        assert bot.tokens.balance(ALICE) == 0
-        broke = interaction(ALICE)
-        await cmd.callback(broke)
-        assert "out of tokens" in broke.response.sent[0] and bot.tokens.balance(ALICE) == 0
-
-    asyncio.run(go())
-
-
-def test_nobody_pays_when_there_is_no_tweak_to_give(monkeypatch):
-    from basebot import bot as botmod
-
-    lib = LayoutLibrary(None)
-    bot = make_bot(lib, tokens=1)
+    bot = make_bot(lib)
     cmd = bot.tree.get_command("generate")
 
     async def go():
         lib.save(Layout([Building("wall", i, 0) for i in range(40)]), "https://link/2", "Half", ALICE)
-        a = interaction(ALICE)
+        a = interaction(ADMIN)
         await cmd.callback(a)  # nothing whole enough to tweak
         assert len(a.response.sent) == 1 and "no saved base to tweak" in a.response.sent[0]
-        assert bot.tokens.balance(ALICE) == 1
-
-        lib.save(_saved_like_base(), "https://link/1", "", ADMIN)
-
-        def broken(*a, **kw):
-            raise RuntimeError("no picture")
-
-        monkeypatch.setattr(botmod, "render_png_bytes", broken)
-        with pytest.raises(RuntimeError):
-            await cmd.callback(interaction(ALICE))
-        assert bot.tokens.balance(ALICE) == 1  # given back
+        saved = lib.save(_saved_like_base(), "https://link/1", "", ALICE)
+        a = interaction(ADMIN)
+        await cmd.callback(a)
+        assert len(a.response.sent) == 2  # deferred and the base: nothing about tokens
+        assert f"Tweak of base #{saved.id}" in a.response.sent[1]
 
     asyncio.run(go())
 
@@ -320,18 +294,18 @@ def test_the_base_is_random_and_its_title_stays_private():
     assert random_tweak(lib, "Mine now")[0].layout.title == "Mine now"
 
 
-def test_the_token_covers_build_it_also_after_a_restart(tmp_path):
+def test_build_it_works_after_a_restart(tmp_path):
     from basebot.bot import ScanView
     from basebot.scans import ScanStore
 
     lib = LayoutLibrary(None)
     lib.save(_saved_like_base(), "https://link/1", "", 77)
-    bot = make_bot(lib, tokens=1)
+    bot = make_bot(lib)
     bot.scans = ScanStore(tmp_path / "scans.db")
     shown = []
 
     async def go():
-        a = interaction(ALICE)
+        a = interaction(ADMIN)
 
         async def send(text=None, view=None, **kw):
             if view is not None:
@@ -343,8 +317,8 @@ def test_the_token_covers_build_it_also_after_a_restart(tmp_path):
 
     asyncio.run(go())
     view, = shown
-    assert isinstance(view, ScanView) and view.owner == ALICE and view.rescan not in view.children
-    assert view.ticket.paid and not view.ticket.built and bot.tokens.balance(ALICE) == 0
+    assert isinstance(view, ScanView) and view.owner == ADMIN and view.rescan not in view.children
+    assert not view.ticket.paid
     kept, = ScanStore(tmp_path / "scans.db").all()
     assert kept.ticket == view.ticket.id and kept.title == "New one"
     assert _where(kept.layout) == _where(view.layout)

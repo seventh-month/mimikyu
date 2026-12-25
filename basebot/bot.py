@@ -33,9 +33,9 @@ Slash commands:
                          one out by its #
   /leak                  posts a random saved base with its link in the channel; takes a token
   /generate [title] [style] [seed]
-                         a tweak of a random saved base (basebot/generate.py): the same walls, with some
-                         buildings trading places. Takes a token, which covers Build it on it. With
-                         style (WHITELIST_ADMINS only): a new TH19 base, all buildings rearranged on
+                         (WHITELIST_ADMINS only) a tweak of a random saved base (basebot/generate.py): the
+                         same walls, with some buildings trading places. With style or seed: a new
+                         TH19 base, all buildings rearranged on
                          a saved base's spots or in a ring template
   /season, /refund, /spots, /waitlist
                          the Stripe shop (basebot/buy.py), when STRIPE_KEY is set; buying
@@ -893,35 +893,19 @@ def tweaked_embed(made: Tweaked, number: int, can_build: bool) -> discord.Embed:
 
 
 async def generate_tweak(bot: BaseBot, interaction: discord.Interaction, title: str = "") -> None:
-    """/generate: a tweak of a random saved base, for a token that also covers **Build it** on it.
-    The tweak is made first, so nobody pays when there's nothing to give them."""
-    user = interaction.user
-    if not bot.may_scan(user):
-        await say_no_access(bot, interaction, "generate")
-        return
+    """/generate without a ``style`` (bot admins only, so it's free): a tweak of a random saved base,
+    with **Build it**."""
     try:
         made, number = await asyncio.to_thread(random_tweak, bot.library, title)
     except ValueError as e:
         await interaction.response.send_message(str(e), ephemeral=True)
         return
-    ticket = await take_token(bot, interaction, "generate")
-    if ticket is None:
-        return
-    try:
-        await interaction.response.defer(thinking=True)
-        png = await asyncio.to_thread(render_png_bytes, made.layout, marked=[b for pair in made.swaps for b in pair])
-        view = ScanView(bot, [], made.layout.title, made.layout, user.id, ticket=ticket)
-        view.sent(await interaction.followup.send(
-            embed=tweaked_embed(made, number, bot.builder is not None),
-            file=discord.File(io.BytesIO(png), filename="blueprint.png"), view=view))
-    except BaseException:
-        if refund_ticket(bot, ticket, "generate failed"):
-            try:
-                await interaction.followup.send("Your token was given back.", ephemeral=True)
-            except discord.HTTPException:
-                pass
-        raise
-    await say_token_used(bot, interaction, ticket)
+    await interaction.response.defer(thinking=True)
+    png = await asyncio.to_thread(render_png_bytes, made.layout, marked=[b for pair in made.swaps for b in pair])
+    view = ScanView(bot, [], made.layout.title, made.layout, interaction.user.id)
+    view.sent(await interaction.followup.send(
+        embed=tweaked_embed(made, number, bot.builder is not None),
+        file=discord.File(io.BytesIO(png), filename="blueprint.png"), view=view))
 
 
 def out_of_tokens(bot: BaseBot, top_up: bool = False) -> str:
@@ -3189,7 +3173,6 @@ def help_embed(bot: BaseBot, user: discord.abc.User) -> discord.Embed:
                     "`/leak`: a random base from the library, with its link",
                     "`/share`: post your latest build's link again",
                     "`/status`: the queue and how long until your build starts",
-                    "`/generate`: a tweaked version of a random saved base, to build",
                     "`/mybases`: every base built for you, with its link",
                     "`/report`: tell the bot's owner about a problem",
                 ] + (["`/refer`: who sent you here (they get a free token when you first buy)"]
@@ -3198,7 +3181,7 @@ def help_embed(bot: BaseBot, user: discord.abc.User) -> discord.Embed:
         e.add_field(name="\N{CROWN} Bot admins", inline=False, value=(
             "`/tokens give` · `take` · `set` · `remove` · `list` · `balance member`: members' tokens\n"
             "`/whitelist add` · `remove` · `list`: who may build for free\n"
-            "`/generate style:` · `/bases` · `/addbase` · `/removebase`\n"
+            "`/generate` · `/bases` · `/addbase` · `/removebase`\n"
             + ("`/accounts` · " if pool(bot).multi else "") + "`/issues` · `/fixed` · `/servers` · `/announce`"
             + (" · `/refund`" if getattr(bot, "shop", None) is not None else "")
             + "\n`/help admin` explains each one."
@@ -3602,22 +3585,22 @@ def _register_commands(bot: BaseBot) -> None:
             return
         await interaction.response.send_message(embed=servers_embed(bot.guilds), ephemeral=True)
 
-    @bot.tree.command(name="generate", description="Get a tweaked version of a random saved Town Hall 19 base, and "
-                                                   "build it (takes a token)")
+    @app_commands.default_permissions(administrator=True)  # hidden from members
+    @bot.tree.command(name="generate", description="Make a tweaked version of a random saved Town Hall 19 base "
+                                                   "(bot admins only)")
     @app_commands.describe(title="Optional name for the new base",
-                           style="Bot admins only: a completely new base instead of a tweak",
-                           seed="Bot admins only, with style: the same seed makes the same base again")
+                           style="A completely new base instead of a tweak",
+                           seed="With style: the same seed makes the same base again")
     @app_commands.choices(style=[app_commands.Choice(name="New, on a saved base's spots", value="saved"),
                                  app_commands.Choice(name="New, in rings", value="rings")])
     async def generate_cmd(interaction: discord.Interaction, title: str = "", style: str = "",
                            seed: app_commands.Range[int, 0, 999999] | None = None):
+        if not bot.is_admin(interaction.user):
+            await interaction.response.send_message("Only bot admins can use /generate.", ephemeral=True)
+            return
         title = title.strip()[:80]
         if not style and seed is None:
             await generate_tweak(bot, interaction, title)
-            return
-        if not bot.is_admin(interaction.user):
-            await interaction.response.send_message("Only bot admins can use `style` and `seed`. Leave them out to "
-                                                    "get a tweak of a saved base.", ephemeral=True)
             return
         style = style or "saved"
         await interaction.response.defer(thinking=True)  # takes a few seconds
