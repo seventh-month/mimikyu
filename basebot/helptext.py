@@ -228,12 +228,9 @@ def _buy(v: Viewer) -> str:
 
 def _generate(v: Viewer) -> str:
     return (
-        "Makes a new version of a saved Town Hall 19 base: the walls and the Town Hall stay, and about 24 other "
-        "buildings trade places, so an attack planned on the original doesn't fit. It never scores lower than the "
-        "original on the bot's own estimate of its defences.\n"
-        "\N{BULLET} `base`: pick one of the bases built for you, or type any saved base's number. Leave it out and "
-        "the bot picks one.\n"
-        "\N{BULLET} `seed`: the same base and `seed` make the same tweak again.\n\n"
+        "Picks a random saved Town Hall 19 base and makes a new version of it: the walls and the Town Hall stay, and "
+        "about 24 other buildings trade places, so an attack planned on the original doesn't fit. It never scores lower than the "
+        "original on the bot's own estimate of its defences.\n\n"
         "The blueprint shows what moved, outlined in pink."
         + (" Like it? Press **Build it** (see `/help build`)." if v.building else "")
         + ("\n\nEach `/generate` takes a token, which also covers building that base." if v.pays else "")
@@ -372,8 +369,8 @@ TOPICS: list[Topic] = [
     Topic("tokens", "\N{ADMISSION TICKETS} Tokens · /tokens balance", "what a token buys",
           lambda v: v.pays or v.admin, _tokens),
     Topic("shop", "\N{SHOPPING TROLLEY} Buying tokens", "buy tokens", lambda v: v.shop, _buy),
-    Topic("generate", "\N{GAME DIE} /generate `[base]` `[title]` `[seed]`",
-          "a tweaked version of a saved base", _building, _generate),
+    Topic("generate", "\N{GAME DIE} /generate `[title]`",
+          "a tweaked version of a random saved base", _building, _generate),
     Topic("bases", "\N{BOOKS} /bases `[th]` `[every]`", "browse the saved bases and their links", lambda v: True,
           _bases),
     Topic("mybases", "\N{GHOST} /mybases", "every base built for you, and the share card", _building, _mybases),

@@ -195,7 +195,7 @@ def test_the_library_keeps_a_tweak_beside_the_original():
     for b in [b for b in again.buildings if b.type == "wizard_tower"][:3]:
         b.type = "bomb_tower"
     assert lib.find(again).id == first.id
-    assert lib.names(ALICE) and not lib.names(ADMIN) and len(lib.names()) == 2
+    assert sorted(lib.ids()) == [first.id, second.id]
 
 
 # ---- the Discord command ---------------------------------------------------------------
@@ -260,18 +260,18 @@ def test_a_completely_new_base_is_for_admins_only(monkeypatch):
     asyncio.run(go())
 
 
-def test_members_tweak_a_saved_base_for_one_token():
+def test_members_get_a_tweak_of_a_random_saved_base_for_one_token():
     lib = LayoutLibrary(None)
-    mine = lib.save(_saved_like_base(), "https://link/1", "My base", ALICE)
+    saved = lib.save(_saved_like_base(), "https://link/1", "Bob's secret war base", 77)
     bot = make_bot(lib, tokens=2)
     cmd = bot.tree.get_command("generate")
 
     async def go():
         a = interaction(ALICE)
-        await cmd.callback(a, base=str(mine.id))
-        assert a.response.sent[0] == "deferred" and "My base (tweak)" in a.response.sent[1]
+        await cmd.callback(a, title="")
+        assert a.response.sent[0] == "deferred" and f"Tweak of base #{saved.id}" in a.response.sent[1]
         assert bot.tokens.balance(ALICE) == 1
-        await cmd.callback(interaction(ALICE))  # any saved base; the unused token isn't carried over
+        await cmd.callback(interaction(ALICE))  # the unused token isn't carried over
         assert bot.tokens.balance(ALICE) == 0
         broke = interaction(ALICE)
         await cmd.callback(broke)
@@ -288,14 +288,10 @@ def test_nobody_pays_when_there_is_no_tweak_to_give(monkeypatch):
     cmd = bot.tree.get_command("generate")
 
     async def go():
-        for base, why in (("", "no saved base to tweak"), ("99", "no saved base #99"), ("my base", "Pick one")):
-            a = interaction(ALICE)
-            await cmd.callback(a, base=base)
-            assert len(a.response.sent) == 1 and why in a.response.sent[0]
-        part = lib.save(Layout([Building("wall", i, 0) for i in range(40)]), "https://link/2", "Half", ALICE)
+        lib.save(Layout([Building("wall", i, 0) for i in range(40)]), "https://link/2", "Half", ALICE)
         a = interaction(ALICE)
-        await cmd.callback(a, base=str(part.id))
-        assert "can't be tweaked" in a.response.sent[0]
+        await cmd.callback(a)  # nothing whole enough to tweak
+        assert len(a.response.sent) == 1 and "no saved base to tweak" in a.response.sent[0]
         assert bot.tokens.balance(ALICE) == 1
 
         lib.save(_saved_like_base(), "https://link/1", "", ADMIN)
@@ -311,13 +307,14 @@ def test_nobody_pays_when_there_is_no_tweak_to_give(monkeypatch):
     asyncio.run(go())
 
 
-def test_someone_elses_title_stays_private():
-    from basebot.bot import pick_and_tweak
+def test_the_base_is_random_and_its_title_stays_private():
+    from basebot.bot import random_tweak, tweaked_embed
 
     lib = LayoutLibrary(None)
-    theirs = lib.save(_saved_like_base(), "https://link/1", "Bob's secret war base", 77)
-    made, source = pick_and_tweak(lib, ALICE, False, theirs.id, 1, "")
-    assert "secret" not in made.layout.title + source and source == f"#{theirs.id}"
-    made, source = pick_and_tweak(lib, 77, False, theirs.id, 1, "")
-    assert "secret" in made.layout.title and "secret" in source
-    assert pick_and_tweak(lib, ALICE, False, None, 1, "Mine now")[0].layout.title == "Mine now"
+    for seed in (9, 10):
+        lib.save(generate(seed=seed, iterations=0).layout, f"https://link/{seed}", "Bob's secret war base", 77)
+    assert {random_tweak(lib)[1] for _ in range(40)} == set(lib.ids())
+    made, number = random_tweak(lib)
+    e = tweaked_embed(made, number, True)
+    assert "secret" not in str(e.to_dict()) and "https://link" not in str(e.to_dict())
+    assert random_tweak(lib, "Mine now")[0].layout.title == "Mine now"

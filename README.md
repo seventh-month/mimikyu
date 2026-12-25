@@ -241,15 +241,14 @@ These are on by default once the Stripe shop is (they're the shop's pitch); each
 
 ### Generating a base
 
-`/generate [base] [title] [seed]` gives anyone who can scan a **tweak** of a saved Town Hall 19 base
+`/generate [title]` gives anyone who can scan a **tweak** of a random saved Town Hall 19 base
 (`tweak` in `basebot/generate.py`): the walls and the Town Hall stay where they are, and 12 pairs of
 same-sized buildings trade places, each pair with a defence in it. The base never scores lower than it did (see
-below). `base` offers a member the bases saved for them and takes any saved base's number; without it the bot picks
-one. Only the number of someone else's base is shown, never its title. It takes a token, which covers **Build it**.
+below). Only the saved base's number is shown, never its title. It takes a token, which covers **Build it**.
 The library keeps a tweak as a base of its own (`SAME_SWAPPED`, `basebot/library.py`): building one doesn't replace
 the original's link.
 
-With `style` (`WHITELIST_ADMINS` only, free) it makes a new maxed TH19 base on its own and replies with **Build it**,
+With `style` or `seed` (`WHITELIST_ADMINS` only, free) it makes a new maxed TH19 base on its own and replies with **Build it**,
 **layout.json** and **Another one**.
 
 **New, on a saved base's spots** takes the walls and building spots of one of the saved bases (picked by the seed,

@@ -142,13 +142,11 @@ class LayoutLibrary:
                                "WHERE saved_at >= ? ORDER BY saved_at DESC", (now - KEEP_SECONDS,))
         return [Saved(id_, Layout.from_json(text), link, title, by, at) for id_, text, link, title, by, at in rows]
 
-    def names(self, saved_by: int | None = None, now: float | None = None) -> list[tuple[int, str]]:
-        """(id, title) of every layout still kept, or only those saved by one member, newest first.
-        Quick: it reads no layouts."""
+    def ids(self, now: float | None = None) -> list[int]:
+        """The number of every layout still kept, newest first. Quick: it reads no layouts."""
         now = time.time() if now is None else now
-        rows = self.db.execute("SELECT id, title FROM saved WHERE saved_at >= ? AND (? IS NULL OR saved_by = ?) "
-                               "ORDER BY saved_at DESC", (now - KEEP_SECONDS, saved_by, saved_by))
-        return [(id_, title) for id_, title in rows]
+        rows = self.db.execute("SELECT id FROM saved WHERE saved_at >= ? ORDER BY saved_at DESC", (now - KEEP_SECONDS,))
+        return [id_ for id_, in rows]
 
     def get(self, id_: int) -> Saved | None:
         row = self.db.execute("SELECT id, layout_json, link, title, saved_by, saved_at FROM saved WHERE id=?",
