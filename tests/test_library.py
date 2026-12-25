@@ -253,3 +253,23 @@ def test_admins_add_and_remove_bases(monkeypatch):
     assert "Only bot admins" in run(botmod.remove_base, 2, added.id)
     assert "Removed **Ring base**" in run(botmod.remove_base, 1, added.id)
     assert "no base #" in run(botmod.remove_base, 1, added.id) and len(lib) == 2
+
+
+def test_same_base_tells_bad_scans_of_one_base_from_other_bases():
+    import itertools
+    import random
+    from pathlib import Path
+
+    from basebot.library import same_base
+
+    builds = Path(__file__).parents[1] / "data" / "training_builds"
+    bases = [Layout.load(p) for p in sorted(builds.glob("*/layout.json"))]
+    assert len(bases) > 5
+    for a, b in itertools.combinations(bases, 2):
+        assert not same_base(a, b)
+    rng = random.Random(1)
+    types = sorted({p.type for p in bases[0].buildings if p.type != "wall"})
+    for a in bases:  # a third missed, a fifth misread, and the grid two tiles off
+        bad = Layout([Building(rng.choice(types) if p.type != "wall" and rng.random() < 0.2 else p.type,
+                               p.x + 2, p.y + 2) for p in a.buildings if rng.random() > 0.3])
+        assert same_base(a, bad) and same_base(bad, a)

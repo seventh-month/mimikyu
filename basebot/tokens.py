@@ -3,7 +3,8 @@
 
 One token pays for one /scan and one build of what it read. The scan takes it, and nothing is
 built until Build it is pressed; a scan that's never built has still used its token, and the
-next /scan takes another. Rescans are free. A scan of a base that was already built (it shows
+next /scan takes another. Rescans are free, but only of
+the same base. A scan of a base that was already built (it shows
 the saved link) gives the token back. /build from a layout.json takes one too; /resume and
 Save & share are free. A token is only kept when the scan reads a base or the build starts;
 otherwise it's given back.
@@ -21,6 +22,8 @@ import secrets
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
+
+from .layout import Layout
 
 DEFAULT_PATH = Path("data/tokens.json")
 HISTORY = 1000  # newest changes kept in the file, for "where did my tokens go?"
@@ -143,6 +146,7 @@ class Ticket:
     its rescans."""
     user: int | None = None  # who paid (None: nobody paid yet)
     built: bool = False  # its build has started: the next one costs a new token
+    base: Layout | None = None  # the base its token paid to scan, as first read: rescans must be of it
     id: str = field(default_factory=lambda: secrets.token_hex(8))  # names it on disk (BuildLedger, ScanStore)
 
     @property

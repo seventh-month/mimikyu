@@ -85,7 +85,7 @@ from .generate import Generated, generate_from_library
 from .grid import GridNotFound
 from .pipeline import Scanner, ScanResult
 from .layout import MAX_PIECES, Layout
-from .library import KEEP_SECONDS, LayoutLibrary, Saved
+from .library import KEEP_SECONDS, LayoutLibrary, Saved, same_base
 from .members import TH_MAX, TH_MIN, Members
 from .remote_build import BuildNotReady, BuildPool, BuildService, LayoutNotFinished, Resume, SlotGone, SlotUnsure
 from .render import contact_sheet, render_png_bytes
@@ -691,7 +691,7 @@ class ScanView(discord.ui.View):
         shots = [Shot(a.filename, getattr(a, "size", 0), getattr(a, "url", ""), getattr(a, "data", None))
                  for a in self.images]
         store.keep(KeptScan(self.scan_id, channel, message.id, self.owner, self.title, self.ticket.id, shots,
-                            self.layout, self.saved.link if self.saved is not None else None))
+                            self.layout, self.saved.link if self.saved is not None else None, base=self.ticket.base))
 
     def building(self) -> None:
         self.build_it.disabled = True
@@ -741,7 +741,7 @@ class RescanModal(discord.ui.Modal, title="Rescan the base"):
         self.upload = discord.ui.FileUpload(required=False, max_values=MAX_SHOTS)
         self.add_item(discord.ui.Label(
             text=f"New screenshots (optional, up to {MAX_SHOTS})",  # Discord: at most 45 characters
-            description="Or a recording. First: zoomed out, whole base. Then close-ups. Empty: the same again",
+            description="Of the same base. First: zoomed out, all of it. Then close-ups. Empty: the same again",
             component=self.upload,
         ))
         self.name = discord.ui.TextInput(label="Title", required=False, max_length=80, default=title or None)
@@ -1023,7 +1023,7 @@ async def pay_for_scan(bot: BaseBot, interaction: discord.Interaction,
     None after replying that they're out of tokens. Every new scan takes a token (``take_token``).
     A rescan (``ticket``: the scan's) is free once that scan has used its token, even after its
     build (building it again takes a new one, see ``start_build``); if the token was given back,
-    the rescan takes it again. Members on today's free scans (``on_trial``) pay nothing, except
+    the rescan takes it again. A free rescan must be of the same base: ``_send_scan`` checks. Members on today's free scans (``on_trial``) pay nothing, except
     for a ``replay`` (it takes a game account)."""
     user = getattr(interaction, "user", None)
     if user is None:
@@ -1350,7 +1350,7 @@ async def send_scan(bot: BaseBot, interaction: discord.Interaction, images, titl
                    how="replay" if any(isinstance(im, CapturedImage) for im in _as_list(images)) else "screenshot")
         if charged and ticket is not None:
             if ok:
-                await say_token_used(bot, interaction, ticket, " **Rescan** is free.")
+                await say_token_used(bot, interaction, ticket, " **Rescan** of the same base is free.")
             else:
                 refund_scan(bot, ticket)
                 try:
@@ -1425,6 +1425,18 @@ async def _send_scan(bot: BaseBot, interaction: discord.Interaction, images, tit
             "Found the village but couldn't read any buildings in it. **Rescan** with a sharper screenshot, zoomed "
             "all the way out." + ("\n\nFor admins: without a trained building model only walls in Village Edit Mode "
                                   "can be read (see training/README.md)." if admin else "")), view=view))
+        return False
+    user = getattr(interaction, "user", None)
+    if ticket.base is None:
+        ticket.base = result.layout
+    elif (user is not None and ticket.user == user.id and pays(bot, user)
+          and not await asyncio.to_thread(same_base, ticket.base, result.layout)):
+        log.info("a rescan by %s was of a different base: not shown", user)
+        await interaction.followup.send(embed=looks.error_embed(
+            "That's a different base",
+            "**Rescan** is free for the base you already scanned, and this one doesn't match it. To scan another "
+            "base, use `/scan` (it takes a token).\n\nIf it is the same base, try **Rescan** again with a clear "
+            "screenshot of all of it, zoomed all the way out. No token was taken."))
         return False
     png, outlined = await asyncio.to_thread(scan_pictures, result)
     # how the screenshots went together, and any left out
@@ -2931,6 +2943,7 @@ def restore_scans(bot: BaseBot, tickets: dict[str, Ticket]) -> None:
         saved = Saved(0, s.layout, s.link, s.title, None, 0) if s.link is not None else None
         # A scan and its rescans share one ticket.
         ticket = tickets.setdefault(s.ticket, Ticket(id=s.ticket))
+        ticket.base = ticket.base or s.base or s.layout
         view = ScanView(bot, images, s.title, s.layout, s.owner, saved, ticket, s.id)
         view.message = bot.get_partial_messageable(s.channel).get_partial_message(s.message)
         if s.building:

@@ -215,7 +215,7 @@ These are on by default once the Stripe shop is (they're the shop's pitch); each
 
 * **Free screenshot scans** (`FREE_SCANS_PER_DAY`, default 3; 0 turns it off): a `/scan` takes a token,
   which covers one **Build it** of it, and is used up even if they never press it (the buttons stop 6
-  hours after the last press). Rescans are free. Members with no tokens get that many free
+  hours after the last press). Rescans are free, for the same base only. Members with no tokens get that many free
   screenshot scans a day to see the blueprint first, wherever they may use the bot and in
   `TRY_CHANNEL_ID` (a public channel in the shop's server where anyone may `/scan`). A free scan that
   reads nothing doesn't count. **Build it** on a free scan points them at the shop, with the spots left.

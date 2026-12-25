@@ -269,3 +269,68 @@ def test_the_store_never_stops_the_bot(tmp_path):
     assert b.id == "b" and b.layout is None and b.shots == [Shot("a.png", 3, "", b"p")]
     store.forget("b")
     assert store.all() == [] and not store.db.execute("SELECT * FROM pictures").fetchall()
+
+
+def test_a_free_rescan_must_be_of_the_same_base(tmp_path):
+    from basebot.grid import GridNotFound
+    from basebot.layout import Building, Layout
+
+    def village(k):
+        return Layout([Building("cannon", (i * 7 + k * i * i) % 40, (i * 11 + k * 5) % 40) for i in range(12)])
+
+    class Reads:
+        corner_model = None
+        now = village(0)
+
+        def scan(self, path, title):
+            if self.now is None:
+                raise GridNotFound("no grid")
+            return SimpleNamespace(layout=self.now, notes=[])
+
+    async def rescan(bot, view, who=ALICE):
+        i = interaction(user(who))
+        paid = await botmod.pay_for_scan(bot, i, view.ticket)
+        ok = await botmod.send_scan(bot, i, Upload(), "t", view.owner, *paid)
+        return ok, next((v for v in i.response.views if v is not None), None)
+
+    async def go():
+        reads = Reads()
+        bot = start(tmp_path, reads)
+        view = await scan(bot)
+        assert (await rescan(bot, view))[0]  # the same base: free
+        reads.now = village(3)
+        assert await rescan(bot, view) == (False, None)  # another one: no blueprint, no buttons
+        reads.now = None
+        ok, failed = await rescan(bot, view)  # one that read nothing...
+        assert not ok and failed.layout is None
+        await view.on_timeout()
+
+        bot = start(tmp_path, reads)  # ...still knows the base, after a restart too
+        restore(bot)
+        failed = next(v for v in bot.persistent_views if v.scan_id == failed.scan_id)
+        reads.now = village(3)
+        assert await rescan(bot, failed) == (False, None)
+        reads.now = village(0)
+        assert (await rescan(bot, failed))[0]
+        reads.now = village(3)
+        assert (await rescan(bot, failed, ADMIN))[0]  # admins don't pay: not held to it
+        assert bot.tokens.balance(ALICE) == 0
+        bot.tokens.give(ALICE, 1)
+        assert (await scan(bot)).layout == village(3) and bot.tokens.balance(ALICE) == 0  # /scan takes it, for a token
+    asyncio.run(go())
+
+
+def test_a_scans_file_from_before_still_opens(tmp_path):
+    import sqlite3
+
+    old = sqlite3.connect(tmp_path / "scans.db")
+    with old:
+        old.execute("CREATE TABLE scans (id TEXT PRIMARY KEY, channel INTEGER, message INTEGER, owner INTEGER, "
+                    "title TEXT, ticket TEXT, shots TEXT, layout_json TEXT, link TEXT, building INTEGER, used_at REAL)")
+        old.execute("INSERT INTO scans VALUES ('a',1,2,3,'t','k','[]',?,NULL,0,5.0)", (base().to_json(),))
+    old.close()
+    store = ScanStore(tmp_path / "scans.db")
+    [s] = store.all()
+    assert s.layout == base() and s.base is None
+    store.keep(s)
+    assert len(store.all()) == 1
