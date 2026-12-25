@@ -54,8 +54,6 @@ class Config:
     discord_client_secret: str = ""
     # Who gets the bot's status DMs (an emulator going offline, and back): these user IDs only.
     status_dm_ids: frozenset[int] = field(default_factory=lambda: STATUS_DM_DEFAULT)
-    # Servers where every member may use /bases (bot admins: any server).
-    bases_guild_ids: frozenset[int] = field(default_factory=lambda: BASES_GUILD_DEFAULT)
     # Screenshot scans are free (a token is spent on Build it), and members without tokens get
     # this many free scans a day to try the bot. 0: scans cost a token, as before.
     free_scans_per_day: int = 3
@@ -77,7 +75,6 @@ class Config:
 
 
 STATUS_DM_DEFAULT = frozenset({1369326130623942706})
-BASES_GUILD_DEFAULT = frozenset({1481803172962897983})
 WAITLIST_ROLE_DEFAULT = 1585371734410788994
 
 
@@ -146,7 +143,6 @@ def load_config() -> Config:
         activity_port=int(os.getenv("ACTIVITY_PORT", "").strip()) if os.getenv("ACTIVITY_PORT", "").strip().isdigit() else None,
         discord_client_secret=os.getenv("DISCORD_CLIENT_SECRET", "").strip(),
         status_dm_ids=_ids(os.getenv("STATUS_DM_IDS", "")) or STATUS_DM_DEFAULT,
-        bases_guild_ids=_ids(os.getenv("BASES_GUILD_IDS", "")) or BASES_GUILD_DEFAULT,
         free_scans_per_day=_number(os.getenv("FREE_SCANS_PER_DAY", ""), 3),
         try_channel_id=_one_id(os.getenv("TRY_CHANNEL_ID", "")),
         share_url=os.getenv("SHARE_URL", "").strip(),

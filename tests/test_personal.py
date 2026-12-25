@@ -1,5 +1,5 @@
 """Making the bot personal and worth paying for: free screenshot scans (a token builds), each
-member's history (/mybases), Town Hall level (/townhall) and new-base alerts, referrals
+member's history (/mybases), /bases by Town Hall level, referrals
 (/refer), the share card, and the shop message's proof, picture and try-it line."""
 
 import asyncio
@@ -31,7 +31,7 @@ def png(w=800, h=600) -> bytes:
 
 # --- what's kept about a member ----------------------------------------------------------
 
-def test_members_keep_history_town_hall_free_scans_and_referrals(tmp_path):
+def test_members_keep_history_free_scans_and_referrals(tmp_path):
     path = tmp_path / "m.json"
     m = Members(path)
     m.record_build(ALICE, "Ring base", TH16, minutes=12, on_target=95, pieces=100, now=1000)
@@ -43,12 +43,6 @@ def test_members_keep_history_town_hall_free_scans_and_referrals(tmp_path):
     r = m.record(ALICE)
     assert (r.bases, r.minutes, r.on_target, r.pieces) == (2, 20, 145, 150)
 
-    m.set_th(ALICE, 16, alerts=True)
-    m.set_th(BOB, 16)
-    assert m.th(ALICE) == 16 and m.alerts(ALICE) and not m.alerts(BOB) and m.watching(16) == [ALICE]
-    m.set_th(BOB, 99)
-    assert m.th(BOB) == 19  # kept to real levels
-
     assert m.use_free(BOB, 2, now=0) and m.use_free(BOB, 2, now=0) and not m.use_free(BOB, 2, now=0)
     m.give_back_free(BOB, now=0)
     assert m.free_used(BOB, now=0) == 1 and m.free_used(BOB, now=86400) == 0  # a new day
@@ -58,9 +52,7 @@ def test_members_keep_history_town_hall_free_scans_and_referrals(tmp_path):
     assert m.referrals(ALICE) == 1
 
     again = Members(path)
-    assert again.history(ALICE) == m.history(ALICE) and again.th(ALICE) == 16 and again.referrals(ALICE) == 1
-    m.set_th(ALICE, None)
-    assert m.th(ALICE) is None and not m.alerts(ALICE)
+    assert again.history(ALICE) == m.history(ALICE) and again.referrals(ALICE) == 1
     path.write_text("{oops")
     with pytest.raises(SystemExit, match="broken"):
         Members(path)
@@ -171,7 +163,7 @@ def test_a_saved_build_goes_in_the_members_history_with_a_share_card(tmp_path, m
     assert (b.title, b.link, b.minutes, b.on_target, b.pieces) == ("Ring", TH16, 11.0, 9, 10)
     e = botmod.mybases_embed(bot, user(ALICE))
     text = str(e.to_dict())
-    assert "Ring" in text and TH16 in text and "90% on target" in text and "/townhall" in text
+    assert "Ring" in text and TH16 in text and "90% on target" in text
     assert "Nothing built" in str(botmod.mybases_embed(bot, user(BOB)).to_dict())
 
     async def make():
@@ -215,47 +207,31 @@ def library_with_two_levels(bot):
     return a, b
 
 
-def test_bases_opens_on_your_town_hall(tmp_path):
+def test_bases_can_show_one_town_hall_level(tmp_path):
     import basebot.bot as botmod
 
     bot, main = make_bot(tmp_path)
     a, b = library_with_two_levels(bot)
     every = bot.library.all()
     assert botmod.base_th(a) == 16 and botmod.base_th(b) == 17
-    assert botmod.bases_for(bot, ALICE, every) == (every, "")  # nothing set: all of them
-    assert "Town Hall **16** set" in botmod.townhall_text(bot, ALICE, 16, None, False)
-    shown, note = botmod.bases_for(bot, ALICE, every)
-    assert [s.title for s in shown] == ["Sixteen"] and "TH16" in note
-    assert botmod.bases_for(bot, ALICE, every, every=True)[0] == every
-    assert [s.title for s in botmod.bases_for(bot, ALICE, every, th=17)[0]] == ["Seventeen"]
-    assert botmod.bases_for(bot, ALICE, every, th=12)[0] == []
-    bot.members.set_th(ALICE, 12)
-    assert botmod.bases_for(bot, ALICE, every)[0] == every  # none at hers: all, saying so
-    assert "alerts **off**" in botmod.townhall_text(bot, ALICE, None, None, False)
-    assert "Forgotten" in botmod.townhall_text(bot, ALICE, None, None, True) and bot.members.th(ALICE) is None
+    assert botmod.bases_for(every) == (every, "")
+    shown, note = botmod.bases_for(every, 17)
+    assert [s.title for s in shown] == ["Seventeen"] and "TH17" in note
+    assert botmod.bases_for(every, 12)[0] == []
 
 
-def test_new_bases_alert_the_members_who_asked(tmp_path):
-    import basebot.bot as botmod
+def test_townhall_is_gone_and_old_settings_still_load(tmp_path):
+    import json
 
+    from basebot.bot import help_embed, mybases_embed
+
+    path = tmp_path / "old.json"
+    path.write_text(json.dumps({str(ALICE): {"th": 16, "alerts": True, "referrals": 2}}))
     bot, main = make_bot(tmp_path)
-    inboxes = {}
-
-    class Inbox:
-        def __init__(self):
-            self.dms = []
-
-        async def send(self, text=None, **kw):
-            self.dms.append(text)
-
-    bot.get_user = lambda uid: inboxes.setdefault(uid, Inbox())
-    bot.members.set_th(ALICE, 16, alerts=True)
-    bot.members.set_th(BOB, 16)  # no alerts asked for
-    a, b = library_with_two_levels(bot)
-    assert run(botmod.alert_new_bases(bot, [a, b])) == 1
-    [dm] = inboxes[ALICE].dms
-    assert "New TH16 base" in dm and "Sixteen" in dm and TH16 in dm and "Seventeen" not in dm
-    assert BOB not in inboxes
+    bot.members = Members(path)
+    assert bot.tree.get_command("townhall") is None and bot.members.referrals(ALICE) == 2
+    text = str(mybases_embed(bot, user(ALICE)).to_dict()) + str(help_embed(bot, user(ALICE)).to_dict())
+    assert "/townhall" not in text
 
 
 # --- referrals and the shop message ------------------------------------------------------------
@@ -298,11 +274,10 @@ def test_shop_message_sells_it(tmp_path):
     t = time.time()
     shop.proof = stats.Stats(builds=1234, minutes=[60.0, 12.0, 14.0, 13.0], on_target=970, pieces=1000,
                              timed=[(t - 30 * 86400, 60.0, 440), (t, 12.0, 440), (t, 14.0, 440), (t, 13.0, 440)])
-    shop.library_size = 40
     bot.free_scans, bot.try_channel_id, bot.referral_tokens = 3, 777, 1
     text = str(shopmod.front_embed(shop).to_dict())
     assert "**1,234** bases built" in text and "**97%**" in text and "about **13 min**" in text
-    assert "<#777>" in text and "3 free scans a day" in text and "/refer" in text and "**40**" in text
+    assert "<#777>" in text and "3 free scans a day" in text and "/refer" in text and "/bases" not in text
     assert "image" not in shopmod.front_embed(shop).to_dict()
     picture = tmp_path / "demo.png"
     picture.write_bytes(png())
