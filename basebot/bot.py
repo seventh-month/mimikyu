@@ -86,7 +86,7 @@ from .grid import GridNotFound
 from .pipeline import Scanner, ScanResult
 from .layout import MAX_PIECES, Layout
 from .library import KEEP_SECONDS, LayoutLibrary, Saved
-from .members import TH_MAX, TH_MIN, Members
+from .members import Members
 from .remote_build import BuildNotReady, BuildPool, BuildService, LayoutNotFinished, Resume, SlotGone, SlotUnsure
 from .render import contact_sheet, render_png_bytes
 from .scans import BUTTON_SECONDS, KeptScan, ScanStore, Shot
@@ -129,7 +129,7 @@ BUILD_PAYMENT: contextvars.ContextVar[Payment | None] = contextvars.ContextVar("
 GAVE_BACK = "Your token was given back."
 MAX_UPLOAD = 50 * 1024 * 1024
 SHOP_COMMANDS = ("help", "tokens", "season", "waitlist", "spots", "refer")  # these also work in the buy channel
-GLOBAL_COMMANDS = ("status", "mybases", "townhall", "report")  # these work in every channel, for everyone
+GLOBAL_COMMANDS = ("status", "mybases", "report")  # these work in every channel, for everyone
 TRY_COMMANDS = ("scan", "help", "refer")  # these also work in TRY_CHANNEL_ID, for everyone
 PUMP_EVERY = 10  # seconds between checks for a free account for the queue
 
@@ -3073,7 +3073,6 @@ def help_embed(bot: BaseBot, user: discord.abc.User) -> discord.Embed:
                     "`/share`: post your latest build's link again",
                     "`/status`: the queue and how long until your build starts",
                     "`/mybases`: every base built for you, with its link",
-                    "`/townhall`: your Town Hall level, for new-base alerts",
                     "`/report`: tell the bot's owner about a problem",
                 ] + (["`/refer`: who sent you here (they get a free token when you first buy)"]
                      if getattr(bot, "referral_tokens", 0) and getattr(bot, "shop", None) is not None else [])))
@@ -3340,16 +3339,6 @@ def _register_commands(bot: BaseBot) -> None:
     async def mybases(interaction: discord.Interaction):
         await interaction.response.send_message(embed=mybases_embed(bot, interaction.user), ephemeral=True)
 
-    @bot.tree.command(name="townhall", description="Your Town Hall level, and DMs about new bases for it")
-    @app_commands.describe(level="Your Town Hall level (leave out to see what's set)",
-                           alerts="DM me when a base for this level is added to the library",
-                           clear="Forget my Town Hall level (and stop the alerts)")
-    async def townhall(interaction: discord.Interaction,
-                       level: app_commands.Range[int, TH_MIN, TH_MAX] | None = None,
-                       alerts: bool | None = None, clear: bool = False):
-        await interaction.response.send_message(townhall_text(bot, interaction.user.id, level, alerts, clear),
-                                                ephemeral=True)
-
     @bot.tree.command(name="scan", description="Scan a Town Hall 19 base: attach a screenshot OR paste a replay link")
     @app_commands.describe(
         image="EITHER a screenshot of the base (zoomed out, whole base visible) or a replay recording",
@@ -3552,43 +3541,17 @@ def mybases_embed(bot: BaseBot, user: discord.abc.User, shown: int = 10) -> disc
         if len(built) > shown:
             e.set_footer(text=f"The newest {shown} of {len(built)}")
     extra = []
-    th = bot.members.th(user.id)
-    extra.append(f"\N{CROWN} Town Hall **{th}**" + (" · new-base alerts on" if bot.members.alerts(user.id) else "")
-                 if th else "\N{CROWN} Set your Town Hall with `/townhall` to hear about new bases for it")
     if getattr(bot, "referral_tokens", 0) > 0 and getattr(bot, "shop", None) is not None:
         n = bot.members.referrals(user.id)
         extra.append(f"\N{WRAPPED PRESENT} Bring a friend: when they `/refer` you and buy, you get "
                      f"{plural(bot.referral_tokens, 'free token')}" + (f" (**{n}** so far)" if n else ""))
-    e.add_field(name="\N{SPARKLES} You", value="\n".join(extra), inline=False)
+    if extra:
+        e.add_field(name="\N{SPARKLES} You", value="\n".join(extra), inline=False)
     return e
 
 
 def plural(n: int, what: str) -> str:
     return f"{n} {what}{'s' if n != 1 else ''}"
-
-
-def townhall_text(bot: BaseBot, uid: int, level: int | None, alerts: bool | None, clear: bool) -> str:
-    m = bot.members
-    if clear:
-        m.set_th(uid, None)
-        return "Forgotten: your Town Hall level is cleared, and there are no alerts."
-    if level is None and alerts is None:
-        th = m.th(uid)
-        if th is None:
-            return ("No Town Hall level set. `/townhall level:16 alerts:True` (say) gets you a DM when a TH16 base "
-                    "is added.")
-        return f"\N{CROWN} Town Hall **{th}**, alerts **{'on' if m.alerts(uid) else 'off'}**."
-    if level is None:
-        level = m.th(uid)
-        if level is None:
-            return "Set your level first, e.g. `/townhall level:16 alerts:True`."
-    m.set_th(uid, level, alerts)
-    text = f"\N{CROWN} Town Hall **{level}** set."
-    if m.alerts(uid):
-        text += f" I'll DM you when a new TH{level} base is added (keep DMs from server members on)."
-    elif alerts is None:
-        text += " Add `alerts:True` to get a DM when a new one is added."
-    return text
 
 
 def refer_text(bot: BaseBot, user: discord.abc.User, member: discord.abc.User) -> str:
@@ -4021,49 +3984,6 @@ def base_th(s: Saved) -> int | None:
     return int(m.group(1)) if m else None
 
 
-async def alert_new_bases(bot: BaseBot, added: list[Saved]) -> int:
-    """DM the members who asked (``/townhall alerts``) about bases just added at their Town Hall
-    level: one message each, however many were added. Returns how many DMs went out."""
-    by_th: dict[int, list[Saved]] = {}
-    for s in added:
-        if th := base_th(s):
-            by_th.setdefault(th, []).append(s)
-    sent = 0
-    for th, bases in by_th.items():
-        lines = [f"\N{BULLET} **{_base_name(s)}**" + (f" · [Open in Clash of Clans]({s.link})"
-                                                     if s.link.startswith(("http://", "https://")) else "")
-                 for s in bases[:10]]
-        text = (f"\N{GHOST} New TH{th} base{'s' if len(bases) != 1 else ''} in the library:\n" + "\n".join(lines)
-                + "\n\n`/townhall alerts:False` stops these.")
-        for uid in bot.members.watching(th):
-            try:
-                user = bot.get_user(uid) or await bot.fetch_user(uid)
-                await user.send(looks._clip(text, 2000))
-                sent += 1
-            except discord.HTTPException as e:
-                log.info("couldn't DM %s about new TH%s bases (%s)", uid, th, e)
-    return sent
-
-
-def alert_later(bot: BaseBot, added: list[Saved]) -> None:
-    """``alert_new_bases`` in the background (the admin's reply doesn't wait for the DMs)."""
-    if not added:
-        return
-
-    async def go() -> None:
-        try:
-            await alert_new_bases(bot, added)
-        except Exception:  # noqa: BLE001 - only alerts
-            log.exception("new-base alerts failed")
-
-    tasks = getattr(bot, "reminders", None)
-    if tasks is None:
-        tasks = bot.reminders = set()
-    task = asyncio.create_task(go())
-    tasks.add(task)
-    task.add_done_callback(tasks.discard)
-
-
 def _as_png(data: bytes) -> bytes:
     """``data`` (any image Pillow reads) as PNG; ValueError if it isn't a picture."""
     from PIL import Image, UnidentifiedImageError
@@ -4144,8 +4064,6 @@ async def add_base(bot: BaseBot, interaction: discord.Interaction, links: str,
             await interaction.followup.send(str(e), ephemeral=True)
             return
         saved, old, layout = await _keep_base(bot, found[0], png, name, interaction.user.id)
-        if old is None:
-            alert_later(bot, [saved])
         page = await base_page(bot, [saved], 0)
         await interaction.followup.send(f"\N{WHITE HEAVY CHECK MARK} Added {_kept_line(saved, old, layout)}.",
                                         embed=page["embed"], files=page["attachments"], ephemeral=True)
@@ -4179,7 +4097,6 @@ async def add_linked_bases(bot: BaseBot, interaction: discord.Interaction, links
     lines: list[str] = []
     last: Saved | None = None
     added = 0
-    new: list[Saved] = []  # not the same base as one already kept: worth an alert
     try:
         await interaction.response.defer(ephemeral=True, thinking=True)
         where = on_account(svc, bot)
@@ -4210,8 +4127,6 @@ async def add_linked_bases(bot: BaseBot, interaction: discord.Interaction, links
                     each = f"{name} {i}" if name and len(links) > 1 else name
                     last, old, layout = await _keep_base(bot, link, png.tobytes(), each, interaction.user.id)
                     added += 1
-                    if old is None:
-                        new.append(last)
                     lines.append(f"{label}\N{WHITE HEAVY CHECK MARK} {_kept_line(last, old, layout)}")
             if i < len(links):
                 try:
@@ -4220,7 +4135,6 @@ async def add_linked_bases(bot: BaseBot, interaction: discord.Interaction, links
                     pass
     finally:
         free_account(bot, svc)
-    alert_later(bot, new)
     text = (f"Added **{added}** of {len(links)} base{'s' if len(links) != 1 else ''} to the library"
             f"{on_account(svc, bot)}:\n" + "\n".join(lines))
     kw = {}
@@ -4250,20 +4164,17 @@ async def remove_base(bot: BaseBot, interaction: discord.Interaction, number: in
                                             "library.", ephemeral=True)
 
 
-def bases_for(bot: BaseBot, uid: int, everything: list[Saved], th: int | None = None,
-              every: bool = False) -> tuple[list[Saved], str]:
-    """The bases /bases shows (and a line saying which): Town Hall ``th``, else the member's own
-    (``/townhall``) when there are bases at it, else all of them."""
-    if every or (th is None and bot.members.th(uid) is None):
+TH_MIN, TH_MAX = 1, 19  # the Town Hall levels /bases takes
+
+
+def bases_for(everything: list[Saved], th: int | None = None) -> tuple[list[Saved], str]:
+    """The bases /bases shows (and a line saying which): Town Hall ``th``, else all of them."""
+    if th is None:
         return everything, ""
-    level = th or bot.members.th(uid)
-    at = [s for s in everything if base_th(s) == level]
+    at = [s for s in everything if base_th(s) == th]
     if at:
-        how = "" if th else " (yours: `every:True` for all)"
-        return at, f"\N{CROWN} **TH{level}** bases{how}"
-    if th:
-        return [], f"No TH{th} bases saved yet. `/bases` on its own shows them all."
-    return everything, f"No TH{level} bases yet, so here's every level."
+        return at, f"\N{CROWN} **TH{th}** bases"
+    return [], f"No TH{th} bases saved yet. `/bases` on its own shows them all."
 
 
 def _register_bases(bot: BaseBot) -> None:
@@ -4290,10 +4201,8 @@ def _register_bases(bot: BaseBot) -> None:
     @app_commands.guild_only()
     @app_commands.default_permissions(administrator=True)  # hidden from members
     @bot.tree.command(name="bases", description="Browse the saved bases: pictures and layout links (bot admins only)")
-    @app_commands.describe(th="Only this Town Hall level (default: yours, from /townhall)",
-                           every="Show every Town Hall level")
-    async def bases(interaction: discord.Interaction, th: app_commands.Range[int, TH_MIN, TH_MAX] | None = None,
-                    every: bool = False):
+    @app_commands.describe(th="Only this Town Hall level (default: all of them)")
+    async def bases(interaction: discord.Interaction, th: app_commands.Range[int, TH_MIN, TH_MAX] | None = None):
         if not bot.is_admin(interaction.user):
             await interaction.response.send_message("Only bot admins can browse the saved bases.", ephemeral=True)
             return
@@ -4303,7 +4212,7 @@ def _register_bases(bot: BaseBot) -> None:
                                                     "**Save & share** under a finished build, or added with "
                                                     "`/addbase`.", ephemeral=True)
             return
-        shown, note = bases_for(bot, interaction.user.id, everything, th, every)
+        shown, note = bases_for(everything, th)
         shop = getattr(bot, "shop", None)
         if shop is not None and not shop.has_spot(interaction.user.id) and shop.spots_line():
             note = "\n".join(x for x in (note, shop.spots_line()) if x)
