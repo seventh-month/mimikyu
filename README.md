@@ -126,6 +126,9 @@ where the emulator runs (set up as in "Auto-building a layout" below). Then:
 * `/stats [days]` (admins): builds, average time, % on target, most-missed types. A watchdog looks
   at idle accounts every 5 min: it opens the game if it's closed, presses Reload game if it
   disconnected, and DMs the bot admins when an account goes offline (and when it's back).
+* `/leak` posts a random base from the saved ones in the channel, with its link. It takes a token from members who
+  pay with them, given back if the post fails. It can be a base of any Town Hall level, and it
+  never says who a base was built for.
 * `/dashboard` (admins): usage and sharing. The message shows the last 30 days as a picture
   (`basebot/dashpic.py`), with a zipped page to open in a browser (`basebot/dashboard.py`): scans,
   builds and shared bases over 7, 30 or 90 days or all time, active members, commands used and the latest
@@ -221,15 +224,14 @@ These are on by default once the Stripe shop is (they're the shop's pitch); each
   reads nothing doesn't count. **Build it** on a free scan points them at the shop, with the spots left.
 * **The shop message** says what the bot does and that the buyer's own account is never touched (it
   builds on its own accounts and sends a link), shows the numbers from `/stats` once there are 10 builds
-  (bases built, % on target, minutes each, re-counted hourly), the size of the `/bases` library, the
-  try-it channel, and a picture: `SHOP_IMAGE`, a link or a file (default `samples/demo_render.png`).
+  (bases built, % on target, minutes each, re-counted hourly), the try-it channel, and a
+  picture: `SHOP_IMAGE`, a link or a file (default `samples/demo_render.png`).
 * **`/mybases`**: every base built for the member, with its link and how the build went, and their
   track record ("6 bases copied · 1 h 35 min of building done for you · 97% of pieces on target").
   Kept in `data/members.json`, so it outlives their channel. The welcome message greets returning
   buyers with it, and so do the top-up thanks, `/tokens balance` and the last-token goodbye.
-* **`/townhall level:16 [alerts:True]`**: `/bases` opens on that level (`th` picks another,
-  `every:True` shows all), and with alerts on they get a DM when `/addbase` adds a base at that level
-  (read from the link's `id=TH16:...`, else the scan or the name).
+* **`/bases [th]`** (`WHITELIST_ADMINS` only): browse the saved bases and their links;
+  `th` shows only that Town Hall level.
 * **`/refer member`** (`REFERRAL_TOKENS`, default 1; 0 turns it off): before their first purchase a
   member names who sent them; when they buy, that member (who must have bought before) gets the tokens,
   once, with a ping in their channel (reopened if it had closed).

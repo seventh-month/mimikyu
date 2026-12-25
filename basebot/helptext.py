@@ -177,6 +177,7 @@ def _tokens(v: Viewer) -> str:
         "last press one.\n"
         "\N{BULLET} Rescans are free. Building the same scan a second time takes a new token.\n"
         "\N{BULLET} `/generate` takes a token too, and covers **Build it** on the base it makes.\n"
+        "\N{BULLET} `/leak` takes a token.\n"
         "\N{BULLET} `/build` from a code or layout.json takes a token.\n"
         "\N{BULLET} `/resume` and sharing are free.\n"
         "\N{BULLET} A scan that can't read the base, or a build that can't start, gives the token back.\n\n"
@@ -231,17 +232,23 @@ def _generate(v: Viewer) -> str:
 
 
 def _bases(v: Viewer) -> str:
-    text = ("The library of saved bases, with their links. Every build that's saved and shared adds to it, and "
+    return ("The library of saved bases, with their links. Every build that's saved and shared adds to it, and "
             "scans of a base in it show its link instead of building it again.\n"
             "\N{BULLET} `/bases`: browse them, with pictures and numbers; pick one to see it full size and open "
-            "its layout link in the game. Free, even with no tokens left.\n"
-            "\N{BULLET} It opens on your Town Hall level if you've set one (`/townhall`); `th` picks another "
-            "level, `every:True` shows them all.")
-    if v.admin:
-        text += ("\n\N{BULLET} `/addbase links`: add bases from layout links (up to several at once); the bot "
-                 "opens each one in the game and screenshots it, or give your own `screenshot` for a single link.\n"
-                 "\N{BULLET} `/removebase number`: take one out (the # on its page in `/bases`).")
-    return text
+            "its layout link in the game.\n"
+            "\N{BULLET} `th` shows only that Town Hall level.\n"
+            "\N{BULLET} `/addbase links`: add bases from layout links (up to several at once); the bot "
+            "opens each one in the game and screenshots it, or give your own `screenshot` for a single link.\n"
+            "\N{BULLET} `/removebase number`: take one out (the # on its page in `/bases`).")
+
+
+def _leak(v: Viewer) -> str:
+    return (
+        "Posts a random base from the library in the channel, with its picture and the link that copies it into "
+        "your game: nothing to build. It can be a base of any Town Hall level."
+        + ("\n\nEach `/leak` takes a token. It never picks a base the bot built for you: `/mybases` has those."
+           if v.pays else "")
+    )
 
 
 def _mybases(v: Viewer) -> str:
@@ -250,16 +257,6 @@ def _mybases(v: Viewer) -> str:
         "even after your channel closes, so your links are never lost.\n\n"
         "Under a finished build, **Share card** makes a picture of it (with how long it took and how much "
         "landed on target) to post in clan chat or anywhere else."
-    )
-
-
-def _townhall(v: Viewer) -> str:
-    return (
-        "Tell the bot your Town Hall level and `/bases` opens on bases for it.\n"
-        "\N{BULLET} `/townhall level:16`: set it (`/bases every:True` still shows every level).\n"
-        "\N{BULLET} `/townhall alerts:True`: a DM when a new base for your level is added to the library.\n"
-        "\N{BULLET} `/townhall clear:True`: forget it.\n"
-        "\N{BULLET} `/townhall` on its own: what's set."
     )
 
 
@@ -361,11 +358,10 @@ TOPICS: list[Topic] = [
     Topic("shop", "\N{SHOPPING TROLLEY} Buying tokens", "buy tokens", lambda v: v.shop, _buy),
     Topic("generate", "\N{GAME DIE} /generate `[title]`",
           "a tweaked version of a random saved base", _building, _generate),
-    Topic("bases", "\N{BOOKS} /bases `[th]` `[every]`", "browse the saved bases and their links", lambda v: True,
+    Topic("bases", "\N{BOOKS} /bases `[th]` (admins)", "browse the saved bases and their links", _admin,
           _bases),
+    Topic("leak", "\N{GHOST} /leak", "a random base from the library, with its link", _building, _leak),
     Topic("mybases", "\N{GHOST} /mybases", "every base built for you, and the share card", _building, _mybases),
-    Topic("townhall", "\N{CROWN} /townhall `[level]` `[alerts]`", "your Town Hall: bases for it, and alerts",
-          lambda v: True, _townhall),
     Topic("refer", "\N{WRAPPED PRESENT} /refer `member`", "free tokens for bringing friends",
           lambda v: v.shop and v.referrals > 0, _refer),
     Topic("report", "\N{MEMO} /report `problem` `[screenshot]`", "tell the bot's owner about a problem",
@@ -379,7 +375,7 @@ TOPICS: list[Topic] = [
 ALIASES = {"build it": "build", "cancel": "build", "save": "share", "save & share": "share", "link": "share",
            "queue": "status", "token": "tokens", "buy": "shop", "season": "shop", "refund": "shop",
            "waitlist": "shop", "spots": "shop", "replay": "scan", "free": "scan", "try": "scan",
-           "tweak": "generate", "history": "mybases", "share card": "mybases", "card": "mybases", "th": "townhall", "alerts": "townhall",
+           "tweak": "generate", "history": "mybases", "share card": "mybases", "card": "mybases",
            "referral": "refer", "invite": "refer",
            "addbase": "bases", "removebase": "bases", "library": "bases", "announce": "updates",
            "servers": "updates",

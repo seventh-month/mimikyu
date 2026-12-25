@@ -1,7 +1,6 @@
 """What the bot remembers about each member, beyond their tokens: the bases built for them
-(``/mybases``, kept after their channel goes), their Town Hall level (``/townhall``, which
-``/bases`` opens on and which new-base alerts follow), today's free scans, and who referred them
-(``/refer``).
+(``/mybases``, kept after their channel goes), today's free scans, and who
+referred them (``/refer``).
 
 Kept in a JSON file (``data/members.json``), written after every change.
 """
@@ -16,7 +15,6 @@ from pathlib import Path
 
 DEFAULT_PATH = Path("data/members.json")
 HISTORY = 200  # newest builds kept per member
-TH_MIN, TH_MAX = 1, 19
 
 
 @dataclass
@@ -98,28 +96,6 @@ class Members:
                 r.on_target += b.on_target
                 r.pieces += b.pieces
         return r
-
-    # --- Town Hall ----------------------------------------------------------------------
-    def th(self, uid: int) -> int | None:
-        return self.data.get(uid, {}).get("th")
-
-    def set_th(self, uid: int, level: int | None, alerts: bool | None = None) -> None:
-        d = self._get(uid)
-        if level is None:
-            d.pop("th", None)
-            d.pop("alerts", None)
-        else:
-            d["th"] = max(TH_MIN, min(TH_MAX, int(level)))
-        if alerts is not None and level is not None:
-            d["alerts"] = bool(alerts)
-        self._save()
-
-    def alerts(self, uid: int) -> bool:
-        return bool(self.data.get(uid, {}).get("alerts")) and self.th(uid) is not None
-
-    def watching(self, th: int) -> list[int]:
-        """Members who asked to hear about new bases at Town Hall ``th``."""
-        return sorted(u for u in self.data if self.alerts(u) and self.th(u) == th)
 
     # --- free scans ---------------------------------------------------------------------
     def free_used(self, uid: int, now: float | None = None) -> int:
