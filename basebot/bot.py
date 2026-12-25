@@ -31,10 +31,11 @@ Slash commands:
                          basebot/layout_link.py, or takes your own screenshot for one link). The
                          screenshot is scanned, so later scans of that base show the link. Or take
                          one out by its #
-  /generate [seed] [title] [style]
-                         (WHITELIST_ADMINS only) makes a new TH19 base on its own (basebot/generate.py):
-                         a saved base's walls and building spots with the buildings rearranged, or
-                         (style Rings) a ring template; same buttons as a scan plus "Another one"
+  /generate [base] [title] [seed] [style]
+                         a tweak of a saved base (basebot/generate.py): the same walls, with some
+                         buildings trading places. Takes a token, which covers Build it on it. With
+                         style (WHITELIST_ADMINS only): a new TH19 base, all buildings rearranged on
+                         a saved base's spots or in a ring template
   /season, /refund, /spots, /waitlist
                          the Stripe shop (basebot/buy.py), when STRIPE_KEY is set; buying
                          is the shop message's buttons, not a command
@@ -64,6 +65,8 @@ import contextvars
 import io
 import json
 import logging
+import random
+import re
 import secrets
 import tempfile
 import time
@@ -81,7 +84,7 @@ from .catalogue import get_type
 from .build_queue import BUSY_SECONDS, BuildLedger, BuildQueue, Waiting, job_seconds, plan
 from .config import BASES_GUILD_DEFAULT, STATUS_DM_DEFAULT, load_config
 from .frames import FILE_TYPES, IMAGE_EXTS, VIDEO_EXTS
-from .generate import Generated, generate_from_library
+from .generate import Generated, Tweaked, generate_from_library, learn_profile, tweak, tweakable
 from .grid import GridNotFound
 from .pipeline import Scanner, ScanResult
 from .layout import MAX_PIECES, Layout
@@ -763,7 +766,7 @@ class RescanModal(discord.ui.Modal, title="Rescan the base"):
 
 
 class GenerateView(discord.ui.View):
-    """The buttons under a /generate reply: **Build it** (when building is on), **layout.json**
+    """The buttons under an admin's new base (/generate with a ``style``): **Build it** (when building is on), **layout.json**
     and **Another one** (a new base with a new seed). Bot admins only, like the command."""
 
     def __init__(self, bot: BaseBot, made: Generated, title: str = "", style: str = "saved"):
@@ -840,6 +843,103 @@ async def send_generated(bot: BaseBot, interaction: discord.Interaction, seed: i
     await interaction.followup.send(embed=generated_embed(made, bot.builder is not None),
                                     file=discord.File(io.BytesIO(png), filename="blueprint.png"),
                                     view=GenerateView(bot, made, title, style))
+
+
+LEARN_FROM = 40  # saved bases /generate looks at for how deep each building type sits
+
+
+def pick_and_tweak(library: LayoutLibrary, uid: int, admin: bool, number: int | None, seed: int | None,
+                   title: str) -> tuple[Tweaked, str]:
+    """A tweak of saved base #``number`` (default: any of them, picked by the seed), and what to call
+    the base it came from. A base saved for someone else is only called by its number: its title is
+    what that member typed. ValueError (saying why) if there's nothing to tweak."""
+    seed = random.randrange(10**6) if seed is None else seed
+    if number is not None:
+        picked = library.get(number)
+        if picked is None:
+            raise ValueError(f"There's no saved base #{number}. Leave `base` empty to tweak any of them.")
+        if base_th(picked) not in (None, 19) or not tweakable(picked.layout):
+            raise ValueError(f"Base #{number} can't be tweaked: it has to be a Town Hall 19 base the bot read in "
+                             "full. Leave `base` empty to tweak any of the saved ones.")
+        sources = [picked]
+    else:
+        ids = sorted(id_ for id_, _ in library.names())
+        random.Random(seed).shuffle(ids)
+        found = (library.get(i) for i in ids)
+        sources = (s for s in found if s is not None and base_th(s) in (None, 19) and tweakable(s.layout))
+    # learned from the newest ones only: all of a big library would outlast Discord's 3 seconds for a reply
+    recent = [library.get(id_) for id_, _ in library.names()[:LEARN_FROM]]
+    profile = learn_profile([s.layout for s in recent if s is not None])
+    for s in sources:
+        named = s.title and (admin or s.saved_by == uid)
+        name = title or (f"{s.title[:72]} (tweak)" if named else f"Tweak of base #{s.id}")
+        try:
+            made = tweak(s.layout, seed, profile, title=name)
+        except ValueError:
+            continue
+        return made, f"#{s.id}" + (f" {discord.utils.escape_markdown(s.title)}" if named else "")
+    if number is not None:
+        raise ValueError(f"Base #{number} has too few buildings that can trade places without making it weaker. "
+                         "Try another one.")
+    raise ValueError("There's no saved base to tweak yet. Bases are kept here once they're built and shared.")
+
+
+def tweaked_embed(made: Tweaked, source: str, can_build: bool) -> discord.Embed:
+    e = discord.Embed(
+        title=looks.fit(f"\N{GAME DIE} {discord.utils.escape_markdown(made.layout.title)}"), colour=looks.SCAN,
+        description=(f"Saved base **{source}** with **{2 * len(made.swaps)}** buildings moved, outlined in pink. "
+                     "The walls and the Town Hall are where they were."))
+    e.add_field(name="Traded places", inline=False, value=looks._clip("\n".join(
+        f"\N{BULLET} {get_type(a.type).name} \N{LEFT RIGHT ARROW} {get_type(b.type).name}" for a, b in made.swaps)))
+    e.add_field(name="Ground cover", value=f"{made.before.ground:.0%} → **{made.after.ground:.0%}**")
+    e.add_field(name="Air cover", value=f"{made.before.air:.0%} → **{made.after.air:.0%}**")
+    gone = checks.missing(made.layout)
+    if gone:
+        e.add_field(name=f"\N{JIGSAW PUZZLE PIECE} Missing ({checks.tally(gone)})", inline=False,
+                    value="The saved base doesn't have these, though a full Town Hall 19 base does."
+                          + (" Built as it is, they go in free space." if can_build else ""))
+    e.set_image(url="attachment://blueprint.png")
+    e.set_footer(text=("Check it, then press Build it. " if can_build else "")
+                 + f"Seed {made.seed}. Cover is an estimate: the bot can't attack its own bases.")
+    return e
+
+
+async def generate_tweak(bot: BaseBot, interaction: discord.Interaction, base: str = "", title: str = "",
+                         seed: int | None = None) -> None:
+    """/generate: a tweak of a saved base, for a token that also covers **Build it** on it. The
+    tweak is made first, so nobody pays when there's nothing to give them."""
+    user = interaction.user
+    if not bot.may_scan(user):
+        await say_no_access(bot, interaction, "generate")
+        return
+    number = None
+    if base:
+        m = re.fullmatch(r"(\d{1,9})|#(\d{1,9})(?: .*)?", base)
+        if m is None:
+            await interaction.response.send_message(
+                "Pick one of your bases from the list, or give a base's number (e.g. `12`). Leave `base` empty to "
+                "tweak any of the saved ones.", ephemeral=True)
+            return
+        number = int(m[1] or m[2])
+    try:
+        made, source = await asyncio.to_thread(pick_and_tweak, bot.library, user.id, bot.is_admin(user), number,
+                                               seed, title)
+    except ValueError as e:
+        await interaction.response.send_message(str(e), ephemeral=True)
+        return
+    ticket = await CHARGE(bot, interaction, "generate")
+    if ticket is None:
+        return
+    try:
+        await interaction.response.defer(thinking=True)
+        png = await asyncio.to_thread(render_png_bytes, made.layout, marked=[b for pair in made.swaps for b in pair])
+        view = ScanView(bot, [], made.layout.title, made.layout, user.id, ticket=ticket)
+        view.sent(await interaction.followup.send(
+            embed=tweaked_embed(made, source, bot.builder is not None),
+            file=discord.File(io.BytesIO(png), filename="blueprint.png"), view=view))
+    except BaseException:
+        REFUND(bot, ticket)
+        raise
 
 
 def out_of_tokens(bot: BaseBot, top_up: bool = False) -> str:
@@ -3074,6 +3174,7 @@ def help_embed(bot: BaseBot, user: discord.abc.User) -> discord.Embed:
                     "`/share`: post your latest build's link again",
                     "`/status`: the queue and how long until your build starts",
                     "`/bases`: browse the saved bases and their layout links (free, even with no tokens)",
+                    "`/generate`: a tweaked version of a saved base, to build",
                     "`/mybases`: every base built for you, with its link",
                     "`/townhall`: your Town Hall level, for `/bases` and new-base alerts",
                     "`/report`: tell the bot's owner about a problem",
@@ -3083,7 +3184,7 @@ def help_embed(bot: BaseBot, user: discord.abc.User) -> discord.Embed:
         e.add_field(name="\N{CROWN} Bot admins", inline=False, value=(
             "`/tokens give` · `take` · `set` · `remove` · `list` · `balance member`: members' tokens\n"
             "`/whitelist add` · `remove` · `list`: who may build for free\n"
-            "`/generate` · `/bases` · `/addbase` · `/removebase`\n"
+            "`/generate style:` · `/bases` · `/addbase` · `/removebase`\n"
             + ("`/accounts` · " if pool(bot).multi else "") + "`/issues` · `/fixed` · `/servers` · `/announce`"
             + (" · `/refund`" if getattr(bot, "shop", None) is not None else "")
             + "\n`/help admin` explains each one."
@@ -3496,21 +3597,34 @@ def _register_commands(bot: BaseBot) -> None:
             return
         await interaction.response.send_message(embed=servers_embed(bot.guilds), ephemeral=True)
 
-    @app_commands.default_permissions(administrator=True)  # hidden from members
-    @bot.tree.command(name="generate", description="Make a new TH19 base on its own (bot admins only)")
-    @app_commands.describe(seed="Optional number: the same seed makes the same base again",
-                           title="Optional name for the base",
-                           style="Saved base (default): the walls and building spots of a saved base, "
-                                 "buildings rearranged. Rings: a new ring-shaped wall plan")
-    @app_commands.choices(style=[app_commands.Choice(name="Saved base", value="saved"),
-                                 app_commands.Choice(name="Rings", value="rings")])
-    async def generate_cmd(interaction: discord.Interaction, seed: app_commands.Range[int, 0, 999999] | None = None,
-                           title: str = "", style: str = "saved"):
+    async def base_names(interaction: discord.Interaction, current: str) -> list[app_commands.Choice[str]]:
+        """Their own saved bases; every one for bot admins."""
+        uid = None if bot.is_admin(interaction.user) else interaction.user.id
+        names = await asyncio.to_thread(bot.library.names, uid)
+        return [app_commands.Choice(name=label, value=str(id_)) for id_, title in names
+                if current.lower() in (label := f"#{id_} {title or 'Untitled'}"[:100]).lower()][:25]
+
+    @bot.tree.command(name="generate", description="Get a tweaked version of a saved Town Hall 19 base, and build it "
+                                                   "(takes a token)")
+    @app_commands.describe(base="One of your bases, or any saved base's number (leave out: the bot picks one)",
+                           title="Optional name for the new base",
+                           seed="Optional number: the same base and seed make the same tweak again",
+                           style="Bot admins only: a completely new base instead of a tweak")
+    @app_commands.choices(style=[app_commands.Choice(name="New, on a saved base's spots", value="saved"),
+                                 app_commands.Choice(name="New, in rings", value="rings")])
+    @app_commands.autocomplete(base=base_names)
+    async def generate_cmd(interaction: discord.Interaction, base: str = "", title: str = "",
+                           seed: app_commands.Range[int, 0, 999999] | None = None, style: str = ""):
+        title = title.strip()[:80]
+        if not style:
+            await generate_tweak(bot, interaction, base.strip(), title, seed)
+            return
         if not bot.is_admin(interaction.user):
-            await interaction.response.send_message("Only bot admins can use /generate.", ephemeral=True)
+            await interaction.response.send_message("Only bot admins can use `style`. Leave it out to tweak a saved "
+                                                    "base.", ephemeral=True)
             return
         await interaction.response.defer(thinking=True)  # takes a few seconds
-        await send_generated(bot, interaction, seed, title.strip()[:80], style)
+        await send_generated(bot, interaction, seed, title, style)
 
     _register_whitelist(bot)
     _register_bases(bot)

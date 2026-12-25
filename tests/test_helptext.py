@@ -19,9 +19,9 @@ def test_every_card_fits_discords_limits():
 def test_people_are_only_offered_what_they_can_use():
     member = Viewer(building=True, may_build=True, auto_share=True)
     keys = [t.key for t in topics_for(member)]
-    assert {"scan", "build", "share", "resume", "status", "bases"} <= set(keys)
+    assert {"scan", "build", "share", "resume", "status", "bases", "generate"} <= set(keys)
     assert "replay" not in keys  # /scan takes replay links
-    assert not {"admin", "generate", "whitelist", "tokens", "shop", "accounts"} & set(keys)
+    assert not {"admin", "whitelist", "tokens", "shop", "accounts"} & set(keys)
     assert "/addbase" not in topic_embed(member, "bases").description  # admin-only parts left out
     assert "/addbase" in topic_embed(EVERYTHING, "bases").description
     assert [t.key for t in topics_for(Viewer())] == ["scan", "bases", "townhall", "report", "updates"]  # building off

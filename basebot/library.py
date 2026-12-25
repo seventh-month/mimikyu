@@ -4,7 +4,8 @@ the same base can hand out the link straight away instead of building it again.
 **Save & share** under a finished build records (layout, link). A new scan is compared with
 every saved layout: buildings of the same type within a tile of each other count as the same
 piece (scans of one base differ by a tile here and there), and a saved layout matches when at
-least ``MATCH`` of the larger one's pieces pair up. Saving a layout that matches one already kept
+least ``MATCH`` of the larger one's pieces pair up and no more than ``SAME_SWAPPED`` buildings traded
+places (else it's a tweak of it, with its own link). Saving a layout that matches one already kept
 replaces it, so each base is kept once with its newest link.
 
 Kept in a small SQLite file (``data/saved_layouts.db``), so restarts don't lose them. A layout is
@@ -23,6 +24,9 @@ from .layout import Layout
 
 DEFAULT_PATH = Path("data/saved_layouts.db")
 MATCH = 0.9  
+# More buildings than this traded for another type and it's a tweak of that base (/generate), not the
+# same one, though its 350 walls alone make up most of the match. A scan misreads a few types at most.
+SAME_SWAPPED = 8
 KEEP_SECONDS = 152 * 24 * 3600  
 
 
@@ -63,6 +67,20 @@ def similarity(a: Layout, b: Layout) -> float:
                 paired += 1
                 break
     return paired / max(len(a.buildings), len(b.buildings))
+
+
+def swapped(a: Layout, b: Layout) -> int:
+    """How many buildings of ``a`` have only another type of building of their size standing on their
+    spot (give or take a tile) in ``b``. A building one of them doesn't have isn't counted: scans miss some."""
+    at = {(p.x, p.y): p for p in b.buildings if p.type != "wall"}
+    n = 0
+    for p in a.buildings:
+        if p.type == "wall":
+            continue
+        there = [o for dx in (-1, 0, 1) for dy in (-1, 0, 1)
+                 if (o := at.get((p.x + dx, p.y + dy))) is not None and o.size == p.size]
+        n += bool(there) and all(o.type != p.type for o in there)
+    return n
 
 
 class LayoutLibrary:
@@ -112,7 +130,8 @@ class LayoutLibrary:
         for id_, text, link, title, by, at in rows:
             saved = Layout.from_json(text)
             score = similarity(layout, saved)
-            if score >= threshold and (best is None or score > best.score):
+            if (score >= threshold and (best is None or score > best.score)
+                    and swapped(layout, saved) <= SAME_SWAPPED):
                 best = Saved(id_, saved, link, title, by, at, score)
         return best
 
@@ -122,6 +141,14 @@ class LayoutLibrary:
         rows = self.db.execute("SELECT id, layout_json, link, title, saved_by, saved_at FROM saved "
                                "WHERE saved_at >= ? ORDER BY saved_at DESC", (now - KEEP_SECONDS,))
         return [Saved(id_, Layout.from_json(text), link, title, by, at) for id_, text, link, title, by, at in rows]
+
+    def names(self, saved_by: int | None = None, now: float | None = None) -> list[tuple[int, str]]:
+        """(id, title) of every layout still kept, or only those saved by one member, newest first.
+        Quick: it reads no layouts."""
+        now = time.time() if now is None else now
+        rows = self.db.execute("SELECT id, title FROM saved WHERE saved_at >= ? AND (? IS NULL OR saved_by = ?) "
+                               "ORDER BY saved_at DESC", (now - KEEP_SECONDS, saved_by, saved_by))
+        return [(id_, title) for id_, title in rows]
 
     def get(self, id_: int) -> Saved | None:
         row = self.db.execute("SELECT id, layout_json, link, title, saved_by, saved_at FROM saved WHERE id=?",

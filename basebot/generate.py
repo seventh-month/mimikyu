@@ -30,6 +30,9 @@ Score (``score``), higher is better:
 * how many defences reach the Town Hall;
 * minus defences an attacker reaches without breaking a wall.
 
+``tweak`` (/generate's default) doesn't make a base from scratch: it keeps a saved base's walls and
+spots, facing the same way, and swaps some of its buildings where that costs no score.
+
 It only knows what the catalogue and the saved bases tell it: it can't attack its own
 bases, so the score stands in for how strong a base really is.
 """
@@ -39,11 +42,12 @@ from __future__ import annotations
 import math
 import random
 from collections import defaultdict, deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 
 from .catalogue import DEFENCES, GRID_SIZE, TH19_MAX, WALL_MAX, get_type
+from .checks import over_limits, problems
 from .layout import Building, Layout
 
 C = GRID_SIZE // 2  # rings are centred between tiles C-1 and C
@@ -598,3 +602,80 @@ def generate_from_library(library, seed: int | None = None, iterations: int = 40
             walls_of, walls_from = pick.layout, f"#{pick.id}" + (f" {pick.title}" if pick.title else "")
     return generate(seed, learn_profile(layouts), iterations, title=title, learned_from=len(layouts),
                     walls_of=walls_of, walls_from=walls_from)
+
+
+# ---- tweaking a saved base -------------------------------------------------------------
+
+TWEAK_SWAPS = 12  # pairs of buildings that trade places: enough to throw off an attack planned on the original
+MIN_SWAPS = 8  # fewer than this isn't worth handing out (and must stay over library.SAME_SWAPPED buildings)
+TWEAK_TRIES = 60  # pairs looked at for each swap
+MAX_OUTWARD = 3.0  # tiles further from the middle a defence may end up (trading with another defence)...
+MAX_SHALLOWER = 0.2  # ...and how much less deep in the walls (0..1): the score alone lets one go to the map's edge
+
+
+def tweakable(layout: Layout) -> bool:
+    """Can ``tweak`` work on this saved base? A whole Town Hall 19 base, buildable as it is: most of
+    its walls, a Town Hall, nothing overlapping and nothing a TH19 base doesn't have."""
+    return bool(wall_sources([layout])) and not problems(layout) and not over_limits(layout)
+
+
+@dataclass
+class Tweaked:
+    layout: Layout
+    seed: int
+    before: Score
+    after: Score
+    swaps: list[tuple[Building, Building]]  # the buildings that traded places, where they stand now
+
+
+def tweak(base: Layout, seed: int | None = None, profile: dict[str, float] | None = None,
+          swaps: int = TWEAK_SWAPS, title: str = "") -> Tweaked:
+    """``base`` with up to ``swaps`` pairs of same-sized buildings trading places. Walls, the Town
+    Hall and every building's footprint stay as they are, so the walls close as they did. Each
+    building moves at most once, each pair has a defence in it, no defence ends up clearly less protected, and the base never scores worse
+    than it did (``score``), nor covers less of itself. ValueError if ``base`` has no ``MIN_SWAPS`` pairs like that."""
+    seed = random.randrange(10**6) if seed is None else seed
+    rng = random.Random(seed)
+    profile = profile or {t: DEFAULT_DEPTH.get(t, OUTSIDE_DEPTH) for t in TH19_MAX}
+    layout = Layout([replace(b) for b in base.buildings], title or base.title)
+    buildings = [b for b in layout.buildings if b.type != "wall"]
+    walls = np.zeros((GRID_SIZE, GRID_SIZE), bool)
+    for b in layout.buildings:
+        if b.type == "wall":
+            walls[b.y, b.x] = True
+    nd = slot_depth(walls, [(b.x, b.y, b.size) for b in buildings])
+    before = current = score(buildings, nd, profile)
+    movable = [b for b in buildings if b.type != "town_hall" and get_type(b.type).category != "trap"]
+    done: list[tuple[Building, Building]] = []
+
+    def worse_off(b: Building, other: Building) -> bool:
+        """Would defence ``b`` stand clearly less protected on ``other``'s spot? For a building that
+        isn't a defence it never moves out at all."""
+        if b.type not in DEFENCES:
+            return False
+        slack = MAX_OUTWARD if other.type in DEFENCES else 0.0
+
+        def out(px: int, py: int) -> float:
+            return max(abs(px + b.size / 2 - C), abs(py + b.size / 2 - C))
+        return (out(other.x, other.y) > out(b.x, b.y) + slack
+                or nd[other.y, other.x] < nd[b.y, b.x] - MAX_SHALLOWER)
+
+    while len(done) < swaps:
+        pairs = [(a, b) for i, a in enumerate(movable) for b in movable[i + 1:]
+                 if a.size == b.size and a.type != b.type and (a.type in DEFENCES or b.type in DEFENCES)
+                 and not worse_off(a, b) and not worse_off(b, a)]
+        for a, b in rng.sample(pairs, min(TWEAK_TRIES, len(pairs))):
+            a.x, a.y, b.x, b.y = b.x, b.y, a.x, a.y
+            new = score(buildings, nd, profile)
+            if (new.total >= before.total and new.exposed <= before.exposed
+                    and new.ground >= before.ground and new.air >= before.air):
+                current = new
+                done.append((a, b))
+                movable = [m for m in movable if m is not a and m is not b]
+                break
+            a.x, a.y, b.x, b.y = b.x, b.y, a.x, a.y
+        else:
+            break  # nothing left that keeps the base as strong
+    if len(done) < MIN_SWAPS:
+        raise ValueError("this base has too few buildings that can trade places without making it weaker")
+    return Tweaked(layout, seed, before, current, done)

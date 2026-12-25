@@ -228,12 +228,18 @@ def _buy(v: Viewer) -> str:
 
 def _generate(v: Viewer) -> str:
     return (
-        "Makes a new TH19 base on its own.\n"
-        "\N{BULLET} **Saved base** (default): the walls and building spots of one of the saved bases, turned "
-        "or mirrored, with the buildings rearranged so defences cover the base.\n"
-        "\N{BULLET} **Rings**: a new ring-shaped wall plan.\n\n"
-        "Replies with the blueprint, **Build it**, **layout.json** and **Another one**. The same `seed` "
-        "makes the same base again."
+        "Makes a new version of a saved Town Hall 19 base: the walls and the Town Hall stay, and about 24 other "
+        "buildings trade places, so an attack planned on the original doesn't fit. It never scores lower than the "
+        "original on the bot's own estimate of its defences.\n"
+        "\N{BULLET} `base`: pick one of the bases built for you, or type any saved base's number. Leave it out and "
+        "the bot picks one.\n"
+        "\N{BULLET} `seed`: the same base and `seed` make the same tweak again.\n\n"
+        "The blueprint shows what moved, outlined in pink."
+        + (" Like it? Press **Build it** (see `/help build`)." if v.building else "")
+        + ("\n\nEach `/generate` takes a token, which also covers building that base." if v.pays else "")
+        + ("\n\n**Bot admins**: `style` makes a completely new base instead, for free. **On a saved base's spots** "
+           "keeps a saved base's walls, turned or mirrored, and rearranges every building. **In rings** makes a new "
+           "ring-shaped wall plan." if v.admin else "")
     )
 
 
@@ -324,7 +330,7 @@ def _admin_commands(v: Viewer) -> str:
         "\N{BULLET} `/whitelist list`: who's on it",
         "",
         "**Bases**",
-        "\N{BULLET} `/generate`: a new TH19 base from the saved ones (`style: Rings` for a ring of walls)",
+        "\N{BULLET} `/generate style:`: a completely new TH19 base (without `style`: a tweak of a saved one, for everyone)",
         "\N{BULLET} `/bases`, `/addbase links`, `/removebase number`: the saved bases",
     ]
     if v.building:
@@ -366,8 +372,8 @@ TOPICS: list[Topic] = [
     Topic("tokens", "\N{ADMISSION TICKETS} Tokens · /tokens balance", "what a token buys",
           lambda v: v.pays or v.admin, _tokens),
     Topic("shop", "\N{SHOPPING TROLLEY} Buying tokens", "buy tokens", lambda v: v.shop, _buy),
-    Topic("generate", "\N{GAME DIE} /generate `[seed]` `[title]` `[style]` (admins)",
-          "make a new base", _admin, _generate),
+    Topic("generate", "\N{GAME DIE} /generate `[base]` `[title]` `[seed]`",
+          "a tweaked version of a saved base", _building, _generate),
     Topic("bases", "\N{BOOKS} /bases `[th]` `[every]`", "browse the saved bases and their links", lambda v: True,
           _bases),
     Topic("mybases", "\N{GHOST} /mybases", "every base built for you, and the share card", _building, _mybases),
@@ -386,7 +392,7 @@ TOPICS: list[Topic] = [
 ALIASES = {"build it": "build", "cancel": "build", "save": "share", "save & share": "share", "link": "share",
            "queue": "status", "token": "tokens", "buy": "shop", "season": "shop", "refund": "shop",
            "waitlist": "shop", "spots": "shop", "replay": "scan", "free": "scan", "try": "scan",
-           "history": "mybases", "share card": "mybases", "card": "mybases", "th": "townhall", "alerts": "townhall",
+           "tweak": "generate", "history": "mybases", "share card": "mybases", "card": "mybases", "th": "townhall", "alerts": "townhall",
            "referral": "refer", "invite": "refer",
            "addbase": "bases", "removebase": "bases", "library": "bases", "announce": "updates",
            "servers": "updates",
