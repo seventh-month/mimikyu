@@ -19,12 +19,13 @@ def test_every_card_fits_discords_limits():
 def test_people_are_only_offered_what_they_can_use():
     member = Viewer(building=True, may_build=True, auto_share=True)
     keys = [t.key for t in topics_for(member)]
-    assert {"scan", "build", "share", "resume", "status", "generate"} <= set(keys)
+    assert {"scan", "build", "share", "resume", "status"} <= set(keys)
     assert "replay" not in keys  # /scan takes replay links
-    assert not {"admin", "bases", "whitelist", "tokens", "shop", "accounts"} & set(keys)
+    assert not {"admin", "generate", "bases", "whitelist", "tokens", "shop", "accounts"} & set(keys)
     assert "no help for `bases`" in topic_embed(member, "bases").description
     for t in topics_for(member):  # nothing members read sends them to it
         assert "`/bases" not in topic_embed(member, t.key).description, t.key
+        assert "/generate" not in topic_embed(member, t.key).description, t.key
     assert "/addbase" in topic_embed(EVERYTHING, "bases").description
     assert [t.key for t in topics_for(Viewer())] == ["scan", "report", "updates"]  # building off
     asked = topic_embed(member, "whitelist").description  # asked anyway: no hint that admin commands exist

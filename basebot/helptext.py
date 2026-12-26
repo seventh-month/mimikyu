@@ -178,7 +178,6 @@ def _tokens(v: Viewer) -> str:
         "last press one.\n"
         "\N{BULLET} Rescans of the same base are free; another base needs its own `/scan`. "
         "Building the same scan a second time takes a new token.\n"
-        "\N{BULLET} `/generate` takes a token too, and covers **Build it** on the base it makes.\n"
         "\N{BULLET} `/build` from a code or layout.json takes a token.\n"
         "\N{BULLET} `/leak` takes a token.\n"
         "\N{BULLET} `/resume` and sharing are free.\n"
@@ -222,14 +221,13 @@ def _buy(v: Viewer) -> str:
 def _generate(v: Viewer) -> str:
     return (
         "Picks a random saved Town Hall 19 base and makes a new version of it: the walls and the Town Hall stay, and "
-        "about 24 other buildings trade places, so an attack planned on the original doesn't fit. It never scores lower than the "
-        "original on the bot's own estimate of its defences.\n\n"
+        "about 24 other buildings trade places, so an attack planned on the original doesn't fit. It never scores "
+        "lower than the original on the bot's own estimate of its defences.\n\n"
         "The blueprint shows what moved, outlined in pink."
         + (" Like it? Press **Build it** (see `/help build`)." if v.building else "")
-        + ("\n\nEach `/generate` takes a token, which also covers building that base." if v.pays else "")
-        + ("\n\n**Bot admins**: `style` makes a completely new base instead, for free. **On a saved base's spots** "
-           "keeps a saved base's walls, turned or mirrored, and rearranges every building. **In rings** makes a new "
-           "ring-shaped wall plan." if v.admin else "")
+        + "\n\n`style` makes a completely new base instead. **On a saved base's spots** keeps a saved base's walls, "
+          "turned or mirrored, and rearranges every building. **In rings** makes a new ring-shaped wall plan. The same "
+          "`seed` makes the same base again."
     )
 
 
@@ -316,7 +314,7 @@ def _admin_commands(v: Viewer) -> str:
         "\N{BULLET} `/whitelist list`: who's on it",
         "",
         "**Bases**",
-        "\N{BULLET} `/generate style:`: a completely new TH19 base (without `style`: a tweak of a saved one, for everyone)",
+        "\N{BULLET} `/generate`: a tweak of a random saved base (with `style`: a completely new TH19 base)",
         "\N{BULLET} `/bases`, `/addbase links`, `/removebase number`: the saved bases",
     ]
     if v.building:
@@ -358,8 +356,8 @@ TOPICS: list[Topic] = [
     Topic("tokens", "\N{ADMISSION TICKETS} Tokens · /tokens balance", "what a token buys",
           lambda v: v.pays or v.admin, _tokens),
     Topic("shop", "\N{SHOPPING TROLLEY} Buying tokens", "buy tokens", lambda v: v.shop, _buy),
-    Topic("generate", "\N{GAME DIE} /generate `[title]`",
-          "a tweaked version of a random saved base", _building, _generate),
+    Topic("generate", "\N{GAME DIE} /generate `[title]` `[style]` `[seed]` (admins)",
+          "a tweaked version of a random saved base", _admin, _generate),
     Topic("bases", "\N{BOOKS} /bases `[th]` (admins)", "browse the saved bases and their links", _admin,
           _bases),
     Topic("leak", "\N{GHOST} /leak", "a random base from the library, with its link", _building, _leak),
